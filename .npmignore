@@ -13,6 +13,11 @@
 !public
 
 **/*.onnx
+!prototype/weights/face/blaze_face_short_range.onnx
+!prototype/weights/face/face_landmark_192.onnx
+!prototype/weights/face/face_landmarks.onnx
+!prototype/weights/audio/fastenhancer_t_spec_48k.onnx
+!prototype/weights/audio/silero_vad_16k_op15_sr16k.onnx
 **/*.mp4
 !sdk/public/samples/sample-call-720p.mp4
 !sdk/public/samples/sample-call-720p-hard.mp4

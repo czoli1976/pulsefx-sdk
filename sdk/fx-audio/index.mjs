@@ -39,7 +39,7 @@ export async function createAudioEffects(o = {}) {
   await ctx.audioWorklet.addModule(new URL('fx-audio-worklet.js', HERE));
   const worker = new Worker(new URL('fx-audio-worker.mjs', HERE), {type: 'module', name: 'fx-audio'});
   const chan = new MessageChannel();
-  let stats = null, worklet = null, ready, nodes = [], vadState = null;
+  let stats = null, worklet = null, ready, nodes = [], vadState = null, info = null, api = null;
   const settings = {...PIPELINE_DEFAULTS, ...(o.settings || {})};
   const jitterOpts = {...(o.jitter || {})}; if (o.bufferMs != null) jitterOpts.initial = Math.round(o.bufferMs * 48);
   const adaptive = o.adaptive !== false; let extraSamples = Math.round((o.extraDelayMs || 0) * 48);
@@ -50,25 +50,25 @@ export async function createAudioEffects(o = {}) {
     else if (m.type === 'stats') {
       stats = m.stats;
       const s = stats.vad?.state; if (s !== vadState) { vadState = s; emit('gatechange', {state: s}); }
-      emit('stats', api.getStats());
+      if (api) emit('stats', api.getStats());
     }
     else if (m.type === 'event') emit(m.event.type, m.event);
-    else if (m.type === 'model') { info.loaded = info.loaded || []; if (!info.loaded.includes(m.id)) info.loaded.push(m.id); emit('modelchange', m); }
-    else if (m.type === 'vadchange') { info.vadEngine = m.id; emit('vadchange', m); }
+    else if (m.type === 'model') { if (!info) return; info.loaded = info.loaded || []; if (!info.loaded.includes(m.id)) info.loaded.push(m.id); emit('modelchange', m); }
+    else if (m.type === 'vadchange') { if (!info) return; info.vadEngine = m.id; emit('vadchange', m); }
     else if (m.type === 'loading') { worklet?.port.postMessage({type: 'hold', on: true}); emit('modelloading', m); }          // the load stalls the worker once: do not let it grow the jitter buffer
     else if (m.type === 'loaded') { setTimeout(() => worklet?.port.postMessage({type: 'hold', on: false}), 400); emit('modelloaded', m); }
     else if (m.type === 'log') emit('log', m);
-    else if (m.type === 'execution') { info.execution = m; emit('execution', m); }
-    else if (m.type === 'modelparams') { info.modelParams = m.params; emit('modelparams', m); }
+    else if (m.type === 'execution') { if (info) info.execution = m; emit('execution', m); }
+    else if (m.type === 'modelparams') { if (info) info.modelParams = m.params; emit('modelparams', m); }
     else if (m.type === 'vadparams') emit('vadparams', m);
     else if (m.type === 'error') { worklet?.port.postMessage({type: 'hold', on: false}); emit('error', m); if (!stats) ready.rej(new Error(m.message)); }
   };
   worker.onerror = e => { emit('error', {message: e.message}); ready.rej(new Error(e.message || 'fx-audio worker failed')); };
   worker.postMessage({type: 'init', port: chan.port2, wasmUrl: String(new URL(o.wasmUrl, location.href)), weightsUrl: String(new URL(o.weightsUrl, location.href)),
     manifest, model, vadEngine, vad: {...(o.vad || {})}, settings, latencyMode: o.latency || 'model'}, [chan.port2]);
-  const info = await readyP;
+  info = await readyP;
 
-  const api = {
+  api = {
     audioContext: ctx, events, manifest, info,
     addEventListener: (...a) => events.addEventListener(...a), removeEventListener: (...a) => events.removeEventListener(...a),
     /** The audio models of this instance (same records as listAudioModels, plus `loaded`). `type`: 'ns' | 'vad' (omit for both). `enabled` false = listed but not

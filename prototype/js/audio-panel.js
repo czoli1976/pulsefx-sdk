@@ -306,7 +306,9 @@ async function markMissingAudio() {
     if (clips.selectedOptions[0]?.disabled) {
       const next = [...clips.options].find(o => !o.disabled);
       if (next) clips.value = next.value;
+      else if ($('fxaInput')) $('fxaInput').value = 'mic';
     }
+    sampleInfo();
   }
   const vad = $('fxaVadEngine');
   if (vad) {
