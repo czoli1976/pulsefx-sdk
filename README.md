@@ -28,7 +28,7 @@ Some models and clips are not on a public URL that matches the files in this tre
 - `prototype/` — the FX-SDK Playground test page (HTML, JS, CSS, small still backgrounds, wasm)
 - `site/` — local documentation draft
 - `build/rust/fx-tract-wasm/` — Tract wasm crate sources (`BUILD.json` lives next to the built artefacts)
-- `TRACT_IMPROVEMENTS.md`, `TELEMETRY_DESIGN.md`, `sdk/fx-video/PIXELLAB-CHANGES.md`, `HANDOFF.md`, `CHANGES-BATCH.md`
+- `TRACT_IMPROVEMENTS.md`, `TELEMETRY_DESIGN.md`, `sdk/fx-video/PIXELLAB-CHANGES.md`, `HANDOFF.md`, `CHANGES-BATCH.md`, [ROADMAP.md](ROADMAP.md)
 
 ## Wasm builds
 
