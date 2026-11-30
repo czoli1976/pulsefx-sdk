@@ -13,7 +13,7 @@ let latencyMode = 'model', fixedA = null, lastStatsAt = 0;
 const QUANTUM_MS = 128 / 48, AUTO_FRACTION = 0.5;
 let tractModule = null, pulse = null, pulseModule = null, earshotModule = null, fileCache = new Map(), execOverride = null;
 let exec = {requested: null, effective: 'worker', phase: 'off', reason: null, fallbacks: 0, benchMs: null, inline: null, error: null};
-let modelGen = 0, lastModelError = null;
+let modelGen = 0, lastModelError = null, lastLoadError = null;
 const post = (m, t) => self.postMessage(m, t || []);
 
 async function sha256(buf) {
@@ -34,15 +34,35 @@ async function checked(buf, file, expect) {
   if (expect && got && got !== expect) throw new Error(`${file}: sha256 mismatch (${got.slice(0, 12)} != ${expect.slice(0, 12)})`);
   return buf;
 }
-/** Public file first (Hugging Face or another CORS host), then the local weights folder. */
+const WEIGHT_CACHE = 'fx-audio-weights';
+const cacheKeyFor = expect => expect ? new URL(`/__fx-audio/${expect}`, self.location?.origin || 'http://localhost').href : null;
+async function cachedWeight(expect, file) {
+  const key = cacheKeyFor(expect);
+  if (!key || !globalThis.caches) return null;
+  try {
+    const hit = await (await caches.open(WEIGHT_CACHE)).match(key);
+    if (!hit) return null;
+    return await checked(new Uint8Array(await hit.arrayBuffer()), file, expect);
+  } catch { return null; }
+}
+async function storeWeight(expect, buf) {
+  const key = cacheKeyFor(expect);
+  if (!key || !globalThis.caches) return;
+  try { await (await caches.open(WEIGHT_CACHE)).put(key, new Response(buf.slice(), {headers: {'Content-Type': 'application/octet-stream'}})); } catch {}
+}
+/** A copy already on this origin or in Cache Storage, then the public URL. */
 async function fetchModel(base, file, expect, remote) {
-  const order = [remote, new URL(file, base).href].filter(Boolean);
+  const cached = await cachedWeight(expect, file);
+  if (cached) { post({type: 'log', level: 'info', msg: `fx-audio: ${file}: cache hit`}); return cached; }
+  const order = [new URL(file, base).href, remote].filter(Boolean);
   let last;
   for (const href of order) {
     try {
       const r = await fetch(href);
       if (!r.ok) { last = new Error(`${file}: HTTP ${r.status}`); continue; }
-      return await checked(new Uint8Array(await r.arrayBuffer()), file, expect);
+      const buf = await checked(new Uint8Array(await r.arrayBuffer()), file, expect);
+      await storeWeight(expect, buf);
+      return buf;
     } catch (e) { last = e; }
   }
   throw last || new Error(`${file}: download failed`);
@@ -70,14 +90,20 @@ function readTar(bytes) {
 }
 /** DeepFilterNet3 publishes one tar.gz whose members are the onnx graphs. */
 async function fetchArchive(def) {
-  const r = await fetch(archiveUrl(def));
-  if (!r.ok) throw new Error(`${def.id}: archive HTTP ${r.status}`);
+  const cached = await Promise.all(def.files.map((file, i) => cachedWeight(def.sha256?.[i], file)));
+  if (cached.every(Boolean)) { post({type: 'log', level: 'info', msg: `fx-audio: ${def.id}: weights cache hit`}); return cached; }
+  const href = archiveUrl(def);
+  post({type: 'log', level: 'info', msg: `fx-audio: ${def.id}: downloading ${href}`});
+  const r = await fetch(href);
+  if (!r.ok) throw new Error(`${def.id}: archive HTTP ${r.status} (${href})`);
   const files = readTar(await gunzipBytes(new Uint8Array(await r.arrayBuffer())));
   return Promise.all(def.files.map(async (file, i) => {
     const base = file.split('/').pop();
     const buf = files.get(base) || files.get(base.replace(/^dfn3_/, ''));
     if (!buf) throw new Error(`${file}: not in the archive`);
-    return checked(buf, file, def.sha256?.[i]);
+    const out = await checked(buf, file, def.sha256?.[i]);
+    await storeWeight(def.sha256?.[i], out);
+    return out;
   }));
 }
 async function loadWeightFiles(def, base) {
@@ -115,7 +141,11 @@ async function loadModel(id, loadMs = {}, base = weightsUrl) {
     loadMs[id] = +(performance.now() - t1).toFixed(1);
     engines.set(id, eng);
     return eng;
-  } catch (e) { post({type: 'log', level: 'warn', msg: `fx-audio: ${id} failed to load: ${e.message}`}); return null; }
+  } catch (e) {
+    lastLoadError = `${id} failed to load: ${e?.message || e}`;
+    post({type: 'log', level: 'error', msg: `fx-audio: ${lastLoadError}`});
+    return null;
+  }
 }
 /** Silence through a freshly loaded model so its first real frames do not pay the wasm start-up cost. */
 function warmEngine(eng) {
@@ -172,8 +202,8 @@ async function init(m) {
   }
   let engine = engines.get(m.model) || null;
   if (m.model && !engine) {
-    lastModelError = `${m.model} failed to load`;
-    post({type: 'error', message: `fx-audio: ${lastModelError}`});
+    lastModelError = lastLoadError || `${m.model} failed to load`;
+    post({type: 'error', message: `fx-audio: ${lastModelError}`, id: m.model});
     engine = engines.values().next().value || null;
     if (engine) post({type: 'log', level: 'warn', msg: `fx-audio: falling back to ${engine.def.id} because ${m.model} failed to load`});
   }
@@ -289,7 +319,7 @@ self.onmessage = async e => {
         const loadMs = {}; const t0 = performance.now();
         eng = await loadModel(m.id, loadMs);
         if (gen !== modelGen) return;                              // a newer setModel won while this one was fetching
-        if (!eng) { lastModelError = `${m.id} failed to load`; throw new Error(`model ${m.id} failed to load`); }
+        if (!eng) { lastModelError = lastLoadError || `${m.id} failed to load`; throw new Error(lastModelError); }
         try { warmEngine(eng); } catch (e) { post({type: 'log', level: 'warn', msg: `fx-audio: warm-up of ${m.id} skipped: ${e.message}`}); }
         post({type: 'loaded', id: m.id, ms: +(performance.now() - t0).toFixed(1), loadMs: loadMs[m.id]});
       }

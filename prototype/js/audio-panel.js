@@ -2,6 +2,7 @@
 // the Audio budget readout. Owns the source (sample clip or getUserMedia) and the monitor; fx-audio gets a track in
 // and gives a track out. Self-contained: no edits to app.js; index.html only hosts #fxAudioSection and loads this file.
 import {createAudioEffects, loadAudioManifest, listAudioModels, VAD_MODES} from '/fx-audio/index.mjs';
+import {createLogger} from '/fx-core/logger.mjs';
 import {AudioScope} from './audio-scope.js';
 import {AV_WINDOW, avSkew, matchExtraDelay} from '/fx-core/av-sync.mjs';
 import {minLatencySamples} from '/fx-audio/pipeline.mjs';
@@ -9,6 +10,7 @@ import {setModelState} from './model-state.js';
 import {pageLink, exposeTestHooks} from './page-bridge.mjs';
 
 const $ = id => document.getElementById(id);
+const log = createLogger('fx-audio');
 const WASM = '/prototype/wasm/fx_tract_wasm.wasm', WEIGHTS = '/prototype/weights/audio/', SAMPLES = '/prototype/audio-samples/';
 const css = `
 #fxAudioSection .fxa-ctl label.row select { width:58%; }
@@ -253,11 +255,11 @@ function nsStateFor(id) {
   if (S.modelError && (!S.modelErrorId || S.modelErrorId === id)) return 'error';
   if (!nsOn() && S.fx) return 'off';
   if (!S.fx) return 'idle';
-  if (S.loadNote?.id === id && S.loadNote.state === 'loading') return 'loading';
+  if (S.loadNote?.id === id && S.loadNote.state === 'loading') return 'preparing';
   const active = S.last?.model?.id || S.fx?.info?.model || null;
-  if (active === id) return 'ready';
+  if (active === id && nsOn()) return 'ready';
   if (S.fx.info?.loaded?.includes(id) || (S.loadNote?.id === id && (S.loadNote.state === 'loaded' || S.loadNote.state === 'cached'))) return 'ready';
-  if ($('fxaModel')?.value === id && active && active !== id) return 'loading';
+  if ($('fxaModel')?.value === id && active && active !== id) return 'preparing';
   return 'idle';
 }
 function modelOptionText(m) {
@@ -413,12 +415,22 @@ function modelInfo() {
   if (S.modelError && (!S.modelErrorId || S.modelErrorId === picked)) t += ` · LOAD ERROR: ${S.modelError}`;
   el.textContent = t;
 }
+async function fetchCached(url, cacheName) {
+  const cache = globalThis.caches ? await caches.open(cacheName).catch(() => null) : null;
+  const hit = cache && await cache.match(url).catch(() => null);
+  if (hit) return hit.arrayBuffer();
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
+  const buf = await res.arrayBuffer();
+  if (cache) await cache.put(url, new Response(buf.slice(0))).catch(() => {});
+  return buf;
+}
 async function makeInput(kind) {
   if (kind === 'mic') {
     const ms = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}});
     return {track: ms.getAudioTracks()[0], stop: () => ms.getTracks().forEach(t => t.stop())};
   }
-  const buf = await S.ctx.decodeAudioData(await (await fetch(SAMPLES + clipFile())).arrayBuffer());
+  const buf = await S.ctx.decodeAudioData(await fetchCached(SAMPLES + clipFile(), 'fx-audio-samples'));
   const src = S.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
   const dest = S.ctx.createMediaStreamDestination(); src.connect(dest); src.start();
   return {track: dest.stream.getAudioTracks()[0], stop: () => { try { src.stop(); } catch {} }};
@@ -426,6 +438,8 @@ async function makeInput(kind) {
 
 async function start() {
   if (S.starting) return; S.starting = true; $('fxaStart').disabled = true; $('fxaStats').textContent = 'audio: loading Tract wasm and models…';
+  S.loadNote = $('fxaModel').value ? {id: $('fxaModel').value, state: 'loading'} : null;
+  updateNsPill();
   try {
     S.ctx = new AudioContext({sampleRate: 48000, latencyHint: 'interactive'});
     S.fx = await createAudioEffects({audioContext: S.ctx, manifest: S.manifest, wasmUrl: WASM, weightsUrl: WEIGHTS, model: $('fxaModel').value, vadEngine: $('fxaVadEngine').value,
@@ -433,10 +447,10 @@ async function start() {
     applyStoredControls(); if ($('fxaExec').value) S.fx.setExecution($('fxaExec').value);
     S.fx.addEventListener('modelparams', e => modelControls(e.detail.params));
     S.fx.addEventListener('execution', () => execInfo());
-    S.fx.addEventListener('stats', () => { S.last = S.fx.getStats().audio; const h = S.last.vad?.history || []; for (const e of h) if (!S.vadHist.length || e.i > S.vadHist[S.vadHist.length - 1].i) S.vadHist.push(e); if (S.vadHist.length > 400) S.vadHist.splice(0, S.vadHist.length - 400); const hs = S.last.vad?.shadow?.history || []; for (const e of hs) if (!S.shadowHist.length || e.i > S.shadowHist[S.shadowHist.length - 1].i) S.shadowHist.push(e); if (S.shadowHist.length > 400) S.shadowHist.splice(0, S.shadowHist.length - 400); });
+    S.fx.addEventListener('stats', () => { S.last = S.fx.getStats().audio; const h = S.last.vad?.history || []; for (const e of h) if (!S.vadHist.length || e.i > S.vadHist[S.vadHist.length - 1].i) S.vadHist.push(e); if (S.vadHist.length > 400) S.vadHist.splice(0, S.vadHist.length - 400); const hs = S.last.vad?.shadow?.history || []; for (const e of hs) if (!S.shadowHist.length || e.i > S.shadowHist[S.shadowHist.length - 1].i) S.shadowHist.push(e); if (S.shadowHist.length > 400) S.shadowHist.splice(0, S.shadowHist.length - 400); updateNsPill(); });
     S.fx.addEventListener('vadchange', e => { S.vadHist = []; S.shadowHist = []; applyGateUi(e.detail.gate, vadById(e.detail.id)); vadControls(e.detail.gate); vadInfo(); fillCmp(); if ($('fxaVadCmp').checked) S.fx.setVadShadow(otherVad()); setProbLabel(); });
-    S.fx.addEventListener('log', e => console[e.detail.level === 'warn' ? 'warn' : 'log'](e.detail.msg));
-    S.fx.addEventListener('error', e => { console.error('fx-audio', e.detail.message); S.modelError = e.detail.message; S.modelErrorId = e.detail.id || $('fxaModel').value || null; modelInfo(); $('fxaStats').textContent = ( $('fxaStats').textContent || '') + '\nerror: ' + e.detail.message; });
+    S.fx.addEventListener('log', e => { const lv = e.detail.level === 'error' ? 'error' : e.detail.level === 'warn' ? 'warn' : 'info'; log[lv](e.detail.msg); });
+    S.fx.addEventListener('error', e => { log.error(e.detail.message); S.modelError = e.detail.message; S.modelErrorId = e.detail.id || $('fxaModel').value || null; modelInfo(); $('fxaStats').textContent = ( $('fxaStats').textContent || '') + '\nerror: ' + e.detail.message; });
     S.fx.addEventListener('modelloading', e => { if (e.detail?.id && e.detail.id === $('fxaModel').value) S.loadNote = {id: e.detail.id, state: 'loading'}; modelInfo(); });
     S.fx.addEventListener('modelloaded', e => { if (e.detail?.id && S.modelError && (S.modelErrorId === e.detail.id || String(S.modelError).includes(e.detail.id))) { S.modelError = null; S.modelErrorId = null; } if (e.detail?.id && e.detail.id === $('fxaModel').value) S.loadNote = {id: e.detail.id, state: 'loaded', ms: e.detail.ms}; modelInfo(); });
     S.fx.addEventListener('modelchange', e => { if (e.detail?.id && e.detail.id === $('fxaModel').value) { S.modelError = null; S.modelErrorId = null; if (!S.loadNote || S.loadNote.id !== e.detail.id) S.loadNote = {id: e.detail.id, state: 'cached'}; else if (S.loadNote.state === 'loading') S.loadNote = {id: e.detail.id, state: 'cached'}; } modelInfo(); const mod = {}; for (const [p, v] of Object.entries(CTL)) if (p.startsWith('model.') && entryById($('fxaModel').value)?.controls?.some(c => c.path === p)) mod[p.slice(6)] = v; if (Object.keys(mod).length) S.fx.setModelParams(mod); });
@@ -449,7 +463,9 @@ async function start() {
     S.timer = setInterval(readout, 250); S.matchTimer = setInterval(matchStep, 500); $('fxaAdapt').checked || S.fx.setAdaptiveBuffer(false);
     $('fxaStart').textContent = 'Stop audio'; $('fxaAB').disabled = false;
     console.log(`fx-audio: running ${S.fx.info.model}, loaded ${S.fx.info.loaded.join(', ')}, init ${S.fx.info.initMs} ms, latency ${S.fx.getStats().audio.latency.totalMs.toFixed(1)} ms`);
-    { const mid = S.fx.info.model, ms = S.fx.info.loadMs?.[mid]; S.loadNote = mid ? (ms != null ? {id: mid, state: 'loaded', ms} : {id: mid, state: 'cached'}) : null; modelInfo(); }
+    { const mid = S.fx.info.model, ms = S.fx.info.loadMs?.[mid]; S.loadNote = mid ? (ms != null ? {id: mid, state: 'loaded', ms} : {id: mid, state: 'cached'}) : null;
+      if (S.fx.info.modelError) { S.modelError = S.fx.info.modelError; S.modelErrorId = S.fx.info.requested || $('fxaModel').value || null; log.error('fx-audio: ' + S.fx.info.modelError); }
+      modelInfo(); }
   } catch (e) { console.error(e); $('fxaStats').textContent = 'audio: failed to start: ' + (e.message || e); await stop(); }
   finally { S.starting = false; $('fxaStart').disabled = false; }
 }
