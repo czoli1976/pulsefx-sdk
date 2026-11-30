@@ -108,13 +108,13 @@
     "size": 41695982
   },
   {
-    "path": "public/samples/sample-call-720p.mp4",
+    "path": "sdk/public/samples/sample-call-720p.mp4",
     "url": "https://videos.pexels.com/video-files/8136032/8136032-hd_1280_720_50fps.mp4",
     "sha256": "c98ddb088b0076ef083e4373e9a8ce8a805c451361a75621f3f1cee190457ac2",
     "size": 2600583
   },
   {
-    "path": "public/samples/sample-call-720p-hard.mp4",
+    "path": "sdk/public/samples/sample-call-720p-hard.mp4",
     "url": "https://videos.pexels.com/video-files/8135877/8135877-hd_1280_720_50fps.mp4",
     "sha256": "7bd54cae7df055eeb95d546016eac5bfbbc7a034c525b8531d19ff8c936047a9",
     "size": 3431027
