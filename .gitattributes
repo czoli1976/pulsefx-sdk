@@ -1,0 +1,16 @@
+# Files kept in git for local work, but not shipped in a static publish.
+# The live page only needs the playground, the SDK runtime, and the path links.
+*.md export-ignore
+*.py export-ignore
+*.sh export-ignore
+*.patch export-ignore
+*.diff export-ignore
+*.test.mjs export-ignore
+scripts/ export-ignore
+reference/ export-ignore
+build/ export-ignore
+site/ export-ignore
+prototype/test-audio/ export-ignore
+prototype/serve.py export-ignore
+FETCH.json export-ignore
+.npmignore export-ignore
