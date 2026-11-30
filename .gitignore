@@ -4,8 +4,6 @@
 !prototype/weights/face/blaze_face_short_range.onnx
 !prototype/weights/face/face_landmark_192.onnx
 !prototype/weights/pp_humanseg_v2.onnx
-!prototype/weights/lp_xs.onnx
-!prototype/weights/lp_small.onnx
 !prototype/weights/rvm_mobilenetv3_fp16.onnx
 !prototype/weights/audio/fastenhancer_t_spec_48k.onnx
 !prototype/weights/audio/fastenhancer_b_spec_48k.onnx
@@ -20,6 +18,9 @@
 # Large fetched or local-only media
 prototype/backgrounds/video/*.mp4
 prototype/audio-samples/*.wav
+!prototype/audio-samples/noisy-speech-48k.wav
+!prototype/audio-samples/noisy-vctk-fullband-48k.wav
+!prototype/audio-samples/noisy-vctk-16k-48k.wav
 prototype/audio-samples/*.flac
 prototype/audio-samples/*.mp3
 sdk/public/samples/*.mp4
@@ -30,8 +31,6 @@ reference/**/*.gif
 
 # Reassembled PixelLab wasm (committed as 20 MiB parts)
 sdk/fx-video/pkg/pixel_lab_web_bg.wasm
-# DeepFilterNet3's second wasm. Its weights are not published, so this stays local.
-prototype/wasm/fx_tract_pulse.wasm
 
 # Build caches and junk
 **/target/

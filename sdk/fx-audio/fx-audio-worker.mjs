@@ -20,12 +20,21 @@ async function sha256(buf) {
   if (!globalThis.crypto?.subtle) return null;
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', buf)); return Array.from(h, b => b.toString(16).padStart(2, '0')).join('');
 }
-const hfUrl = (def, i) => {
+const directUrl = (def, i) => {
   const list = Array.isArray(def?.url) ? def.url : [];
   const u = list[i];
-  return typeof u === 'string' && /^https:\/\/huggingface\.co\//i.test(u) ? u : null;
+  return typeof u === 'string' && /^https:\/\//i.test(u) && !/\.tar\.gz($|\?)/i.test(u) ? u : null;
 };
-/** Hugging Face first, same as PixelLab's pinned resolve URLs, then the local weights folder. */
+const archiveUrl = def => {
+  const list = Array.isArray(def?.url) ? def.url : [];
+  return list.length === 1 && /\.tar\.gz($|\?)/i.test(list[0]) && def.files?.length > 1 ? list[0] : null;
+};
+async function checked(buf, file, expect) {
+  const got = await sha256(buf);
+  if (expect && got && got !== expect) throw new Error(`${file}: sha256 mismatch (${got.slice(0, 12)} != ${expect.slice(0, 12)})`);
+  return buf;
+}
+/** Public file first (Hugging Face or another CORS host), then the local weights folder. */
 async function fetchModel(base, file, expect, remote) {
   const order = [remote, new URL(file, base).href].filter(Boolean);
   let last;
@@ -33,13 +42,47 @@ async function fetchModel(base, file, expect, remote) {
     try {
       const r = await fetch(href);
       if (!r.ok) { last = new Error(`${file}: HTTP ${r.status}`); continue; }
-      const buf = new Uint8Array(await r.arrayBuffer());
-      const got = await sha256(buf);
-      if (expect && got && got !== expect) { last = new Error(`${file}: sha256 mismatch (${got.slice(0, 12)} != ${expect.slice(0, 12)})`); continue; }
-      return buf;
+      return await checked(new Uint8Array(await r.arrayBuffer()), file, expect);
     } catch (e) { last = e; }
   }
   throw last || new Error(`${file}: download failed`);
+}
+async function gunzipBytes(buf) {
+  if (typeof DecompressionStream !== 'function') throw new Error('this browser cannot unpack a gzip archive');
+  const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+function readTar(bytes) {
+  const files = new Map();
+  const text = (a, b) => new TextDecoder().decode(bytes.subarray(a, b)).replace(/\0.*$/, '').trim();
+  let o = 0;
+  while (o + 512 <= bytes.length) {
+    if (bytes.subarray(o, o + 512).every(b => b === 0)) break;
+    const name = text(o, o + 100);
+    const size = parseInt(text(o + 124, o + 136), 8) || 0;
+    o += 512;
+    const data = bytes.slice(o, o + size);
+    files.set(name, data);
+    files.set(name.split('/').pop(), data);
+    o += Math.ceil(size / 512) * 512;
+  }
+  return files;
+}
+/** DeepFilterNet3 publishes one tar.gz whose members are the onnx graphs. */
+async function fetchArchive(def) {
+  const r = await fetch(archiveUrl(def));
+  if (!r.ok) throw new Error(`${def.id}: archive HTTP ${r.status}`);
+  const files = readTar(await gunzipBytes(new Uint8Array(await r.arrayBuffer())));
+  return Promise.all(def.files.map(async (file, i) => {
+    const base = file.split('/').pop();
+    const buf = files.get(base) || files.get(base.replace(/^dfn3_/, ''));
+    if (!buf) throw new Error(`${file}: not in the archive`);
+    return checked(buf, file, def.sha256?.[i]);
+  }));
+}
+async function loadWeightFiles(def, base) {
+  if (archiveUrl(def)) return fetchArchive(def);
+  return Promise.all(def.files.map((f, i) => fetchModel(base, f, def.sha256?.[i], directUrl(def, i))));
 }
 
 let weightsUrl = null;
@@ -65,7 +108,7 @@ async function loadModel(id, loadMs = {}, base = weightsUrl) {
   if (engines.has(id)) return engines.get(id);
   const t1 = performance.now();
   try {
-    const files = await Promise.all(def.files.map((f, i) => fetchModel(base, f, def.sha256?.[i], hfUrl(def, i))));
+    const files = await loadWeightFiles(def, base);
     const rt = def.runtime === 'tract-pulse' ? {pulse: await getPulse(def)} : {};
     const eng = createEngine(def, tract, files, rt);
     fileCache.set(id, files);
@@ -99,7 +142,7 @@ async function init(m) {
     try {
       if (v.engine === 'earshot-wasm') { earshotModule = await compileWasm(new URL(v.files[0], v.location === 'wasm' ? wasmBase : m.weightsUrl), v.sha256?.[0]); vads.set(v.id, new EarshotVad(await WebAssembly.instantiate(earshotModule, {}), v)); }
       else if (v.engine === 'dsp-energy') vads.set(v.id, new EnergyVad(v));
-      else { const b = await fetchModel(m.weightsUrl, v.files[0], v.sha256?.[0], hfUrl(v, 0)); fileCache.set('vad:' + v.id, [b]); vads.set(v.id, new SileroVad(tract, b, v)); }
+      else { const b = await fetchModel(m.weightsUrl, v.files[0], v.sha256?.[0], directUrl(v, 0)); fileCache.set('vad:' + v.id, [b]); vads.set(v.id, new SileroVad(tract, b, v)); }
       loadMs[v.id] = +(performance.now() - t1).toFixed(1);
     } catch (e) { post({type: 'log', level: 'warn', msg: `fx-audio: VAD ${v.id} failed to load: ${e.message}`}); }
   }
