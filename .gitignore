@@ -1,17 +1,12 @@
-# Mezon-NS weights: licence unknown. Never commit, ship, or serve.
+# Public model weights under prototype/weights ship with the playground.
+# Mezon-NS weights stay out: licence unknown. Never commit, ship, or serve.
+*.onnx
+!prototype/weights/*.onnx
+!prototype/weights/**/*.onnx
 **/weights/local-only/
 **/mezon*.onnx
 **/*mezon*
 *.onnx.local
-
-# Fetched model weights (see ASSETS.md / FETCH.json / fetch-assets.sh)
-*.onnx
-# Small weights the published playground needs in order to run.
-!prototype/weights/face/blaze_face_short_range.onnx
-!prototype/weights/face/face_landmark_192.onnx
-!prototype/weights/face/face_landmarks.onnx
-!prototype/weights/audio/fastenhancer_t_spec_48k.onnx
-!prototype/weights/audio/silero_vad_16k_op15_sr16k.onnx
 
 # Large fetched or local-only media
 prototype/backgrounds/video/*.mp4
