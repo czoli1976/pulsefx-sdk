@@ -263,6 +263,65 @@ function modelOptionText(m) {
   const st = nsStateFor(m.id);
   return st && st !== 'idle' ? `${base} · ${st}` : base;
 }
+async function fileOk(url) {
+  try { return (await fetch(url, {method: 'HEAD'})).ok; } catch { return false; }
+}
+function audioFiles(entry) {
+  if (entry?.files?.length) return entry.files;
+  const parent = entry?.instanceOf && (S.manifest.models || []).find(m => m.id === entry.instanceOf);
+  return parent?.files || [];
+}
+function audioFileUrl(entry, file) {
+  const raw = (S.manifest.models || []).find(m => m.id === entry?.id) || entry;
+  if (raw?.location === 'wasm' || String(file).endsWith('.wasm')) return '/prototype/wasm/' + String(file).split('/').pop();
+  return WEIGHTS + file;
+}
+async function markMissingAudio() {
+  const label = ' — not in this preview';
+  const sel = $('fxaModel');
+  if (sel && S.manifest) {
+    for (const o of [...sel.options]) {
+      const m = S.manifest.suppression.find(x => x.id === o.value);
+      const files = audioFiles(m);
+      if (!files.length || o.disabled) continue;
+      if ((await Promise.all(files.map(f => fileOk(audioFileUrl(m, f)))).every(Boolean))) continue;
+      o.disabled = true;
+      if (!o.textContent.includes('not in this preview')) o.textContent += label;
+    }
+    if (sel.selectedOptions[0]?.disabled) {
+      const next = [...sel.options].find(o => !o.disabled);
+      if (next) sel.value = next.value;
+    }
+  }
+  const clips = $('fxaClip');
+  if (clips && S.samples?.clips) {
+    for (const o of [...clips.options]) {
+      const file = S.samples.clips[o.value]?.file;
+      if (!file || await fileOk(SAMPLES + file)) continue;
+      o.disabled = true;
+      if (!o.textContent.includes('not in this preview')) o.textContent += label;
+    }
+    if (clips.selectedOptions[0]?.disabled) {
+      const next = [...clips.options].find(o => !o.disabled);
+      if (next) clips.value = next.value;
+    }
+  }
+  const vad = $('fxaVadEngine');
+  if (vad) {
+    for (const o of [...vad.options]) {
+      const entry = vadById(o.value);
+      const files = audioFiles(entry);
+      if (!files.length) continue;
+      if ((await Promise.all(files.map(f => fileOk(audioFileUrl(entry, f)))).every(Boolean))) continue;
+      o.disabled = true;
+      if (!o.textContent.includes('not in this preview')) o.textContent += label;
+    }
+    if (vad.selectedOptions[0]?.disabled) {
+      const next = [...vad.options].find(o => !o.disabled);
+      if (next) vad.value = next.value;
+    }
+  }
+}
 function fillModelSelect() {
   const sel = $('fxaModel'); if (!sel || !S.manifest) return;
   const keep = modelsFilled ? sel.value : null;
@@ -403,6 +462,7 @@ async function init() {
   $('fxaClip').value = 'vctk-fullband'; sampleInfo();
   fillModelSelect();
   modelInfo();
+  markMissingAudio();
   $('fxaVadEngine').innerHTML = vadList().map(v => `<option value="${v.id}" ${v.default ? 'selected' : ''} ${!v.enabled ? 'disabled' : ''} title="${(v.licence || '').replace(/"/g, '&quot;')}">${v.label}${!v.enabled ? ' — ' + (v.reason || 'parity pending') : ''} · ${v.frameMs} ms</option>`).join('');
   vadInfo(); fillCmp(); applyGateUi(vadById($('fxaVadEngine').value)?.gate, vadById($('fxaVadEngine').value));
   $('fxaMode').innerHTML = VAD_MODES.map(m => `<option value="${m}">${m}</option>`).join('');

@@ -92,6 +92,70 @@ function showModels(w, h) {
   const hidden = catalogue.models.length - fits.length;
   $('modelHidden').textContent = hidden ? `${hidden} model${hidden > 1 ? 's' : ''} hidden: input shape does not fit ${w}×${h}.` : '';
   showModelOptions();
+  markMissingModels();
+}
+const MISSING = ' — not in this preview';
+async function weightOk(url) {
+  try { return (await fetch(url, {method: 'HEAD'})).ok; } catch { return false; }
+}
+function weightUrl(m) {
+  const url = m.url || '';
+  if (/^https?:/i.test(url)) return null;
+  if (url.startsWith('models/')) return '/fx-video/' + url;
+  if (url.startsWith('/')) return url;
+  return '/fx-video/models/' + (m.file || '');
+}
+async function markMissingModels() {
+  const sel = $('model');
+  await Promise.all([...sel.options].map(async o => {
+    const m = entryOf(o.value); const path = m && weightUrl(m);
+    if (!path || await weightOk(path)) return;
+    o.disabled = true;
+    if (!o.textContent.includes('not in this preview')) o.textContent += MISSING;
+    o.title = `${o.title ? o.title + ' · ' : ''}Weight file is not in this build.`;
+  }));
+  if (sel.selectedOptions[0]?.disabled) {
+    const next = [...sel.options].find(o => !o.disabled);
+    if (next) sel.value = next.value;
+  }
+  showModelOptions();
+}
+async function markMissingMedia() {
+  const media = $('media');
+  if (media) {
+    for (const o of media.querySelectorAll('option[value^="vid:"]')) {
+      if (!(await weightOk('/prototype/backgrounds/video/' + o.value.slice(4)))) {
+        o.disabled = true;
+        if (!o.textContent.includes('not in this preview')) o.textContent += MISSING;
+      }
+    }
+  }
+  for (const [value, src] of Object.entries(RECORDED).map(([id, r]) => [id, r.src])) {
+    const o = [...($('source')?.options || [])].find(x => x.value === value);
+    if (o && !(await weightOk(src))) {
+      o.disabled = true;
+      if (!o.textContent.includes('not in this preview')) o.textContent += MISSING;
+    }
+  }
+  const face = {
+    fast: ['/fx-video/models/face/blaze_face_short_range.onnx', '/fx-video/models/face/face_landmark_192.onnx'],
+    accurate: ['/fx-video/models/face/blaze_face_short_range.onnx', '/fx-video/models/face/face_landmarks.onnx'],
+  };
+  const land = $('prModel');
+  if (land) {
+    for (const o of land.options) {
+      const files = face[o.value] || [];
+      if (files.length && !(await Promise.all(files.map(weightOk))).every(Boolean)) {
+        o.disabled = true;
+        if (!o.textContent.includes('not in this preview')) o.textContent += MISSING;
+      }
+    }
+    if (land.selectedOptions[0]?.disabled) {
+      const next = [...land.options].find(o => !o.disabled);
+      if (next) land.value = next.value;
+      else if ($('prNote')) $('prNote').textContent = 'Face models are not in this preview, so head-locked props stay unavailable.';
+    }
+  }
 }
 let refineTouched = false;   // the page passes refine to the SDK only when the user changed it, so the manifest default applies otherwise
 function showModelOptions() {
@@ -143,6 +207,7 @@ async function listSources(activeDeviceId) {
   sel.add(new Option('Sample video, pre-recorded call, 720p', 'sample720'));
   sel.add(new Option('Sample video, pre-recorded call, 720p, hard case', 'sample720hard'));
   if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  markMissingMedia();
   return devices;
 }
 

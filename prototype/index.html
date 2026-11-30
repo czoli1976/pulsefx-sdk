@@ -8,7 +8,10 @@
   :root { --bg:#151515; --fg:#ececec; --muted:#9a9a9a; --line:#333; --accent:#6c9cf0; --panel:#1e1e1e; --warn:#e08a52; --spark:#3ddc97; --danger:#e05c5c; --purple:#b89af0; }
   * { box-sizing:border-box; }
   html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
-  .app { display:grid; grid-template-rows:56px 1fr 0; grid-template-columns:1fr 340px; height:100vh; min-height:720px; }
+  body { display:flex; flex-direction:column; }
+  .preview-banner { flex:none; background:#3a2a10; color:#f6e3c0; border-bottom:2px solid #c4923a; padding:8px 16px; font-size:13px; font-weight:650; text-align:center; }
+  .app { display:grid; grid-template-rows:56px 1fr 0; grid-template-columns:1fr 340px; flex:1; min-height:0; height:auto; }
+  select option:disabled { color:#777; }
   header { grid-column:1/3; display:flex; align-items:center; gap:14px; padding:0 16px; border-bottom:1px solid var(--line); background:#181818; overflow-x:auto; white-space:nowrap; }
   .brand { font-weight:700; font-size:17px; letter-spacing:.3px; }
   .brand small { color:var(--muted); font-weight:400; font-size:11px; margin-left:6px; }
@@ -135,6 +138,7 @@
 </style>
 </head>
 <body>
+<div class="preview-banner" role="note">Preview build, not a release. Models whose weights are not in this build are greyed out.</div>
 <div class="app" id="app">
   <header>
     <span class="brand">FX-SDK Playground<small id="ver">0.1.0</small></span>
@@ -278,6 +282,27 @@
     <!-- fx-audio:end -->
   </aside>
 </div>
+<script>
+/* PixelLab's loader asks for pixel_lab_web_bg.wasm. Git stores that file as 20 MiB parts.
+   Serve the joined bytes from the parts so a static host does not need the reassembled file. */
+(() => {
+  const orig = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (url.includes('pixel_lab_web_bg.wasm') && !url.includes('.part.') && !url.includes('.sha256') && !url.includes('.d.ts')) {
+      const [a, b] = await Promise.all([orig(url + '.part.00'), orig(url + '.part.01')]);
+      if (a.ok && b.ok) {
+        const ba = new Uint8Array(await a.arrayBuffer());
+        const bb = new Uint8Array(await b.arrayBuffer());
+        const out = new Uint8Array(ba.length + bb.length);
+        out.set(ba, 0); out.set(bb, ba.length);
+        return new Response(out, {status: 200, headers: {'Content-Type': 'application/wasm'}});
+      }
+    }
+    return orig(input, init);
+  };
+})();
+</script>
 <script type="module" src="./js/app.js"></script>
 <script>
 /* Mask device indicator: tract-wgpu requires every op on the GPU (worker throws on CPU fallback),
