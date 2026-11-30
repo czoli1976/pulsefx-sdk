@@ -445,45 +445,66 @@ async function makeInput(kind) {
   return {track: dest.stream.getAudioTracks()[0], stop: () => { try { src.stop(); } catch {} }};
 }
 
+function wireFx() {
+  S.fx.addEventListener('modelparams', e => modelControls(e.detail.params));
+  S.fx.addEventListener('execution', () => execInfo());
+  S.fx.addEventListener('stats', () => { S.last = S.fx.getStats().audio; const h = S.last.vad?.history || []; for (const e of h) if (!S.vadHist.length || e.i > S.vadHist[S.vadHist.length - 1].i) S.vadHist.push(e); if (S.vadHist.length > 400) S.vadHist.splice(0, S.vadHist.length - 400); const hs = S.last.vad?.shadow?.history || []; for (const e of hs) if (!S.shadowHist.length || e.i > S.shadowHist[S.shadowHist.length - 1].i) S.shadowHist.push(e); if (S.shadowHist.length > 400) S.shadowHist.splice(0, S.shadowHist.length - 400); updateNsPill(); });
+  S.fx.addEventListener('vadchange', e => { S.vadHist = []; S.shadowHist = []; applyGateUi(e.detail.gate, vadById(e.detail.id)); vadControls(e.detail.gate); vadInfo(); fillCmp(); if ($('fxaVadCmp').checked) S.fx.setVadShadow(otherVad()); setProbLabel(); });
+  S.fx.addEventListener('state', e => applySdkState(e.detail));
+  S.fx.addEventListener('log', e => { const lv = e.detail.level === 'error' ? 'error' : e.detail.level === 'warn' ? 'warn' : 'info'; log[lv](e.detail.msg); });
+  S.fx.addEventListener('error', e => { log.error(e.detail.message); S.modelError = e.detail.message; S.modelErrorId = e.detail.id || $('fxaModel').value || null; modelInfo(); $('fxaStats').textContent = ( $('fxaStats').textContent || '') + '\nerror: ' + e.detail.message; });
+  S.fx.addEventListener('modelloading', e => { if (e.detail?.id && e.detail.id === $('fxaModel').value) S.loadNote = {id: e.detail.id, state: 'loading'}; modelInfo(); });
+  S.fx.addEventListener('modelloaded', e => { if (e.detail?.id && S.modelError && (S.modelErrorId === e.detail.id || String(S.modelError).includes(e.detail.id))) { S.modelError = null; S.modelErrorId = null; } if (e.detail?.id && e.detail.id === $('fxaModel').value) S.loadNote = {id: e.detail.id, state: 'loaded', ms: e.detail.ms}; modelInfo(); });
+  S.fx.addEventListener('modelchange', e => { if (e.detail?.id && e.detail.id === $('fxaModel').value) { S.modelError = null; S.modelErrorId = null; if (!S.loadNote || S.loadNote.id !== e.detail.id) S.loadNote = {id: e.detail.id, state: 'cached'}; else if (S.loadNote.state === 'loading') S.loadNote = {id: e.detail.id, state: 'cached'}; } modelInfo(); const mod = {}; for (const [p, v] of Object.entries(CTL)) if (p.startsWith('model.') && entryById($('fxaModel').value)?.controls?.some(c => c.path === p)) mod[p.slice(6)] = v; if (Object.keys(mod).length) S.fx.setModelParams(mod); });
+  ['speechstart', 'speechend'].forEach(t => S.fx.addEventListener(t, () => { S.events = (S.events || 0) + 1; }));
+}
+function hookOutput() {
+  const outNode = S.ctx.createMediaStreamSource(new MediaStream([S.outTrack])), inNode = S.ctx.createMediaStreamSource(new MediaStream([S.inTrack]));
+  S.monitor = S.ctx.createGain(); S.monitor.gain.value = $('fxaMon').checked ? 1 : 0; outNode.connect(S.monitor).connect(S.ctx.destination);
+  S.outNode = outNode; S.inNode = inNode;
+  S.scope.attach(S.ctx, inNode, outNode, S.fx.latencySamples / 48000); S.scope.vadAt = vadAt; S.scope.probAt = probAt; setProbLabel(); S.scope.start();
+  S.timer = setInterval(readout, 250); S.matchTimer = setInterval(matchStep, 500); $('fxaAdapt').checked || S.fx.setAdaptiveBuffer(false);
+  $('fxaStart').textContent = 'Stop audio'; $('fxaAB').disabled = false;
+  S.running = true;
+}
 async function start() {
-  if (S.starting) return; S.starting = true; $('fxaStart').disabled = true; $('fxaStats').textContent = 'audio: loading Tract wasm and models…';
-  S.loadNote = $('fxaModel').value ? {id: $('fxaModel').value, state: 'loading'} : null;
-  updateNsPill();
+  if (S.starting) return; S.starting = true; $('fxaStart').disabled = true;
+  const reuse = !!(S.fx && S.ctx);
+  const picked = $('fxaModel').value;
+  if (!reuse) {
+    $('fxaStats').textContent = 'audio: loading Tract wasm and models…';
+    S.loadNote = picked ? {id: picked, state: 'loading'} : null;
+    updateNsPill();
+  } else applySdkState({state: 'live', id: S.fx.info.model || picked || null});
   try {
-    S.ctx = new AudioContext({sampleRate: 48000, latencyHint: 'interactive'});
-    S.fx = await createAudioEffects({audioContext: S.ctx, manifest: S.manifest, wasmUrl: WASM, weightsUrl: WEIGHTS, model: $('fxaModel').value, vadEngine: $('fxaVadEngine').value, onState: applySdkState,
-      vad: {enabled: $('fxaVad').checked, mode: $('fxaMode').value, threshold: +$('fxaThr').value / 100, ...($('fxaAdaptive').hidden ? {} : {minSpeechMs: +$('fxaMinSp').value, minSilenceMs: +$('fxaMinSil').value, speechPadMs: +$('fxaPad').value}), ...storedVad()}, settings: {enabled: $('fxaNs').checked, attenLimDb: +$('fxaLim').value}});
-    applyStoredControls(); if ($('fxaExec').value) S.fx.setExecution($('fxaExec').value);
-    S.fx.addEventListener('modelparams', e => modelControls(e.detail.params));
-    S.fx.addEventListener('execution', () => execInfo());
-    S.fx.addEventListener('stats', () => { S.last = S.fx.getStats().audio; const h = S.last.vad?.history || []; for (const e of h) if (!S.vadHist.length || e.i > S.vadHist[S.vadHist.length - 1].i) S.vadHist.push(e); if (S.vadHist.length > 400) S.vadHist.splice(0, S.vadHist.length - 400); const hs = S.last.vad?.shadow?.history || []; for (const e of hs) if (!S.shadowHist.length || e.i > S.shadowHist[S.shadowHist.length - 1].i) S.shadowHist.push(e); if (S.shadowHist.length > 400) S.shadowHist.splice(0, S.shadowHist.length - 400); updateNsPill(); });
-    S.fx.addEventListener('vadchange', e => { S.vadHist = []; S.shadowHist = []; applyGateUi(e.detail.gate, vadById(e.detail.id)); vadControls(e.detail.gate); vadInfo(); fillCmp(); if ($('fxaVadCmp').checked) S.fx.setVadShadow(otherVad()); setProbLabel(); });
-    S.fx.addEventListener('state', e => applySdkState(e.detail));
-    S.fx.addEventListener('log', e => { const lv = e.detail.level === 'error' ? 'error' : e.detail.level === 'warn' ? 'warn' : 'info'; log[lv](e.detail.msg); });
-    S.fx.addEventListener('error', e => { log.error(e.detail.message); S.modelError = e.detail.message; S.modelErrorId = e.detail.id || $('fxaModel').value || null; modelInfo(); $('fxaStats').textContent = ( $('fxaStats').textContent || '') + '\nerror: ' + e.detail.message; });
-    S.fx.addEventListener('modelloading', e => { if (e.detail?.id && e.detail.id === $('fxaModel').value) S.loadNote = {id: e.detail.id, state: 'loading'}; modelInfo(); });
-    S.fx.addEventListener('modelloaded', e => { if (e.detail?.id && S.modelError && (S.modelErrorId === e.detail.id || String(S.modelError).includes(e.detail.id))) { S.modelError = null; S.modelErrorId = null; } if (e.detail?.id && e.detail.id === $('fxaModel').value) S.loadNote = {id: e.detail.id, state: 'loaded', ms: e.detail.ms}; modelInfo(); });
-    S.fx.addEventListener('modelchange', e => { if (e.detail?.id && e.detail.id === $('fxaModel').value) { S.modelError = null; S.modelErrorId = null; if (!S.loadNote || S.loadNote.id !== e.detail.id) S.loadNote = {id: e.detail.id, state: 'cached'}; else if (S.loadNote.state === 'loading') S.loadNote = {id: e.detail.id, state: 'cached'}; } modelInfo(); const mod = {}; for (const [p, v] of Object.entries(CTL)) if (p.startsWith('model.') && entryById($('fxaModel').value)?.controls?.some(c => c.path === p)) mod[p.slice(6)] = v; if (Object.keys(mod).length) S.fx.setModelParams(mod); });
-    ['speechstart', 'speechend'].forEach(t => S.fx.addEventListener(t, () => { S.events = (S.events || 0) + 1; }));
+    if (!reuse) {
+      S.ctx = new AudioContext({sampleRate: 48000, latencyHint: 'interactive'});
+      S.fx = await createAudioEffects({audioContext: S.ctx, manifest: S.manifest, wasmUrl: WASM, weightsUrl: WEIGHTS, model: picked, vadEngine: $('fxaVadEngine').value, onState: applySdkState,
+        vad: {enabled: $('fxaVad').checked, mode: $('fxaMode').value, threshold: +$('fxaThr').value / 100, ...($('fxaAdaptive').hidden ? {} : {minSpeechMs: +$('fxaMinSp').value, minSilenceMs: +$('fxaMinSil').value, speechPadMs: +$('fxaPad').value}), ...storedVad()}, settings: {enabled: $('fxaNs').checked, attenLimDb: +$('fxaLim').value}});
+      applyStoredControls(); if ($('fxaExec').value) S.fx.setExecution($('fxaExec').value);
+      wireFx();
+    } else if (S.ctx.state !== 'running') await S.ctx.resume().catch(() => {});
     S.src = await makeInput($('fxaInput').value); S.inTrack = S.src.track; sampleInfo();
-    S.outTrack = await S.fx.process(S.inTrack);
-    const outNode = S.ctx.createMediaStreamSource(new MediaStream([S.outTrack])), inNode = S.ctx.createMediaStreamSource(new MediaStream([S.inTrack]));
-    S.monitor = S.ctx.createGain(); S.monitor.gain.value = $('fxaMon').checked ? 1 : 0; outNode.connect(S.monitor).connect(S.ctx.destination);
-    S.scope.attach(S.ctx, inNode, outNode, S.fx.latencySamples / 48000); S.scope.vadAt = vadAt; S.scope.probAt = probAt; setProbLabel(); S.scope.start();
-    S.timer = setInterval(readout, 250); S.matchTimer = setInterval(matchStep, 500); $('fxaAdapt').checked || S.fx.setAdaptiveBuffer(false);
-    $('fxaStart').textContent = 'Stop audio'; $('fxaAB').disabled = false;
-    console.log(`fx-audio: running ${S.fx.info.model}, loaded ${S.fx.info.loaded.join(', ')}, init ${S.fx.info.initMs} ms, latency ${S.fx.getStats().audio.latency.totalMs.toFixed(1)} ms`);
+    S.outTrack = reuse ? await S.fx.replaceInput(S.inTrack) : await S.fx.process(S.inTrack);
+    hookOutput();
+    console.log(`fx-audio: running ${S.fx.info.model}, loaded ${S.fx.info.loaded.join(', ')}, init ${S.fx.info.initMs} ms, latency ${S.fx.getStats().audio.latency.totalMs.toFixed(1)} ms${reuse ? ' (reused)' : ''}`);
     { const mid = S.fx.info.model, ms = S.fx.info.loadMs?.[mid]; S.loadNote = mid ? (ms != null ? {id: mid, state: 'loaded', ms} : {id: mid, state: 'cached'}) : null;
-      if (S.fx.info.modelError) { S.modelError = S.fx.info.modelError; S.modelErrorId = S.fx.info.requested || $('fxaModel').value || null; log.error('fx-audio: ' + S.fx.info.modelError); }
+      if (S.fx.info.modelError) { S.modelError = S.fx.info.modelError; S.modelErrorId = S.fx.info.requested || picked || null; log.error('fx-audio: ' + S.fx.info.modelError); }
       modelInfo(); }
-  } catch (e) { console.error(e); $('fxaStats').textContent = 'audio: failed to start: ' + (e.message || e); await stop(); }
+  } catch (e) { console.error(e); $('fxaStats').textContent = 'audio: failed to start: ' + (e.message || e); await stop(true); }
   finally { S.starting = false; $('fxaStart').disabled = false; }
 }
-async function stop() {
-  clearInterval(S.timer); clearInterval(S.matchTimer); lastScopeDelay = 0; S.scope?.stop(); S.scope?.detach(); S.src?.stop(); await S.fx?.dispose(); if (S.ctx) await S.ctx.close().catch(() => {});
-  Object.assign(S, {fx: null, ctx: null, src: null, inTrack: null, outTrack: null, vadHist: [], shadowHist: [], loadNote: null, modelError: null, modelErrorId: null, last: null});
+async function stop(dispose) {
+  clearInterval(S.timer); clearInterval(S.matchTimer); lastScopeDelay = 0; S.scope?.stop(); S.scope?.detach(); S.src?.stop();
+  try { S.monitor?.disconnect(); } catch {}
+  try { S.outNode?.disconnect(); } catch {}
+  try { S.inNode?.disconnect(); } catch {}
+  if (dispose) { await S.fx?.dispose(); if (S.ctx) await S.ctx.close().catch(() => {}); S.fx = null; S.ctx = null; }
+  else if (S.ctx) await S.ctx.suspend().catch(() => {});
+  Object.assign(S, {running: false, src: null, inTrack: null, outTrack: null, outNode: null, inNode: null, monitor: null, vadHist: [], shadowHist: [], last: null});
   $('fxaStart').textContent = 'Start audio'; $('fxaAB').disabled = true; $('fxaStats').textContent = 'audio: stopped'; $('fxaAV').textContent = 'A/V: audio stopped';
   const pill = $('pAudio'); if (pill) { pill.classList.add('off'); pill.lastChild.textContent = 'off'; }
+  applySdkState({state: 'idle', id: null});
   modelInfo();
 }
 function setAB(which) {
@@ -508,12 +529,12 @@ async function init() {
   vadControls(vadById($('fxaVadEngine').value)?.gate); modelControls(); execInfo(); syncVadUi(); modelInfo();
   $('fxaExec').onchange = e => { S.fx?.setExecution(e.target.value || null); execInfo(); };
   S.scope = new AudioScope($('fxaScope'));
-  $('fxaStart').onclick = () => (S.fx ? stop() : start());
+  $('fxaStart').onclick = () => (S.running ? stop() : start());
   $('fxaAB').onclick = () => setAB(S.ab === 'A' ? 'B' : 'A');
   document.addEventListener('keydown', e => { if (e.key === 'b' && S.fx && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) setAB(S.ab === 'A' ? 'B' : 'A'); });
   $('fxaNs').onchange = e => { S.fx?.setEnabled(e.target.checked); modelInfo(); };
   $('fxaModel').onchange = e => applyModelPick(e.target.value);
-  $('fxaClip').onchange = async () => { sampleInfo(); if (S.fx) { await stop(); await start(); } };
+  $('fxaClip').onchange = async () => { sampleInfo(); if (S.running) { await stop(); await start(); } };
   $('fxaLim').oninput = e => { const v = +e.target.value; $('fxaLimVal').textContent = v >= 100 ? 'none' : v + ' dB'; S.fx?.set({attenLimDb: v}); };
   $('fxaVadEngine').onchange = e => {
     const d = vadById(e.target.value); vadInfo(); fillCmp();
@@ -529,7 +550,7 @@ async function init() {
   $('fxaThr').oninput = e => { const t = +e.target.value / 100; $('fxaThrVal').textContent = t.toFixed(2); S.fx?.set({vad: {threshold: t}}); };
   $('fxaAdapt').onchange = e => S.fx?.setAdaptiveBuffer(e.target.checked);
   $('fxaMon').onchange = e => { if (S.monitor) S.monitor.gain.value = e.target.checked ? 1 : 0; };
-  $('fxaInput').onchange = async e => { sampleInfo(); $('fxaMon').checked = e.target.value !== 'mic'; if (S.fx) { await stop(); await start(); } };
+  $('fxaInput').onchange = async e => { sampleInfo(); $('fxaMon').checked = e.target.value !== 'mic'; if (S.running) { await stop(); await start(); } };
   // ---- Pop-out view: a floating panel inside the stage, opened fully inside the visible area, dragged by its header, clamped on resize, position remembered.
   const POS_KEY = 'fxa.popout.pos';
   const stageEl = () => document.querySelector('main.stage') || document.body;

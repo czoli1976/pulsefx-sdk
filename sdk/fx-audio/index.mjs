@@ -90,6 +90,17 @@ export async function createAudioEffects(o = {}) {
       if (ctx.state !== 'running') await ctx.resume().catch(() => {});
       return dest.stream.getAudioTracks()[0];
     },
+    /** Swap the input track without rebuilding the worker or the compiled model. */
+    async replaceInput(track) {
+      if (!worklet) return api.process(track);
+      try { nodes[0]?.disconnect(); } catch {}
+      const src = ctx.createMediaStreamSource(new MediaStream([track]));
+      src.connect(worklet);
+      nodes[0] = src;
+      if (ctx.state !== 'running') await ctx.resume().catch(() => {});
+      onState({state: 'live', id: info.model || null});
+      return nodes[2].stream.getAudioTracks()[0];
+    },
     /** id of a type 'ns' model, or null / '' to drop the model (passthrough at the previous model's delay). */
     setModel(id) { worker.postMessage({type: 'model', id: id || null}); },
     /** Switch the voice-activity detector (type 'vad' entry of models.json). Gate thresholds restart from that engine's defaults. */
