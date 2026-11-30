@@ -23,6 +23,8 @@ prototype/audio-samples/*.wav
 !prototype/audio-samples/noisy-vctk-16k-48k.wav
 prototype/audio-samples/*.flac
 prototype/audio-samples/*.mp3
+prototype/audio-samples/src/*.wav
+prototype/audio-samples/src/*.mp3
 sdk/public/samples/*.mp4
 !sdk/public/samples/sample-call-720p.mp4
 !sdk/public/samples/sample-call-720p-hard.mp4
