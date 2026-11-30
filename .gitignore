@@ -17,6 +17,7 @@
 
 # Large fetched or local-only media
 prototype/backgrounds/video/*.mp4
+!prototype/backgrounds/video/14380224_1280_720_24fps.mp4
 prototype/audio-samples/*.wav
 !prototype/audio-samples/noisy-speech-48k.wav
 !prototype/audio-samples/noisy-vctk-fullband-48k.wav

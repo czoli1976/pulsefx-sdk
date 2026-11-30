@@ -24,6 +24,7 @@
 !prototype/weights/audio/silero_vad_16k_op15_sr16k.onnx
 **/*mezon*
 **/*.mp4
+!prototype/backgrounds/video/14380224_1280_720_24fps.mp4
 !sdk/public/samples/sample-call-720p.mp4
 !sdk/public/samples/sample-call-720p-hard.mp4
 **/*.wav
