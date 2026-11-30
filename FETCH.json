@@ -175,5 +175,11 @@
     "member": "tmp/export/df_dec.onnx",
     "sha256": "23114ce3b0f6464b763ee62f7bb8aab6b2a129a21eabd5bcfe59413db05f278a",
     "size": 3340803
+  },
+  {
+    "path": "prototype/weights/pp_humanseg_v2.onnx",
+    "url": "https://tract-test-assets.tract.rs/segmentation/pp-humanseg-v2/pp_humanseg_v2_lite_256x144_person.onnx",
+    "sha256": "6734ac175ca3c3d94bf1dfb7e253573c84a602b8b49d27499d256b73faa476f7",
+    "size": 3831310
   }
 ]

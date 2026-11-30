@@ -12,7 +12,7 @@ The script reads [FETCH.json](FETCH.json), downloads each URL with curl, and che
 
 `FETCH.json` reuses the previously verified `/workspace/fx-preview/FETCH.json` list, plus further URLs that were curl-verified against the handoff files on 30 Nov 2026 (Europe/London).
 
-A public URL is listed here only when a curl of that URL produced the same sha256 as the file in `~/fx-sdk-handoff`. Official-looking URLs that did not match are not listed as fetchable.
+A public URL is listed here only when a curl of that URL produced the same sha256 as the file in `~/fx-sdk-handoff`. Official-looking URLs that did not match are not listed as fetchable. Curl checks for the files that still are not a straight download are in [MISSING-ASSETS-LINKS.md](MISSING-ASSETS-LINKS.md). Derived weights (RVM fp16, the three face ONNX models, folded Silero VAD) are rebuilt with `bash scripts/build-derived-assets.sh`.
 
 ## Verified public sources (fetched by `fetch-assets.sh`)
 
@@ -31,6 +31,7 @@ Destination paths are relative to the repo root.
 | `prototype/weights/lp_xl.onnx` | 29,198,204 | [Longpipe xl](https://huggingface.co/Longpipe/longpipe/resolve/521aefefe13e238aeb8bab0916e6dfe2456bbdd1/onnx/xl/matting_landscape.onnx) |
 | `prototype/weights/mediapipe_selfie_256.onnx` | 462,352 | [onnx-community mediapipe_selfie_segmentation](https://huggingface.co/onnx-community/mediapipe_selfie_segmentation/resolve/be49485c8e027524be38591817fc5cd31bd9d00e/onnx/model.onnx) |
 | `prototype/weights/mediapipe_selfie_landscape.onnx` | 462,338 | [onnx-community mediapipe_selfie_segmentation_landscape](https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape/resolve/2497d5bec26c626c7b3c4edc6e1fefc21b64f6c3/onnx/model.onnx) |
+| `prototype/weights/pp_humanseg_v2.onnx` | 3,831,310 | [tract-test-assets person-channel slice](https://tract-test-assets.tract.rs/segmentation/pp-humanseg-v2/pp_humanseg_v2_lite_256x144_person.onnx) |
 
 ### Audio models
 
@@ -74,12 +75,11 @@ These files exist in `~/fx-sdk-handoff` but have no public URL that curl-verifie
 
 | Path | Why it is not fetched |
 | --- | --- |
-| `prototype/weights/rvm_mobilenetv3_fp16.onnx` | The official [RobustVideoMatting v1.0.0 fp16 release](https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0.0/rvm_mobilenetv3_fp16.onnx) was downloaded and did **not** match (local 7,503,609 bytes / `84c01698359a946d2167152f378d27e59eaebc86666190ffd9b5642aba7e4e98`; official 7,503,483 bytes / `6a0d5ce6cc17702613be548559879b4521ed424cfe14ddc48d1acaa44d616f64`). The default model in this playground is RVM fp32, which does fetch. |
-| `prototype/weights/pp_humanseg_v2.onnx` | Manifest points at a local path only (`source` is the PaddleSeg repo, not a byte-identical file URL). |
-| `prototype/weights/face/blaze_face_short_range.onnx` | Converted from MediaPipe TFLite (tf2onnx); not identical to the public `.tflite`. See `prototype/weights/face/PROVENANCE.md`. |
-| `prototype/weights/face/face_landmarks.onnx` | Same: converted from the MediaPipe face landmarker task. |
-| `prototype/weights/face/face_landmark_192.onnx` | Same: converted from MediaPipe's 192 px landmarker. |
-| `prototype/weights/audio/silero_vad_16k_op15_sr16k.onnx` | Derived locally from the public Silero v6.3 graph by folding the `sr` input to 16000 (`tools/fold-silero-sr.py`). The upstream file is not the same bytes. |
+| `prototype/weights/rvm_mobilenetv3_fp16.onnx` | Official fp16 graph plus two Casts. Rebuild with `bash scripts/build-derived-assets.sh`. Details in [MISSING-ASSETS-LINKS.md](MISSING-ASSETS-LINKS.md). |
+| `prototype/weights/face/blaze_face_short_range.onnx` | MediaPipe TFLite converted with tf2onnx 1.17.0. Same build script. See `prototype/weights/face/PROVENANCE.md`. |
+| `prototype/weights/face/face_landmarks.onnx` | Extracted from the face landmarker task, then the same conversion. |
+| `prototype/weights/face/face_landmark_192.onnx` | MediaPipe's 192 px landmarker, same conversion. |
+| `prototype/weights/audio/silero_vad_16k_op15_sr16k.onnx` | Public Silero graph with `sr` folded to 16000. Same build script. |
 
 ### Background videos
 
