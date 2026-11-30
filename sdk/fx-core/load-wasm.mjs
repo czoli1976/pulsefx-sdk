@@ -45,6 +45,30 @@ export function wasmCacheKey(name, {sha256, version, origin = globalThis.locatio
   return new URL(`${PREFIX}${encodeURIComponent(name)}@${encodeURIComponent(tag)}`, o).href;
 }
 
+function withSuffix(url, suffix) {
+  const s = String(url);
+  const q = s.indexOf('?'), h = s.indexOf('#');
+  const cut = q === -1 ? h : h === -1 ? q : Math.min(q, h);
+  return cut === -1 ? s + suffix : s.slice(0, cut) + suffix + s.slice(cut);
+}
+function isSplitWasm(url) {
+  const path = String(url).split(/[?#]/)[0];
+  return path.endsWith('/pixel_lab_web_bg.wasm') || path === 'pixel_lab_web_bg.wasm';
+}
+/** Join pixel_lab_web_bg.wasm.part.00 and .part.01 when the whole file is not on the host. */
+async function fetchMaybeSplit(doFetch, url, log, label) {
+  const res = await doFetch(String(url));
+  if (res.ok || !isSplitWasm(url)) return res;
+  const [a, b] = await Promise.all([doFetch(withSuffix(url, '.part.00')), doFetch(withSuffix(url, '.part.01'))]);
+  if (!a.ok || !b.ok) return res;
+  const ba = new Uint8Array(await a.arrayBuffer());
+  const bb = new Uint8Array(await b.arrayBuffer());
+  const out = new Uint8Array(ba.length + bb.length);
+  out.set(ba, 0); out.set(bb, ba.length);
+  log('info', `${label}: joined ${ba.length + bb.length} bytes from .part.00 and .part.01`);
+  return new Response(out, {status: 200, headers: {'Content-Type': 'application/wasm'}});
+}
+
 async function readAll(stream) {
   const reader = stream.getReader(), parts = []; let n = 0;
   for (;;) { const {done, value} = await reader.read(); if (done) break; parts.push(value); n += value.byteLength; }
@@ -131,8 +155,9 @@ export async function loadWasmDetailed(url, o = {}) {
     }
   }
 
-  // 2. network
-  const res = await doFetch(String(url));
+  // 2. network. pixel_lab_web_bg.wasm is stored as two parts (a static host has no joined file);
+  // the worker fetches this URL itself, so the page's fetch wrapper never sees it.
+  const res = await fetchMaybeSplit(doFetch, url, log, label);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   const r = await compileVerified(res.body ?? new Uint8Array(await res.arrayBuffer()), {sha256: o.sha256, subtle, label, log, wasmApi});
 

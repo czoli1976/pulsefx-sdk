@@ -286,7 +286,7 @@ async function markMissingAudio() {
       const m = S.manifest.suppression.find(x => x.id === o.value);
       const files = audioFiles(m);
       if (!files.length || o.disabled) continue;
-      if ((await Promise.all(files.map(f => fileOk(audioFileUrl(m, f)))).every(Boolean))) continue;
+      if ((await Promise.all(files.map(f => fileOk(audioFileUrl(m, f))))).every(Boolean)) continue;
       o.disabled = true;
       if (!o.textContent.includes('not in this preview')) o.textContent += label;
     }
@@ -314,7 +314,7 @@ async function markMissingAudio() {
       const entry = vadById(o.value);
       const files = audioFiles(entry);
       if (!files.length) continue;
-      if ((await Promise.all(files.map(f => fileOk(audioFileUrl(entry, f)))).every(Boolean))) continue;
+      if ((await Promise.all(files.map(f => fileOk(audioFileUrl(entry, f))))).every(Boolean)) continue;
       o.disabled = true;
       if (!o.textContent.includes('not in this preview')) o.textContent += label;
     }

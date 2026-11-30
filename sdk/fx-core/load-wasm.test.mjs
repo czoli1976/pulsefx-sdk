@@ -123,6 +123,25 @@ test('load-wasm: no sha256 and no version -> nothing cached; a version keys the 
   assert.equal(b.stored, true); assert.ok(caches.stores.get(WASM_CACHE).has(`${ORIGIN}/__fx-wasm/tiny.wasm@v7`));
 });
 
+test('load-wasm: a missing pixel_lab_web_bg.wasm is joined from its two parts', async () => {
+  _resetWarnings();
+  const mid = Math.ceil(WASM.length / 2);
+  const p0 = WASM.slice(0, mid), p1 = WASM.slice(mid);
+  const fetch = async url => {
+    fetch.calls.push(String(url));
+    if (String(url).endsWith('.part.00')) return new Response(p0.slice(), {status: 200, headers: {'Content-Type': 'application/octet-stream'}});
+    if (String(url).endsWith('.part.01')) return new Response(p1.slice(), {status: 200, headers: {'Content-Type': 'application/octet-stream'}});
+    return new Response('missing', {status: 404});
+  };
+  fetch.calls = [];
+  const log = logger();
+  const r = await loadWasmDetailed('/pkg/pixel_lab_web_bg.wasm', opts({sha256: SHA, caches: fakeCaches(), fetch, log}));
+  assert.equal(r.from, 'network');
+  assert.equal(await run(r.module), 42);
+  assert.deepEqual(fetch.calls, ['/pkg/pixel_lab_web_bg.wasm', '/pkg/pixel_lab_web_bg.wasm.part.00', '/pkg/pixel_lab_web_bg.wasm.part.01']);
+  assert.match(log.lines.map(x => x[1]).join('\n'), /joined/);
+});
+
 test('load-wasm: a non-MIME streaming failure falls back to WebAssembly.compile and is logged; both failing throws both errors; HTTP errors throw', async () => {
   _resetWarnings();
   const log = logger(), wasm = {compileStreaming: async () => { throw new TypeError('stream broke'); }, compile: b => WebAssembly.compile(b)};
