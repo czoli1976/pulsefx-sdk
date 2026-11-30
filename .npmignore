@@ -15,7 +15,6 @@
 **/*.onnx
 !prototype/weights/face/blaze_face_short_range.onnx
 !prototype/weights/face/face_landmark_192.onnx
-!prototype/weights/face/face_landmarks.onnx
 !prototype/weights/pp_humanseg_v2.onnx
 !prototype/weights/lp_xs.onnx
 !prototype/weights/lp_small.onnx
