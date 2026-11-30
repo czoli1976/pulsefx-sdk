@@ -124,9 +124,9 @@
   #mState, #fxaState { flex:none; font:600 10.5px ui-monospace,monospace; border-radius:999px; padding:2px 8px; border:1px solid #555; color:var(--muted); white-space:nowrap; }
   #mState[data-state=downloading], #fxaState[data-state=downloading] { border-color:#2f4a76; color:#7aa7ff; }
   #mState[data-state=preparing], #mState[data-state=switching], #fxaState[data-state=preparing], #fxaState[data-state=switching], #fxaState[data-state=loading] { border-color:#7a5a20; color:#e0b252; }
-  #mState[data-state=ready], #fxaState[data-state=ready], #fxaState[data-state=live] { border-color:#2f6a46; color:#5fd08a; }
+  #mState[data-state=live], #fxaState[data-state=live], #mState[data-state=ready], #fxaState[data-state=ready] { border-color:#2f6a46; color:#5fd08a; }
   #mState[data-state=error], #fxaState[data-state=error] { border-color:#7a2a2a; color:#ff8a80; }
-  #fxaState[data-state=off], #fxaState[data-state=idle] { color:var(--muted); }
+  #mState[data-state=idle], #fxaState[data-state=off], #fxaState[data-state=idle] { color:var(--muted); }
   .gpubusy { margin-top:8px; border-top:1px solid #2a2a2a; padding-top:6px; position:relative; }
   .gpubusy .row2 { display:flex; justify-content:space-between; font:12px ui-monospace,monospace; }
   .gpubusy .bar { height:6px; margin:4px 0 2px; } .gpubusy .bar i { background:var(--accent); }
@@ -200,7 +200,7 @@
     </section>
     <section>
       <h2>Segmentation model</h2>
-      <div class="mrow"><select id="model"></select><span id="mState" data-state="idle"><span></span>idle</span></div>
+      <div class="mrow"><select id="model"></select><span id="mState" data-state="idle"><span></span>Idle</span></div>
       <div class="bar" id="dlBar" hidden><i></i></div>
       <label class="row">fp16 body <span class="switch"><input type="checkbox" id="f16"><span></span></span></label>
       <label class="row">Shared GPU device <span class="switch"><input type="checkbox" id="shared"><span></span></span></label>

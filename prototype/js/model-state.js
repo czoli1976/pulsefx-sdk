@@ -1,23 +1,16 @@
-// Shared status-pill helper for the segmentation model picker (#mState) and the
-// noise-suppression model picker (#fxaState). Same labels and the same CSS.
-//
-// Label set (video, reused for audio):
-//   idle         — not started / nothing selected
-//   downloading  — weights are being fetched (video also shows a percent)
-//   preparing    — model is initialising (video)
-//   switching    — a live swap is in progress (video)
-//   loading      — audio alias of downloading/preparing/switching while an NS model is fetched or taking over
-//   ready        — loaded and, when live, actually processing (video uses 'ready' while the model is running; audio maps 'running'/'live' to 'ready')
-//   error        — LOAD ERROR for the selected model
-//   off          — audio only: "None: no noise suppression", or the NS master toggle is off
+// Shared status pill. Both SDKs report the same four states through a callback:
+//   idle, downloading, preparing, live.
+const LABEL = {idle: 'Idle', downloading: 'Downloading', preparing: 'Preparing', live: 'Live', error: 'Error', off: 'Off'};
 export function setModelState(el, state, fraction, bar) {
   if (!el) return;
   el.dataset.state = state;
-  const text = state === 'downloading' ? `downloading ${Math.round((fraction ?? 0) * 100)}%` : state;
+  const paced = state === 'downloading' || state === 'preparing';
+  const pct = Math.max(0, Math.min(100, Math.round((fraction ?? 0) * 100)));
+  const text = paced ? `${LABEL[state]} ${pct}%` : (LABEL[state] || state);
   if (el.lastChild) el.lastChild.textContent = text;
   else el.textContent = text;
   if (bar) {
-    bar.hidden = state !== 'downloading';
-    if (state === 'downloading') bar.firstElementChild.style.width = `${((fraction ?? 0) * 100).toFixed(0)}%`;
+    bar.hidden = !paced;
+    if (paced) bar.firstElementChild.style.width = `${pct}%`;
   }
 }

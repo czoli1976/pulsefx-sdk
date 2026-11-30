@@ -229,11 +229,12 @@ async function command(type, payload) {
     const width = m.kind === 'rvm' ? payload.canvas.width : m.width;
     const height = m.kind === 'rvm' ? payload.canvas.height : m.height;
     const ratio = m.kind === 'rvm' ? rvmScale(width, height, payload.ratio) : undefined;
-    post({status: `Preparing ${m.name} on WebGPU…`});
+    post({prepare: 0.1, status: `Preparing ${m.name} on WebGPU…`});
     if (payload.cooperative) useCooperativeMatrices();
     segmenter = m.kind === 'rvm'
       ? await Segmenter.create_rvm(bytes, width, height, ratio)
       : await Segmenter.create(bytes, width, height, m.mean, m.std, runsF16(m, payload.f16));
+    post({prepare: 0.55, status: `Preparing ${m.name} on WebGPU…`});
     const ops = audit(segmenter);
     const shared = payload.sharedDevice ?? sharesDeviceByDefault(m);
     tractDevice = segmenter.device();
@@ -260,7 +261,9 @@ async function command(type, payload) {
       target = device.createTexture({size: [width, height], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
       mask = new MaskRelay(segmenter.mask_texture(), target, width, height);
     }
+    post({prepare: 0.8, status: `Preparing ${m.name} on WebGPU…`});
     composer = await Compositor.create(device, target, payload.canvas);
+    post({prepare: 1, status: `Preparing ${m.name} on WebGPU…`});
     canHold = holdsUncertainMask(m);
     composer.setHold(canHold);
     frameCanvas = new OffscreenCanvas(payload.canvas.width, payload.canvas.height);

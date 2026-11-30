@@ -51,7 +51,28 @@ async function storeWeight(expect, buf) {
   try { await (await caches.open(WEIGHT_CACHE)).put(key, new Response(buf.slice(), {headers: {'Content-Type': 'application/octet-stream'}})); } catch {}
 }
 /** A copy already on this origin or in Cache Storage, then the public URL. */
-async function fetchModel(base, file, expect, remote) {
+async function readBody(response, id, fileIndex = 0, fileCount = 1) {
+  const total = Number(response.headers.get('content-length')) || 0;
+  if (!response.body || !total) {
+    if (id) post({type: 'state', state: 'downloading', id, fraction: fileIndex / fileCount});
+    return new Uint8Array(await response.arrayBuffer());
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let loaded = 0;
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    loaded += value.byteLength;
+    if (id) post({type: 'state', state: 'downloading', id, fraction: (fileIndex + loaded / total) / fileCount});
+  }
+  const out = new Uint8Array(loaded);
+  let o = 0;
+  for (const c of chunks) { out.set(c, o); o += c.byteLength; }
+  return out;
+}
+async function fetchModel(base, file, expect, remote, id, fileIndex = 0, fileCount = 1) {
   const cached = await cachedWeight(expect, file);
   if (cached) { post({type: 'log', level: 'info', msg: `fx-audio: ${file}: cache hit`}); return cached; }
   const order = [new URL(file, base).href, remote].filter(Boolean);
@@ -60,7 +81,7 @@ async function fetchModel(base, file, expect, remote) {
     try {
       const r = await fetch(href);
       if (!r.ok) { last = new Error(`${file}: HTTP ${r.status}`); continue; }
-      const buf = await checked(new Uint8Array(await r.arrayBuffer()), file, expect);
+      const buf = await checked(await readBody(r, id, fileIndex, fileCount), file, expect);
       await storeWeight(expect, buf);
       return buf;
     } catch (e) { last = e; }
@@ -96,7 +117,9 @@ async function fetchArchive(def) {
   post({type: 'log', level: 'info', msg: `fx-audio: ${def.id}: downloading ${href}`});
   const r = await fetch(href);
   if (!r.ok) throw new Error(`${def.id}: archive HTTP ${r.status} (${href})`);
-  const files = readTar(await gunzipBytes(new Uint8Array(await r.arrayBuffer())));
+  const packed = await readBody(r, def.id, 0, 1);
+  post({type: 'state', state: 'preparing', id: def.id, fraction: 0.2});
+  const files = readTar(await gunzipBytes(packed));
   return Promise.all(def.files.map(async (file, i) => {
     const base = file.split('/').pop();
     const buf = files.get(base) || files.get(base.replace(/^dfn3_/, ''));
@@ -108,7 +131,9 @@ async function fetchArchive(def) {
 }
 async function loadWeightFiles(def, base) {
   if (archiveUrl(def)) return fetchArchive(def);
-  return Promise.all(def.files.map((f, i) => fetchModel(base, f, def.sha256?.[i], directUrl(def, i))));
+  const out = [];
+  for (let i = 0; i < def.files.length; i++) out.push(await fetchModel(base, def.files[i], def.sha256?.[i], directUrl(def, i), def.id, i, def.files.length));
+  return out;
 }
 
 let weightsUrl = null;
@@ -135,8 +160,11 @@ async function loadModel(id, loadMs = {}, base = weightsUrl) {
   const t1 = performance.now();
   try {
     const files = await loadWeightFiles(def, base);
+    post({type: 'state', state: 'preparing', id, fraction: 0.35});
     const rt = def.runtime === 'tract-pulse' ? {pulse: await getPulse(def)} : {};
+    post({type: 'state', state: 'preparing', id, fraction: def.runtime === 'tract-pulse' ? 0.7 : 0.6});
     const eng = createEngine(def, tract, files, rt);
+    post({type: 'state', state: 'preparing', id, fraction: 0.85});
     fileCache.set(id, files);
     loadMs[id] = +(performance.now() - t1).toFixed(1);
     engines.set(id, eng);
@@ -198,7 +226,7 @@ async function init(m) {
   if (m.model && !engines.has(m.model)) {
     post({type: 'loading', id: m.model});
     const eng0 = await loadModel(m.model, loadMs, m.weightsUrl);
-    if (eng0) { try { warmEngine(eng0); } catch (e) { post({type: 'log', level: 'warn', msg: `fx-audio: warm-up of ${m.model} skipped: ${e.message}`}); } post({type: 'loaded', id: m.model, ms: loadMs[m.model], loadMs: loadMs[m.model]}); }
+    if (eng0) { post({type: 'state', state: 'preparing', id: m.model, fraction: 0.92}); try { warmEngine(eng0); } catch (e) { post({type: 'log', level: 'warn', msg: `fx-audio: warm-up of ${m.model} skipped: ${e.message}`}); } post({type: 'loaded', id: m.model, ms: loadMs[m.model], loadMs: loadMs[m.model]}); }
   }
   let engine = engines.get(m.model) || null;
   if (m.model && !engine) {
@@ -209,6 +237,7 @@ async function init(m) {
   }
   pipe = new AudioPipeline({engine, vad, latencySamples: fixedA, vadOptions: {...(vadDef?.gate || {}), ...(m.vad || {})}, ...(m.settings || {})});
   post({type: 'ready', latencySamples: pipe.latencySamples, model: engine?.def.id ?? null, requested: m.model ?? null, loaded: [...engines.keys()], vad: !!vad, vadEngine: vadDef?.id ?? null, vads: [...vads.keys()], loadMs, initMs: +(performance.now() - t0).toFixed(1), warmMs, memoryBytes: tract.memoryBytes(), modelError: lastModelError});
+  post({type: 'state', state: engine ? 'live' : 'idle', id: engine?.def.id ?? null});
   statsTimer = setInterval(sendStats, 100);
   if (engine) planExecution(engine);
 }
@@ -308,6 +337,7 @@ self.onmessage = async e => {
       if (!m.id) {
         lastModelError = null;
         pipe.setEngine(null); post({type: 'model', id: null, requested: null, latencySamples: pipe.latencySamples});
+        post({type: 'state', state: 'idle', id: null});
         planExecution(null, 'none'); return;
       }
       let eng = engines.get(m.id);
@@ -320,12 +350,14 @@ self.onmessage = async e => {
         eng = await loadModel(m.id, loadMs);
         if (gen !== modelGen) return;                              // a newer setModel won while this one was fetching
         if (!eng) { lastModelError = lastLoadError || `${m.id} failed to load`; throw new Error(lastModelError); }
+        post({type: 'state', state: 'preparing', id: m.id, fraction: 0.92});
         try { warmEngine(eng); } catch (e) { post({type: 'log', level: 'warn', msg: `fx-audio: warm-up of ${m.id} skipped: ${e.message}`}); }
         post({type: 'loaded', id: m.id, ms: +(performance.now() - t0).toFixed(1), loadMs: loadMs[m.id]});
       }
       if (gen !== modelGen) return;
       lastModelError = null;
       pipe.setEngine(eng); post({type: 'model', id: eng.def.id, requested: m.id, latencySamples: pipe.latencySamples});
+      post({type: 'state', state: 'live', id: eng.def.id});
       planExecution(eng);
     }
     else if (m.type === 'vad-engine') {

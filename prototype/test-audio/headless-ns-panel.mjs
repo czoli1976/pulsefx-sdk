@@ -43,7 +43,7 @@ result.idle = await snap();
 await page.$eval('#fxaStart', e => e.click());
 const loadingSeen = await page.waitForFunction(() => {
   const p = document.getElementById('fxaState');
-  return p && (p.dataset.state === 'loading' || p.dataset.state === 'preparing' || p.dataset.state === 'ready');
+  return p && (p.dataset.state === 'loading' || p.dataset.state === 'downloading' || p.dataset.state === 'preparing' || p.dataset.state === 'live' || p.dataset.state === 'ready');
 }, {timeout: 60000}).then(() => page.evaluate(() => document.getElementById('fxaState').dataset.state)).catch(() => null);
 result.duringStart = {firstState: loadingSeen, ...(await snap())};
 await page.waitForFunction(() => window.__fxAudio.fx && window.__fxAudio.outTrack, {timeout: 120000});

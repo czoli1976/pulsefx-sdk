@@ -41,7 +41,8 @@ const html = `
   <div class="fxa-info" id="fxaSampleInfo"></div>
   <div class="fxa-btns"><button class="fxa" id="fxaStart">Start audio</button><button class="fxa" id="fxaAB" disabled title="A/B: A = original (delayed by the same latency), B = processed. Key: b">B · processed</button><button class="fxa" id="fxaPop" title="Show the before/after view larger, over the stage">Pop out view</button></div>
   <label class="row">Noise suppression <span class="switch"><input type="checkbox" id="fxaNs" checked><span></span></span></label>
-  <div class="mrow" id="fxaModelRow"><span class="m-lab">Model</span><select id="fxaModel"></select><span id="fxaState" data-state="idle"><span></span>idle</span></div>
+  <div class="mrow" id="fxaModelRow"><span class="m-lab">Model</span><select id="fxaModel"></select><span id="fxaState" data-state="idle"><span></span>Idle</span></div>
+  <div class="bar" id="fxaBar" hidden><i></i></div>
   <div class="fxa-info" id="fxaModelInfo"></div>
   <label class="row" title="Where the model's inference runs (models.json execution, per model). worker: the audio worker + the jitter buffer. worklet: inside the AudioWorklet, no jitter buffer; falls back to the worker on late quanta. auto: worklet if the model is light enough on this device, else worker.">Runs in <select id="fxaExec"><option value="">models.json default</option><option value="auto">auto</option><option value="worklet">worklet (no buffer)</option><option value="worker">worker</option></select></label>
   <div class="fxa-info" id="fxaExecInfo"></div>
@@ -315,8 +316,8 @@ async function markMissingAudio() {
     if (clips.selectedOptions[0]?.disabled) {
       const next = [...clips.options].find(o => !o.disabled);
       if (next) clips.value = next.value;
-      else if ($('fxaInput')) $('fxaInput').value = 'mic';
     }
+    if ($('fxaInput')) $('fxaInput').value = 'clip';
     sampleInfo();
   }
   const vad = $('fxaVadEngine');
@@ -354,9 +355,17 @@ function refreshModelOptions() {
     else { const m = entryById(o.value); if (m) o.textContent = modelOptionText(m); }
   }
 }
+function applySdkState(s) {
+  if (!s) return;
+  S.sdkState = {state: s.state, id: s.id ?? null, fraction: s.fraction};
+  updateNsPill();
+}
 function updateNsPill() {
   const picked = $('fxaModel')?.value ?? NS_NONE;
-  setModelState($('fxaState'), nsStateFor(picked));
+  if (S.modelError && (!S.modelErrorId || S.modelErrorId === picked)) { setModelState($('fxaState'), 'error', 0, $('fxaBar')); return; }
+  const s = S.sdkState;
+  const state = !picked || !s ? 'idle' : (s.id && s.id !== picked ? 'idle' : s.state);
+  setModelState($('fxaState'), state || 'idle', s?.fraction, $('fxaBar'));
 }
 function applyModelPick(id) {
   S.modelError = null; S.modelErrorId = null;
@@ -442,13 +451,14 @@ async function start() {
   updateNsPill();
   try {
     S.ctx = new AudioContext({sampleRate: 48000, latencyHint: 'interactive'});
-    S.fx = await createAudioEffects({audioContext: S.ctx, manifest: S.manifest, wasmUrl: WASM, weightsUrl: WEIGHTS, model: $('fxaModel').value, vadEngine: $('fxaVadEngine').value,
+    S.fx = await createAudioEffects({audioContext: S.ctx, manifest: S.manifest, wasmUrl: WASM, weightsUrl: WEIGHTS, model: $('fxaModel').value, vadEngine: $('fxaVadEngine').value, onState: applySdkState,
       vad: {enabled: $('fxaVad').checked, mode: $('fxaMode').value, threshold: +$('fxaThr').value / 100, ...($('fxaAdaptive').hidden ? {} : {minSpeechMs: +$('fxaMinSp').value, minSilenceMs: +$('fxaMinSil').value, speechPadMs: +$('fxaPad').value}), ...storedVad()}, settings: {enabled: $('fxaNs').checked, attenLimDb: +$('fxaLim').value}});
     applyStoredControls(); if ($('fxaExec').value) S.fx.setExecution($('fxaExec').value);
     S.fx.addEventListener('modelparams', e => modelControls(e.detail.params));
     S.fx.addEventListener('execution', () => execInfo());
     S.fx.addEventListener('stats', () => { S.last = S.fx.getStats().audio; const h = S.last.vad?.history || []; for (const e of h) if (!S.vadHist.length || e.i > S.vadHist[S.vadHist.length - 1].i) S.vadHist.push(e); if (S.vadHist.length > 400) S.vadHist.splice(0, S.vadHist.length - 400); const hs = S.last.vad?.shadow?.history || []; for (const e of hs) if (!S.shadowHist.length || e.i > S.shadowHist[S.shadowHist.length - 1].i) S.shadowHist.push(e); if (S.shadowHist.length > 400) S.shadowHist.splice(0, S.shadowHist.length - 400); updateNsPill(); });
     S.fx.addEventListener('vadchange', e => { S.vadHist = []; S.shadowHist = []; applyGateUi(e.detail.gate, vadById(e.detail.id)); vadControls(e.detail.gate); vadInfo(); fillCmp(); if ($('fxaVadCmp').checked) S.fx.setVadShadow(otherVad()); setProbLabel(); });
+    S.fx.addEventListener('state', e => applySdkState(e.detail));
     S.fx.addEventListener('log', e => { const lv = e.detail.level === 'error' ? 'error' : e.detail.level === 'warn' ? 'warn' : 'info'; log[lv](e.detail.msg); });
     S.fx.addEventListener('error', e => { log.error(e.detail.message); S.modelError = e.detail.message; S.modelErrorId = e.detail.id || $('fxaModel').value || null; modelInfo(); $('fxaStats').textContent = ( $('fxaStats').textContent || '') + '\nerror: ' + e.detail.message; });
     S.fx.addEventListener('modelloading', e => { if (e.detail?.id && e.detail.id === $('fxaModel').value) S.loadNote = {id: e.detail.id, state: 'loading'}; modelInfo(); });
@@ -486,7 +496,9 @@ async function init() {
   S.manifest = await loadAudioManifest();
   S.samples = await (await fetch(SAMPLES + 'samples.json')).json().catch(() => null);
   $('fxaClip').innerHTML = Object.keys(S.samples?.clips || {}).map(k => `<option value="${k}">${CLIP_LABEL[k] || k}</option>`).join('');
-  $('fxaClip').value = 'vctk-fullband'; sampleInfo();
+  $('fxaClip').value = [...$('fxaClip').options].some(o => o.value === 'librivox') ? 'librivox' : 'vctk-fullband';
+  if ($('fxaInput')) $('fxaInput').value = 'clip';
+  sampleInfo();
   fillModelSelect();
   modelInfo();
   markMissingAudio();

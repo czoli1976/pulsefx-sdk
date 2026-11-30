@@ -196,6 +196,9 @@ export async function createVideoEffects({
     const p = {entry, selection: sel, surface, prepared: null, client: null, busy: false, masks: 0, composites: 0, firstFrame: null};
     p.firstFrame = new Promise(resolve => { p.resolveFirst = resolve; });
     p.client = new GpuClient(message => {
+      if (message.download !== undefined) reportState('downloading', {fraction: message.download, modelId: entry.id});
+      else if (message.prepare !== undefined) reportState('preparing', {fraction: message.prepare, modelId: entry.id});
+      else if (typeof message.status === 'string' && message.status.startsWith('Preparing')) reportState('preparing', {fraction: 0, modelId: entry.id});
       if (message.log) { const {level, message: text, data} = message.log; log.log(level, p === active || !active ? text : `(loading ${entry.id}) ${text}`, data); return; }
       if (message.fatal) {
         if (p === active) { onEvent({type: 'fatal', message: message.fatal}); stop(); }
@@ -211,7 +214,7 @@ export async function createVideoEffects({
       else if (message.status) onEvent({type: 'status', status: message.status});
       if (message.overlay) stats.overlay = {...stats.overlay, ...(message.overlay.enabled ? message.overlay : {enabled: false, encodeMs: 0})};
       if (message.props) stats.props = {...stats.props, ...message.props};
-      if (message.compositeMs !== undefined) { stats.compositeMs = message.compositeMs; if (message.advanced) { stats.outputFrames++; present(p); noteOutputDelay(); } onEvent({type: 'composite', ...message}); }
+      if (message.compositeMs !== undefined) { stats.compositeMs = message.compositeMs; if (message.advanced) { stats.outputFrames++; present(p); noteOutputDelay(); reportState('live', {modelId: entry.id}); } onEvent({type: 'composite', ...message}); }
       if (message.mask !== undefined) { stats.mask = message.mask; onEvent({type: 'mask', ms: message.mask}); }
     });
     holder.client = p.client;   // lets a newer setModel or stop() cancel this load mid-init
@@ -225,6 +228,14 @@ export async function createVideoEffects({
     log.info(`Loaded ${entry.name} (${entry.id}): ${p.prepared.ops} GPU ops, f16 ${p.prepared.f16}, shared device ${p.prepared.sharedDevice} · ${versionLine(b)}`, {model: entry.id, version: VERSION, build: b});
     return p;
   }
+  let reported = null;
+  const reportState = (state, extra = {}) => {
+    const mark = `${state}:${extra.fraction ?? ''}`;
+    if (state !== 'downloading' && state !== 'preparing' && state === reported) return;
+    if ((state === 'downloading' || state === 'preparing') && mark === reported) return;
+    reported = mark;
+    onEvent({type: 'state', state, ...extra});
+  };
   const present = p => { if (blit && p === active) blit.drawImage(p.surface, 0, 0, output.width, output.height); };
   const refineFor = entry => (explicit.refine ? opts.refine : optionDefaults(entry).refine);
   const backgroundTo = async p => {
@@ -379,6 +390,7 @@ export async function createVideoEffects({
   function stop() {
     if (!live) return;
     live = false;
+    reportState('idle');
     video.cancelVideoFrameCallback?.(cb);
     stopVideoPump();
     overlay?.bitmap?.close?.(); overlay = null;
@@ -448,6 +460,7 @@ export async function createVideoEffects({
     old.client.close(new Error('replaced'));   // terminates the old worker: its segmenter, device and textures go with it
     log.info(`Switched to ${p.entry.name} (${p.entry.id}) from ${old.entry.name}; same output track`, {modelId: p.entry.id, from: old.entry.id});
     onEvent({type: 'model', phase: 'switched', modelId: p.entry.id, from: old.entry.id, info});
+    reportState('live', {modelId: p.entry.id});
     return info;
   }
 

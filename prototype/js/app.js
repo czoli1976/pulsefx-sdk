@@ -183,7 +183,7 @@ modelState('idle');
 // same output track, then swaps. The latest pick wins (an earlier pending switch is cancelled).
 async function switchModel(id) {
   const name = entryOf(id)?.name ?? id;
-  $('model').classList.add('switching'); modelState('switching');
+  $('model').classList.add('switching');
   log.info(`switching model → ${name} (fx.setModel; ${fx.info.modelName} keeps running, output track unchanged)…`);
   try {
     const info = await fx.setModel(id);
@@ -194,7 +194,7 @@ async function switchModel(id) {
     if (error.name === 'AbortError') return;   // a newer pick superseded this one
     if (fx) { $('model').value = fx.modelId; showModelOptions(); }   // the SDK logged the warning; the old model keeps running
   } finally {
-    if (!fx?.switching) { $('model').classList.remove('switching'); showModelOptions(); if (fx) modelState('ready'); }
+    if (!fx?.switching) { $('model').classList.remove('switching'); showModelOptions(); }
   }
 }
 const c0 = CAPTURES.find(c => c.id === capId) || CAPTURES[3];
@@ -481,7 +481,6 @@ async function start() {
     const out = newCanvas();
     $('bypass').srcObject = new MediaStream([track]); $('bypass').play().catch(() => {});
     const b = background();
-    modelState('preparing');
     log.info(`loading ${m.name}…`);
     overlayLoaded = null; propLoaded = null;
     fx = await createVideoEffects({
@@ -491,8 +490,8 @@ async function start() {
       f16: $('f16').checked, sharedDevice: $('shared').checked, cooperative: $('coop').checked,
       onEvent: ev => {
         if (g !== gen) return;
-        if (ev.type === 'download') modelState('downloading', ev.fraction);
-        else if (ev.type === 'status') { log.info(ev.status); if (/^Preparing/.test(ev.status)) modelState('preparing'); }
+        if (ev.type === 'state') modelState(ev.state, ev.fraction);
+        else if (ev.type === 'status') log.info(ev.status);
         else if (ev.type === 'fatal') { log.error(ev.message); stop(ev.message); }
         else if (ev.type === 'overlayerror') { $('ovNote').textContent = ev.message; }
         else if (ev.type === 'facedebug') { dbgFace = ev.face ? {...ev.face, cropRect: ev.face.crop} : null; drawFaceDebug(); }
@@ -513,7 +512,6 @@ async function start() {
     if ($('ovOn').checked) await applyOverlay().catch(() => {});
     if ($('prOn').checked) await applyProps().catch(() => {});
     if ($('prDebug').checked) fx.setFaceDebug(true);
-    modelState('ready');
     W.__fx.fx = {track: fx.track.readyState, size: {width: fx.info.width, height: fx.info.height}, ops: fx.info.ops, f16: fx.info.f16, shared: fx.info.sharedDevice, cooperative: fx.info.cooperative, model: fx.modelId};
     cameraTimes = []; outputTimes = []; running = true;
     $('liveBadge').classList.remove('off'); $('liveBadge').textContent = 'LIVE';

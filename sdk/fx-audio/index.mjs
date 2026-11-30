@@ -29,6 +29,8 @@ export async function loadAudioManifest(url = new URL('models.json', HERE)) { co
  * @param {number} [o.extraDelayMs=0]       extra audio delay (A/V match), changeable with setExtraDelayMs()
  */
 export async function createAudioEffects(o = {}) {
+  const onState = typeof o.onState === 'function' ? o.onState : () => {};
+  onState({state: 'preparing', id: o.model || null});
   const ctx = o.audioContext || new AudioContext({sampleRate: 48000, latencyHint: 'interactive'});
   if (ctx.sampleRate !== 48000) throw new RangeError(`fx-audio needs a 48000 Hz AudioContext (got ${ctx.sampleRate})`);
   const manifest = o.manifest ? normalizeManifest(o.manifest) : await loadAudioManifest();
@@ -57,6 +59,7 @@ export async function createAudioEffects(o = {}) {
     else if (m.type === 'vadchange') { if (!info) return; info.vadEngine = m.id; emit('vadchange', m); }
     else if (m.type === 'loading') { worklet?.port.postMessage({type: 'hold', on: true}); emit('modelloading', m); }          // the load stalls the worker once: do not let it grow the jitter buffer
     else if (m.type === 'loaded') { setTimeout(() => worklet?.port.postMessage({type: 'hold', on: false}), 400); emit('modelloaded', m); }
+    else if (m.type === 'state') { onState(m); emit('state', m); }
     else if (m.type === 'log') emit('log', m);
     else if (m.type === 'execution') { if (info) info.execution = m; emit('execution', m); }
     else if (m.type === 'modelparams') { if (info) info.modelParams = m.params; emit('modelparams', m); }
