@@ -6,6 +6,7 @@ import {AudioScope} from './audio-scope.js';
 import {AV_WINDOW, avSkew, matchExtraDelay} from '/fx-core/av-sync.mjs';
 import {minLatencySamples} from '/fx-audio/pipeline.mjs';
 import {setModelState} from './model-state.js';
+import {pageLink, exposeTestHooks} from './page-bridge.mjs';
 
 const $ = id => document.getElementById(id);
 const WASM = '/prototype/wasm/fx_tract_wasm.wasm', WEIGHTS = '/prototype/weights/audio/', SAMPLES = '/prototype/audio-samples/';
@@ -67,7 +68,8 @@ const html = `
 <p class="note" id="fxaNote">Track in, track out: the page owns the source; fx-audio (sdk/fx-audio) runs Tract wasm in a worker behind an AudioWorklet at 48 kHz. With an NS model the model always runs; the VAD only gates its output (hangover, pre-roll, crossfade, attenuate the denoised signal — it never passes the raw input through). Fails open. Mic capture has the browser's own echo cancellation, noise suppression and auto gain turned off.</p>`;
 
 const S = {fx: null, ctx: null, src: null, inTrack: null, outTrack: null, scope: null, monitor: null, manifest: null, vadHist: [], shadowHist: [], last: null, ab: 'B', starting: false, modelError: null, modelErrorId: null, loadNote: null};
-window.__fxAudio = S;
+pageLink.audio = S;
+if (exposeTestHooks) window.__fxAudio = S;
 
 function el() {
   const host = $('fxAudioSection'); if (!host) return false;
@@ -84,7 +86,7 @@ const sm = s => (s ? `${fmt(s.median)} / ${fmt(s.p95)} / ${fmt(s.max)}` : '—')
 function avNow() {
   const a = S.fx?.getStats().audio; if (!a) return null;
   const lat = a.latency, audioMs = lat.totalMs, audioBaseMs = lat.totalMs - (lat.extraMs || 0);
-  const vs = window.__fx?.live?.()?.stats?.delay;
+  const vs = pageLink.videoLive?.()?.stats?.delay;
   const videoMs = vs && vs.n > 0 && vs.mean != null ? vs.mean : null;
   return {audioMs, audioBaseMs, extraMs: lat.extraMs || 0, videoMs, videoBasis: vs?.basis ?? null, videoN: vs?.n ?? 0, videoMax: vs?.max ?? null, ...avSkew({audioMs, videoMs})};
 }

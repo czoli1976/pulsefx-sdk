@@ -8,11 +8,37 @@ Sends COOP/COEP (cross-origin isolation, enables SharedArrayBuffer) on every res
 Never serves weights/local-only/ or any mezon* file (unlicensed Mezon-NS weights stay local).
 Usage: python3 serve.py [port]   (default 8735, binds 127.0.0.1)"""
 import http.server, os, sys, posixpath, urllib.parse
-HERE = os.path.dirname(os.path.abspath(__file__))
-SDK = os.environ.get('FX_SDK_ROOT', '/workspace/fx-sdk-main')
+HERE = os.path.realpath(os.path.dirname(os.path.abspath(__file__)))
+SDK = os.path.realpath(os.environ.get('FX_SDK_ROOT', '/workspace/fx-sdk-main'))
 ROOT = os.path.dirname(HERE)  # checkout root (…/fx-sdk-handoff or …/fx-demo3)
-SITE = os.path.join(ROOT, 'site')  # local docs/demo draft; not published
+SITE = os.path.realpath(os.path.join(ROOT, 'site'))  # local docs/demo draft; not published
 DENY = ('/prototype/weights/local-only', '/prototype/rust', '/prototype/test/node_modules')
+# URL prefixes this server will map. Anything else (repo docs, scripts, tests) is refused.
+ALLOWED = ('/prototype', '/fx-video', '/fx-core', '/fx-audio', '/fx-compositor', '/fx-inference', '/public', '/site')
+def _under(root, path):
+    root = os.path.realpath(root)
+    path = os.path.realpath(path)
+    return path == root or path.startswith(root + os.sep)
+def _jail(root, rel):
+    """Join rel under root, or None if it escapes, contains .., or is a private path."""
+    rel = rel.replace('\\', '/').replace('\x00', '')
+    parts = []
+    for part in rel.split('/'):
+        if part in ('', '.'):
+            continue
+        if part == '..':
+            return None
+        parts.append(part)
+    candidate = os.path.realpath(os.path.join(os.path.realpath(root), *parts)) if parts else os.path.realpath(root)
+    if not _under(root, candidate):
+        return None
+    rel_posix = '/'.join(parts)
+    base = os.path.basename(rel_posix)
+    if base.endswith('.test.mjs') or base.endswith('.md') or base.endswith('.py') or base.endswith('.sh'):
+        return None
+    if any(part in ('test', 'tests', 'scripts') for part in parts):
+        return None
+    return candidate
 class H(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
         '.mjs': 'text/javascript', '.js': 'text/javascript', '.wasm': 'application/wasm',
@@ -20,23 +46,45 @@ class H(http.server.SimpleHTTPRequestHandler):
     def translate_path(self, path):
         p = posixpath.normpath(urllib.parse.unquote(urllib.parse.urlsplit(path).path))
         if p.startswith('/fx-video/models/'):   # local manifest entries (models.json url ../fx-video/models/...)
-            return os.path.join(HERE, 'weights', p[len('/fx-video/models/'):])
-        if p.startswith('/prototype'):
-            return os.path.join(HERE, p[len('/prototype'):].lstrip('/'))
+            return _jail(HERE, os.path.join('weights', p[len('/fx-video/models/'):]))
+        if p == '/prototype' or p.startswith('/prototype/'):
+            return _jail(HERE, p[len('/prototype'):].lstrip('/'))
         if p == '/site' or p.startswith('/site/'):
-            return os.path.join(SITE, p[len('/site'):].lstrip('/'))
-        return os.path.join(SDK, p.lstrip('/'))
+            return _jail(SITE, p[len('/site'):].lstrip('/'))
+        if p == '/public' or p.startswith('/public/'):
+            return _jail(os.path.join(SDK, 'public'), p[len('/public'):].lstrip('/'))
+        for prefix in ('/fx-video', '/fx-core', '/fx-audio', '/fx-compositor', '/fx-inference'):
+            if p == prefix or p.startswith(prefix + '/'):
+                return _jail(SDK, p.lstrip('/'))
+        return None
+    def _request_path(self):
+        return posixpath.normpath(urllib.parse.unquote(urllib.parse.urlsplit(self.path).path))
+    def _refused(self):
+        p = self._request_path()
+        if p in ('/', '/.'):
+            return False
+        if not p.startswith(ALLOWED) or p.startswith(DENY) or 'mezon' in p.lower():
+            return True
+        return self.translate_path(self.path) is None
+    def do_HEAD(self):
+        if self._request_path() in ('/', '/.'):
+            self.send_response(302); self.send_header('Location', '/prototype/'); self.end_headers(); return
+        if self._refused():
+            self.send_error(404); return
+        return super().do_HEAD()
     def do_GET(self):
-        p = posixpath.normpath(urllib.parse.unquote(urllib.parse.urlsplit(self.path).path))
+        p = self._request_path()
         if p in ('/', '/.'):
             self.send_response(302); self.send_header('Location', '/prototype/'); self.end_headers(); return
         # /site and /site/ are a directory; SimpleHTTPRequestHandler adds the trailing slash
         # and serves index.html. Do not redirect on normpath(p)=='/site' — that would loop,
         # because normpath('/site/') is '/site'.
-        if p.startswith(DENY) or 'mezon' in p.lower():
+        if self._refused():
             self.send_error(404); return
         rng = self.headers.get('Range')
         path = self.translate_path(self.path)
+        if path is None:
+            self.send_error(404); return
         if rng and rng.startswith('bytes=') and os.path.isfile(path):   # single byte range, for <video> backgrounds
             size = os.path.getsize(path)
             a, _, b = rng[6:].split(',')[0].partition('-')
@@ -63,6 +111,9 @@ class H(http.server.SimpleHTTPRequestHandler):
         self.send_header('Cross-Origin-Resource-Policy', 'same-origin')
         self.send_header('Cache-Control', 'no-cache')
         super().end_headers()
+    def list_directory(self, path):
+        self.send_error(404)
+        return None
     def log_message(self, fmt, *a):
         sys.stderr.write('%s %s\n' % (self.log_date_time_string(), fmt % a))
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8735

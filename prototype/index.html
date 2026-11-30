@@ -319,7 +319,7 @@
     set(soft, (soft ? 'CPU: WebGPU software fallback adapter' : 'WebGPU: hardware adapter') + (txt.trim() ? ' (' + txt.trim() + ')' : ''));
     const pill = document.getElementById('pGpu');
     if (pill) { pill.classList.toggle('soft', soft); pill.lastChild.textContent = soft ? 'WebGPU (software)' : 'WebGPU'; pill.title = el.title; }
-    if (window.__fx) window.__fx.adapter = {soft, info: txt.trim()};
+    if (/^(localhost|127\.0\.0\.1|\[?::1\]?)$/.test(location.hostname) && window.__fx) window.__fx.adapter = {soft, info: txt.trim()};
   } catch (e) { set(true, 'WebGPU unavailable: ' + e); }
 })();
 </script>

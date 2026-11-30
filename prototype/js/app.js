@@ -5,10 +5,13 @@ import {createVideoEffects, videoEffectsSupport, listModels, CAPTURES, createLog
 import {FrameRate} from '/fx-core/frame-rate.mjs';
 import {inspectorView} from '/fx-core/inspector.mjs';
 import {setModelState} from './model-state.js';
+import {pageLink, exposeTestHooks} from './page-bridge.mjs';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
-const W = window; W.__fx = {errors: [], frames: [], log: []};   // test hooks (read-only)
+// Test hooks stay on window only for a local server. The page itself uses pageLink.
+const W = exposeTestHooks ? window : {};
+W.__fx = {errors: [], frames: [], log: []};
 
 // ---------- logger: the footer is a sink of the SDK logger ----------
 const LEVELS = LOG_LEVELS.filter(l => l !== 'silent');
@@ -217,6 +220,7 @@ const RECORDED = {clip: {src: '/public/fixtures/clip.mp4', label: 'test clip (fi
 let gen = 0, running = false, starting = false;
 W.__fx.running = () => running;
 W.__fx.live = () => (fx ? {track: fx.track, modelId: fx.modelId, switching: fx.switching, info: fx.info, stats: fx.getStats()} : null);   // test hook (read-only)
+pageLink.videoLive = () => (fx ? {stats: fx.getStats()} : null);
 W.__fx.fxHandle = () => fx;   // test hook
 const LOCKED = ['f16', 'shared', 'coop', 'source'];   // the model picker stays live: fx.setModel switches without a restart
 function setLoadControlsDisabled(off) {
@@ -381,7 +385,7 @@ async function applyProps() {
   W.__fx.props = fx.props;
   syncAudioFlame();
 }
-// Audio flame batch: "Flame follows audio level" feeds the processed fx-audio output track (audio-panel.js, window.__fxAudio)
+// Audio flame batch: "Flame follows audio level" feeds the processed fx-audio output track (pageLink.audio)
 // to fx.followAudioLevel. Re-checked every second, because the audio panel makes a new track each time audio (re)starts.
 let followedTrack = null, followedFx = null;
 const isFlame = id => presetOf(id)?.render === 'flame';
@@ -390,7 +394,7 @@ function syncAudioFlame() {
   for (const id of ['prAudioRow', 'prSensRow']) $(id).classList.toggle('disabled', !flame);
   $('prSensVal').textContent = `${(Number($('prSens').value) / 100).toFixed(2)}×`;
   if (!fx) { $('prAudioNote').textContent = flame ? 'Start the video, then audio.' : 'Pick the Flame to use this.'; return; }
-  const A = W.__fxAudio, track = on && A?.outTrack && A.outTrack.readyState === 'live' ? A.outTrack : null;
+  const A = pageLink.audio, track = on && A?.outTrack && A.outTrack.readyState === 'live' ? A.outTrack : null;
   if (track !== followedTrack || fx !== followedFx) {
     followedTrack = track; followedFx = fx;
     const ar = PACK_PROPS[$('prPick').value]?.audioReactive ?? {};

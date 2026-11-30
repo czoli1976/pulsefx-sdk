@@ -224,7 +224,9 @@ function blurOf(gl, programs, tex, config) {
   const plan = blurPlan(config.strength ?? 48);          // main's mapping; endpoints equal PixelLab LOW (4x, r10, s5) / HIGH (8x, r12, s6)
   const scale = pooledBlurScale(plan.scale);
   const a = tex.blur[scale], b = tex.blur2[scale];
-  globalThis.__fxBlurLast = {requested: config.strength, outputSigma: plan.outputSigma, reducedSigma: plan.sigma, radius: plan.radius, plannedScale: plan.scale, pooledScale: scale, targetW: a.w, targetH: a.h};
+  if (/^(localhost|127\.0\.0\.1|\[?::1\]?)$/.test(globalThis.location?.hostname || '')) {
+    globalThis.__fxBlurLast = {requested: config.strength, outputSigma: plan.outputSigma, reducedSigma: plan.sigma, radius: plan.radius, plannedScale: plan.scale, pooledScale: scale, targetW: a.w, targetH: a.h};
+  }
   const run = (prog, dest, bindings, setup) => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, dest.fb);
     gl.viewport(0, 0, dest.w, dest.h);
