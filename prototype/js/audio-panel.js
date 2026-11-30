@@ -273,6 +273,11 @@ function audioFiles(entry) {
   const parent = entry?.instanceOf && (S.manifest.models || []).find(m => m.id === entry.instanceOf);
   return parent?.files || [];
 }
+function hostedOnHuggingFace(entry) {
+  const urls = Array.isArray(entry?.url) ? entry.url : [];
+  const files = audioFiles(entry);
+  return files.length > 0 && files.every((_, i) => /^https:\/\/huggingface\.co\//i.test(urls[i] || ''));
+}
 function audioFileUrl(entry, file) {
   const raw = (S.manifest.models || []).find(m => m.id === entry?.id) || entry;
   if (raw?.location === 'wasm' || String(file).endsWith('.wasm')) return '/prototype/wasm/' + String(file).split('/').pop();
@@ -285,7 +290,7 @@ async function markMissingAudio() {
     for (const o of [...sel.options]) {
       const m = S.manifest.suppression.find(x => x.id === o.value);
       const files = audioFiles(m);
-      if (!files.length || o.disabled) continue;
+      if (!files.length || o.disabled || hostedOnHuggingFace(m)) continue;
       if ((await Promise.all(files.map(f => fileOk(audioFileUrl(m, f))))).every(Boolean)) continue;
       o.disabled = true;
       if (!o.textContent.includes('not in this preview')) o.textContent += label;
@@ -315,7 +320,7 @@ async function markMissingAudio() {
     for (const o of [...vad.options]) {
       const entry = vadById(o.value);
       const files = audioFiles(entry);
-      if (!files.length) continue;
+      if (!files.length || hostedOnHuggingFace(entry)) continue;
       if ((await Promise.all(files.map(f => fileOk(audioFileUrl(entry, f))))).every(Boolean)) continue;
       o.disabled = true;
       if (!o.textContent.includes('not in this preview')) o.textContent += label;

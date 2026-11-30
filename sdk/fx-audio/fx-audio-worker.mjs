@@ -20,12 +20,26 @@ async function sha256(buf) {
   if (!globalThis.crypto?.subtle) return null;
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', buf)); return Array.from(h, b => b.toString(16).padStart(2, '0')).join('');
 }
-async function fetchModel(base, file, expect) {
-  const r = await fetch(new URL(file, base)); if (!r.ok) throw new Error(`${file}: HTTP ${r.status}`);
-  const buf = new Uint8Array(await r.arrayBuffer());
-  const got = await sha256(buf);
-  if (expect && got && got !== expect) throw new Error(`${file}: sha256 mismatch (${got.slice(0, 12)} != ${expect.slice(0, 12)})`);
-  return buf;
+const hfUrl = (def, i) => {
+  const list = Array.isArray(def?.url) ? def.url : [];
+  const u = list[i];
+  return typeof u === 'string' && /^https:\/\/huggingface\.co\//i.test(u) ? u : null;
+};
+/** Hugging Face first, same as PixelLab's pinned resolve URLs, then the local weights folder. */
+async function fetchModel(base, file, expect, remote) {
+  const order = [remote, new URL(file, base).href].filter(Boolean);
+  let last;
+  for (const href of order) {
+    try {
+      const r = await fetch(href);
+      if (!r.ok) { last = new Error(`${file}: HTTP ${r.status}`); continue; }
+      const buf = new Uint8Array(await r.arrayBuffer());
+      const got = await sha256(buf);
+      if (expect && got && got !== expect) { last = new Error(`${file}: sha256 mismatch (${got.slice(0, 12)} != ${expect.slice(0, 12)})`); continue; }
+      return buf;
+    } catch (e) { last = e; }
+  }
+  throw last || new Error(`${file}: download failed`);
 }
 
 let weightsUrl = null;
@@ -51,7 +65,7 @@ async function loadModel(id, loadMs = {}, base = weightsUrl) {
   if (engines.has(id)) return engines.get(id);
   const t1 = performance.now();
   try {
-    const files = await Promise.all(def.files.map((f, i) => fetchModel(base, f, def.sha256?.[i])));
+    const files = await Promise.all(def.files.map((f, i) => fetchModel(base, f, def.sha256?.[i], hfUrl(def, i))));
     const rt = def.runtime === 'tract-pulse' ? {pulse: await getPulse(def)} : {};
     const eng = createEngine(def, tract, files, rt);
     fileCache.set(id, files);
@@ -85,7 +99,7 @@ async function init(m) {
     try {
       if (v.engine === 'earshot-wasm') { earshotModule = await compileWasm(new URL(v.files[0], v.location === 'wasm' ? wasmBase : m.weightsUrl), v.sha256?.[0]); vads.set(v.id, new EarshotVad(await WebAssembly.instantiate(earshotModule, {}), v)); }
       else if (v.engine === 'dsp-energy') vads.set(v.id, new EnergyVad(v));
-      else { const b = await fetchModel(m.weightsUrl, v.files[0], v.sha256?.[0]); fileCache.set('vad:' + v.id, [b]); vads.set(v.id, new SileroVad(tract, b, v)); }
+      else { const b = await fetchModel(m.weightsUrl, v.files[0], v.sha256?.[0], hfUrl(v, 0)); fileCache.set('vad:' + v.id, [b]); vads.set(v.id, new SileroVad(tract, b, v)); }
       loadMs[v.id] = +(performance.now() - t1).toFixed(1);
     } catch (e) { post({type: 'log', level: 'warn', msg: `fx-audio: VAD ${v.id} failed to load: ${e.message}`}); }
   }

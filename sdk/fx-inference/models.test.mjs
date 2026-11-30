@@ -46,6 +46,8 @@ test('every model is pinned and has a 16-pixel-aligned size', () => {
   assert.equal(model('rvm-fp32').bytes, 14975696);
   assert.equal(model('rvm-fp32').sha256, '88d4531297118f595bf2fd60f6f566aec2e559393802d1f436c380f0cbbd2828');
   assert.equal(modelUrl(model('rvm-fp32')), 'https://huggingface.co/eafish/web-onnx/resolve/576473dca1b5792d8c30753b21325edc4063440b/rvm_mobilenetv3_fp32.onnx');
+  assert.equal(modelUrl(model('lp-xs')), 'https://huggingface.co/Longpipe/longpipe/resolve/521aefefe13e238aeb8bab0916e6dfe2456bbdd1/onnx/xs/matting_landscape.onnx');
+  assert.equal(modelUrl(model('lp-xl')), 'https://huggingface.co/Longpipe/longpipe/resolve/521aefefe13e238aeb8bab0916e6dfe2456bbdd1/onnx/xl/matting_landscape.onnx');
   assert.throws(() => model('nope'), /Unknown/);
 });
 

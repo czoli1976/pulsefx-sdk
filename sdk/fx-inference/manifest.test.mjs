@@ -8,8 +8,21 @@ import {refinesByDefault, listModels, DEFAULT_MODEL_ID, selectModel} from './mod
 const raw = JSON.parse(readFileSync(new URL('./models.json', import.meta.url), 'utf8'));
 const plain = x => JSON.parse(JSON.stringify(x));
 
-test('models.json rebuilds exactly PixelLab\'s MODELS table (same ids, names, notes, URLs, sizes, hashes, flags)', () => {
-  assert.deepEqual(plain(MODELS), plain(PIXELLAB));
+test('models.json rebuilds PixelLab\'s MODELS table, and Hugging Face weights use a pinned resolve URL', () => {
+  const onHub = {
+    'lp-xs': ['Longpipe/longpipe', '521aefefe13e238aeb8bab0916e6dfe2456bbdd1', 'onnx/xs/matting_landscape.onnx'],
+    'lp-small': ['Longpipe/longpipe', '521aefefe13e238aeb8bab0916e6dfe2456bbdd1', 'onnx/small/matting_landscape.onnx'],
+    'lp-medium': ['Longpipe/longpipe', '521aefefe13e238aeb8bab0916e6dfe2456bbdd1', 'onnx/medium/matting_landscape.onnx'],
+    'lp-large': ['Longpipe/longpipe', '521aefefe13e238aeb8bab0916e6dfe2456bbdd1', 'onnx/large/matting_landscape.onnx'],
+    'lp-xl': ['Longpipe/longpipe', '521aefefe13e238aeb8bab0916e6dfe2456bbdd1', 'onnx/xl/matting_landscape.onnx'],
+  };
+  const want = plain(PIXELLAB).map(m => {
+    const pin = onHub[m.id];
+    if (!pin) return m;
+    const {url, ...rest} = m;
+    return {...rest, repo: pin[0], revision: pin[1], file: pin[2]};
+  });
+  assert.deepEqual(plain(MODELS), want);
 });
 test('manifest shape: schema 1, data only, unique ids and files, one default (rvm)', () => {
   assert.equal(raw.schema, 1);
