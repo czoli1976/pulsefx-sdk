@@ -31,6 +31,8 @@ reference/**/*.gif
 
 # Reassembled PixelLab wasm (committed as 20 MiB parts)
 sdk/fx-video/pkg/pixel_lab_web_bg.wasm
+# DeepFilterNet3's second wasm. Its weights are not published, so this stays local.
+prototype/wasm/fx_tract_pulse.wasm
 
 # Build caches and junk
 **/target/
