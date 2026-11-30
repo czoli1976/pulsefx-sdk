@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="createAudioEffects, fourteen noise-suppression models, the VAD gate, execution modes and latency.">
+  <title>Audio API — FX SDK (draft)</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/site.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  
+<aside class="draft-banner" role="note">
+  <p><span class="kicker">Local draft</span> <strong>Not published.</strong> This is a documentation preview on your machine. There is no public website, npm package, or CDN yet. Planned npm packages and CDN URLs below are marked <span class="badge planned">planned / not yet published</span>.</p>
+  <p><strong>Release blockers</strong> before any public release:</p>
+  <ul>
+    <li>The SDK has no root licence yet.</li>
+    <li>RVM, the default video model, is licensed <strong>GPL-3.0</strong>.</li>
+    <li>FastEnhancer (the default noise-suppression model) has a stated MIT licence for the code, but the <strong>weights licence is not stated</strong>. Its 48&nbsp;kHz training data includes CC BY-NC material.</li>
+    <li>The <strong>Tract logo</strong> prop needs written sign-off from the Tract maintainers before any public use. It is MIT OR Apache-2.0 artwork plus a trademark.</li>
+    <li><strong>Mezon-NS weights are never shipped</strong>, committed, or served.</li>
+  </ul>
+</aside>
+
+  <header class="top">
+    <a class="brand" href="../index.html">
+      <span class="mark">FX <em>SDK</em></span>
+      <span class="tag">local draft</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+    <nav class="primary" id="primary-nav" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../demo/index.html">Live demo</a>
+      <a href="../docs/index.html" aria-current="page">Docs</a>
+      <a href="../llms.txt">llms.txt</a>
+    </nav>
+  </header>
+  <div class="docs-layout" id="content"><aside class="docs-side" aria-label="Docs"><h2>Documentation</h2><a href="../docs/index.html">Docs home</a><a href="../docs/getting-started.html">Getting started</a><a href="../docs/video.html">Video API</a><a href="../docs/audio.html" aria-current="page">Audio API</a><a href="../docs/prop-packs.html">Prop packs</a><a href="../docs/models.html">Model catalogue</a><a href="../docs/hosting.html">Hosting and CDN</a><a href="../docs/browsers.html">Browser support</a></aside><div class="docs-body"><h1>Audio API</h1>
+<p class="lede"><code>createAudioEffects</code> in <code>fx-audio/index.mjs</code> is track in, track out: 48&nbsp;kHz in and 48&nbsp;kHz out, noise suppression on Tract wasm, with an optional voice gate. Earshot v2 is the one approved exception to “Tract only”: a tiny self-contained Rust detector compiled to its own wasm, used only as a gate.</p>
+
+<h2>Create and process</h2>
+<pre><code>import {createAudioEffects} from '/fx-audio/index.mjs';
+
+const ctx = new AudioContext({sampleRate: 48000});
+const fx = await createAudioEffects({
+  audioContext: ctx,                         // required to be 48000 Hz; created if omitted
+  wasmUrl: '/prototype/wasm/fx_tract_wasm.wasm',
+  weightsUrl: '/prototype/weights/audio/',
+  model: 'fastenhancer-t-48k',               // default: the manifest default
+  vad: {mode: 'passthrough'},                // gate is off unless vad.enabled is true
+  bufferMs: 5.33,                            // initial jitter buffer (one render quantum)
+  adaptive: true,                            // grow on late frames, shrink slowly
+  latency: 'model',                          // or 'constant' (pad every model to the slowest)
+  extraDelayMs: 0,                           // extra delay for A/V match; also setExtraDelayMs()
+});
+const out = await fx.process(micTrack);      // one input track per instance
+fx.setModel('gtcrn-16k');
+fx.set({attenLimDb: 12, vad: {mode: 'attenuate', attenuateDb: -12}});
+fx.setBypass(true);
+fx.getStats().audio;                         // model / vad / levels / latency / worklet
+</code></pre>
+<p><code>process()</code> may be called once per instance. The page owns <code>getUserMedia</code>. Chrome resamples the microphone into the 48&nbsp;kHz context.</p>
+
+<h2>Models, VAD and controls</h2>
+<pre><code>fx.models({type: 'ns'});
+fx.models({type: 'vad'});                    // same records as listAudioModels(), plus `loaded`
+fx.setVad({enabled: true, engine: 'silero-v6.3-16k-adaptive'});
+fx.setVadShadow('earshot-v2');               // second VAD, probability only — it never gates
+fx.set({vad: {gateMode: 'adaptive'}});       // 'fixed' (default) or 'adaptive'
+fx.setVadParams({onDb: 8, absFloorDb: -50}); // the current detector’s live parameters
+fx.setModelParams({postFilterBeta: 0.02, attenLimDb: 18});  // DeepFilterNet3, etc.
+fx.setControl('vad.hangoverMs', 300);        // any path of a models.json control
+fx.setExecution('auto');                     // 'worklet' | 'worker' | 'auto' | null
+fx.setExecutionOptions({lateFraction: 0.75, lateCount: 3});
+</code></pre>
+<p>Events: <code>speechstart</code>, <code>speechend</code>, <code>gatechange</code>, <code>vaderror</code>, <code>stats</code>, <code>modelchange</code>, <code>modelloading</code>, <code>modelloaded</code>, <code>vadchange</code>, <code>error</code>, <code>execution</code>, <code>modelparams</code>, <code>vadparams</code>.</p>
+<p>There are <strong>fourteen</strong> enabled noise-suppression models and four VAD entries. Ids, rates, licences and execution defaults are in the <a href="models.html">model catalogue</a>.</p>
+
+<h2>The gate never skips the NS model</h2>
+<p>With a suppression model selected, that model <strong>always runs</strong>. The VAD only gates its output:</p>
+<ul class="compact">
+  <li><code>mode</code> (what happens to non-speech): <code>passthrough</code> | <code>attenuate</code> | <code>suppress-always</code> (<code>VAD_MODES</code>). Passthrough is the denoised signal, not the raw input. Attenuate lowers the denoised signal by <code>attenuateDb</code>.</li>
+  <li><code>gateMode</code> (how speech is decided): <code>fixed</code> (default; enter at p&nbsp;≥&nbsp;0.5, hangover 200&nbsp;ms) or <code>adaptive</code> (the SDK’s own logic, designed after the go-mediatoolkit vad README, MIT; mapping numbers in <code>ADAPTIVE_DEFAULTS</code> are design choices, not measurements).</li>
+</ul>
+<p>The gate is open until the first decision and on any VAD error. With no NS model (VAD only), passthrough is the dry input. Pre-roll replay is only used to re-warm a model that was frozen in standby or while NS was off. <strong>Mezon-NS is never used, shipped or served.</strong></p>
+
+<h2>Threads and execution</h2>
+<p>The AudioWorklet moves 128-sample quanta to a worker over a MessagePort and plays the processed samples after an adaptive jitter buffer (starts one render quantum above the worker’s turnaround, grows on late frames, shrinks slowly; bounds are design settings). If the worker is late it plays the input delayed by the same total latency (fails open) and counts the underrun. A one-off model-load stall does not grow the buffer.</p>
+<ul class="compact">
+  <li>Light models default to <code>auto</code>. Heavy models default to <code>worker</code>: <code>gtcrn-16k</code>, <code>dfn3-48k</code>, <code>dpdfnet8-16k</code>, <code>dpdfnet8-8k</code>, <code>dpdfnet2-48k-hr</code>, <code>dpdfnet8-48k-hr</code>.</li>
+  <li><code>worklet</code> / a successful <code>auto</code>: the compiled Tract module, weights and VAD run in the worklet; the jitter buffer slides to 0; the worker stays in standby. Fallback: a quantum whose processing exceeds 0.75&nbsp;×&nbsp;2.667&nbsp;ms three times within 375 quanta, or once 4&nbsp;×&nbsp;2.667&nbsp;ms, returns to the worker. 100&nbsp;ms grace while warming. These limits are design settings (<code>INLINE_DEFAULTS</code>).</li>
+  <li><code>auto</code> picks the worklet when the model is not heavy and its measured p95 per hop on this device (worker bench at load) is &lt;&nbsp;0.5&nbsp;×&nbsp;2.667&nbsp;ms.</li>
+</ul>
+<div class="callout">
+  <p><strong>Measured, labelled.</strong> Loading a model into the worklet runs Tract’s optimiser on the audio thread. Headless Chrome on the build box: a 49–60&nbsp;ms stall for FastEnhancer-T (one audible gap on the first worklet load), and 225&nbsp;ms for GTCRN, which is why GTCRN is marked heavy. FastEnhancer-T in the worklet on that box: buffer 0&nbsp;ms, total 21.3&nbsp;ms versus 32.7–59.3&nbsp;ms in the worker; auto bench p95 0.83&nbsp;ms per hop (&lt;&nbsp;1.33&nbsp;ms) → worklet. Chrome’s AudioWorkletGlobalScope has no <code>performance</code>, so the worklet’s timing uses <code>Date.now</code> (1&nbsp;ms resolution; labelled in the stats). These are box figures, not a Mac measurement.</p>
+</div>
+
+<h2>Latency and resampling</h2>
+<p>Algorithmic latency before the jitter buffer, from <code>sdk/fx-audio/README.md</code> (each model at its own minimum; device I/O is not included and has not been measured):</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Models</th><th>Algorithmic latency</th></tr></thead>
+  <tbody>
+    <tr><td>FastEnhancer</td><td>21.3&nbsp;ms</td></tr>
+    <tr><td>GTCRN, DTLN, UL-UNAS</td><td>36.0&nbsp;ms</td></tr>
+    <tr><td>DeepFilterNet3</td><td>40.0&nbsp;ms</td></tr>
+    <tr><td>DPDFNet 16&nbsp;kHz</td><td>64.0&nbsp;ms (4-hop look-ahead)</td></tr>
+    <tr><td>DPDFNet 48&nbsp;kHz HR</td><td>60.0&nbsp;ms</td></tr>
+    <tr><td>DPDFNet 8&nbsp;kHz</td><td>70.0&nbsp;ms</td></tr>
+  </tbody>
+</table></div>
+<p>A model switch crossfades lanes of different latency. Optional “match A/V” delays only the audio, within BT.1359’s +45 / −125&nbsp;ms window.</p>
+<p>Output always stays 48&nbsp;kHz. 16&nbsp;kHz models and the VAD share one 193-tap Kaiser FIR 48↔16&nbsp;kHz stage, so content above 8&nbsp;kHz is removed. 8&nbsp;kHz models go 48→16→8 and back (the 16→8 stage low-passes at ≈3.7&nbsp;kHz), so content above 4&nbsp;kHz is removed. The decimator is skipped when nothing consumes 16&nbsp;kHz. “None” (<code>setModel(null)</code>) drops the leftover lane but <strong>keeps the previous model’s algorithmic delay</strong> so the audible delay and A/V offset do not jump; starting on None has 0 delay.</p>
+<p>CPU on the build box only (Node, identity model, 1&nbsp;s of audio): default path 2.439&nbsp;ms/s with the decimator skipped versus 5.957&nbsp;ms/s with the VAD on. Not a Mac measurement, not a browser measurement.</p>
+
+<h2>Not done</h2>
+<ul class="compact">
+  <li>DeepFilterNet2.</li>
+  <li>Removing the worklet load stall.</li>
+  <li>Shadow-run (pre-warmed) model switching: a switch is a crossfade between lanes, not a pre-warm. Mid-stream switching with a ~500&nbsp;ms shadow-run is a later experimental roadmap item, not built.</li>
+  <li><code>lookaheadMs</code> is always 0. SNR is <code>null</code>. No CPU auto-fallback to suppress-always.</li>
+  <li>AEC and AGC models. Echo cancellation stays with the browser AEC.</li>
+</ul>
+</div></div>
+  <footer class="site">
+    <p>Local documentation draft for the FX SDK checkout. Not a public site. Sources: <code>sdk/README.md</code>, <code>sdk/fx-video/README.md</code>, <code>sdk/fx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
+    <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
+  </footer>
+  <script src="../js/site.js" defer></script>
+</body>
+</html>

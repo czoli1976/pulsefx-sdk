@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="loadPropPack, listProps, setProp, the neon-abstract pack, and fx-props/1 authoring.">
+  <title>Prop packs — FX SDK (draft)</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/site.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  
+<aside class="draft-banner" role="note">
+  <p><span class="kicker">Local draft</span> <strong>Not published.</strong> This is a documentation preview on your machine. There is no public website, npm package, or CDN yet. Planned npm packages and CDN URLs below are marked <span class="badge planned">planned / not yet published</span>.</p>
+  <p><strong>Release blockers</strong> before any public release:</p>
+  <ul>
+    <li>The SDK has no root licence yet.</li>
+    <li>RVM, the default video model, is licensed <strong>GPL-3.0</strong>.</li>
+    <li>FastEnhancer (the default noise-suppression model) has a stated MIT licence for the code, but the <strong>weights licence is not stated</strong>. Its 48&nbsp;kHz training data includes CC BY-NC material.</li>
+    <li>The <strong>Tract logo</strong> prop needs written sign-off from the Tract maintainers before any public use. It is MIT OR Apache-2.0 artwork plus a trademark.</li>
+    <li><strong>Mezon-NS weights are never shipped</strong>, committed, or served.</li>
+  </ul>
+</aside>
+
+  <header class="top">
+    <a class="brand" href="../index.html">
+      <span class="mark">FX <em>SDK</em></span>
+      <span class="tag">local draft</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+    <nav class="primary" id="primary-nav" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../demo/index.html">Live demo</a>
+      <a href="../docs/index.html" aria-current="page">Docs</a>
+      <a href="../llms.txt">llms.txt</a>
+    </nav>
+  </header>
+  <div class="docs-layout" id="content"><aside class="docs-side" aria-label="Docs"><h2>Documentation</h2><a href="../docs/index.html">Docs home</a><a href="../docs/getting-started.html">Getting started</a><a href="../docs/video.html">Video API</a><a href="../docs/audio.html">Audio API</a><a href="../docs/prop-packs.html" aria-current="page">Prop packs</a><a href="../docs/models.html">Model catalogue</a><a href="../docs/hosting.html">Hosting and CDN</a><a href="../docs/browsers.html">Browser support</a></aside><div class="docs-body"><h1>Prop packs</h1>
+<p class="lede">Head-locked stickers and small GLB meshes, drawn on face landmarks. Packs are a JSON manifest plus assets, loaded at runtime. Hand tracking was dropped on 29 November 2026; live props use face anchors only.</p>
+
+<h2>API</h2>
+<pre><code>import {createVideoEffects, loadPropPack, listProps, packPropSpec} from '/fx-video/index.mjs';
+
+const pack = await loadPropPack('/public/props/packs/neon-abstract/props.json');
+// pack: {name, version, base, props: [{id, label, type, anchor, render, animated, license, licenseFlag, thumbnail}], skipped, spec(id)}
+
+await fx.setProp(pack.spec('flame'));
+await fx.setProp({...pack.spec('tract-logo'), scale: 1.2});
+listProps(pack);                 // built-ins plus the pack, for a picker
+fx.setEnabled('props', true);
+fx.clearProp('flame');
+fx.getStats().props;
+fx.getStats().props.flame;       // {render: 'shader' | 'sheet' | 'building', error, drawn, quadPx}
+</code></pre>
+<p><code>loadPropPack(url)</code> reads a <code>props.json</code> (schema <code>fx-props/1</code>). Each entry is checked with the same <code>normaliseProp</code> as <code>setProp</code>; a bad entry goes to <code>skipped</code> with its reason. <code>packPropSpec(entry, base)</code> converts a single entry. At most 8 props can be on at once (<code>MAX_PROPS</code>).</p>
+<p>Built-in presets (<code>PROP_PRESETS</code> / <code>PROPS</code>): <code>party-hat</code>, <code>star-glasses</code>, <code>moustache</code>, <code>crown</code>, <code>glasses</code>. Anchors (<code>PROP_ANCHORS</code>): <code>forehead</code> (landmark 10), <code>eyes</code> (mean of the four eye corners), <code>nose</code>, <code>lip</code>, <code>chin</code>. Sticker <code>offset</code> and <code>scale</code> are in face widths (cheek-to-cheek, corrected for head yaw); negative y is up. Mesh <code>offset</code> is in canonical-face centimetres (y up, z towards the camera).</p>
+<p>Face tracking runs in a second worker on Tract wasm on the CPU: BlazeFace short-range plus a float32 landmarker (ONNX, from Google’s MediaPipe models; Apache-2.0). Default landmarker is <code>fast</code> (192&nbsp;px, 468 points); <code>accurate</code> is 256&nbsp;px, 478 points. Switch live with <code>await fx.setFaceModel(kind)</code>. Pose is solvePnP against MediaPipe’s canonical face mesh, with One Euro smoothing. The GPU only draws: one pass after the composite and before the logo overlay; nothing in the mask view. <code>fx.setFaceDebug(true)</code> starts the tracker without a prop.</p>
+
+<h2>Animated stickers and the flame</h2>
+<p>A sprite-sheet sticker is live:</p>
+<pre><code>await fx.setProp({
+  id: 'logo', type: 'sticker', src: 'sheet.png',
+  anchor: 'forehead',
+  animation: {cols, rows, frames, fps, loop},
+});</code></pre>
+<p>The sheet uploads once (capped at 1024&nbsp;px on its longer side). Each frame only the cell index is written. <code>scale</code> is the width of one cell, in face widths.</p>
+<p>The flame: <code>setProp({…, render: 'flame', animation, flame: {intensity, heat, embers, loopSeconds, seed, baseAt, height}})</code> draws a procedural WGSL flame (<code>fx-compositor/shaders/flame.wgsl</code> via <code>flame-pass.mjs</code>), rising from the sticker’s rectangle. If the pipeline fails to build, the sprite sheet is drawn instead. Only one shader flame is drawn per frame; any other flame props use their sheet. The live loop is 8&nbsp;seconds. The flame can follow the call audio level; see below.</p>
+<div class="callout">
+  <p>Hand tracking was dropped; <code>palm/HAND-TRACKING.md</code> is a proposal only. Behind-the-person occlusion, more than one face, and GPU timing of the pass are not built.</p>
+</div>
+
+<h2>Audio-reactive flame</h2>
+<p>Live since 29 November 2026 (pack <code>neon-abstract</code> v1.3.0). Off by default; the app turns it on. It applies only to a <code>render: 'flame'</code> prop. No PixelLab file changed, and the audio pipeline is untouched: a read-only <code>AnalyserNode</code> taps the track (<code>sdk/fx-core/audio-level.mjs</code>). The older pack helper <code>palm/audio-level.mjs</code> is kept for reference.</p>
+<pre><code>await fx.setProp({...pack.spec('flame'), audioReactive: {enabled: true, sensitivity: 1}});
+fx.followAudioLevel(audioFx.outTrack, {context: audioCtx});  // processed fx-audio output, or any audio track
+// fx.followAudioLevel(null) stops; fx.setPropLevel(0.7) sets a level by hand
+fx.getStats().props.audio;   // {following, source, level, db, sends}
+fx.getStats().props.flame;   // {..., audio: true, level}  (level after sensitivity, as drawn)
+</code></pre>
+<p><code>followAudioLevel(track, {context, attackMs, releaseMs, floorDb, ceilDb, intervalMs, label})</code> reads RMS over 1024 samples every 33&nbsp;ms on the main thread, maps −50…−12&nbsp;dBFS to 0…1, and follows with a time-based one-pole (40&nbsp;ms attack, 350&nbsp;ms release by default). The level is sent to the video worker only while a prop has <code>audioReactive.enabled</code>, at most every 33&nbsp;ms and only when it moves by 0.01 or more (or lands on 0).</p>
+<p>The <code>audioReactive</code> option (<code>AUDIO_REACTIVE_DEFAULTS</code>, also in the pack’s flame entry and copied by <code>loadPropPack</code> / <code>packPropSpec</code>): <code>{enabled, sensitivity: 1, height: 0.45, brightness: 0.5, core: 0.8, embers: 1, sheetScale: 0.35, sheetRate: 1, attackMs: 40, releaseMs: 350, floorDb: -50, ceilDb: -12}</code>. <code>L = clamp(level × sensitivity, 0, 1)</code>.</p>
+<ul class="compact">
+  <li>Shader: height × (1 + <code>height</code>·L), width × (1 + 0.4·<code>height</code>·L), brightness × (1 + <code>brightness</code>·L), glow × (1 + 2·<code>brightness</code>·L), core brightness × (1 + <code>core</code>·L) and core width × (1 + 0.5·<code>core</code>·L), embers × (1 + <code>embers</code>·L), at most 48.</li>
+  <li>Sprite-sheet fallback: size × (1 + <code>sheetScale</code>·L) about the flame base, playback rate × (1 + <code>sheetRate</code>·L).</li>
+  <li>At L = 0 every factor is 1, so the flame plays its normal idle loop.</li>
+</ul>
+<p>On the test page: Props → pick Flame → “Flame follows audio level” and “Audio sensitivity” (0.25× to 4×). It follows the Audio section’s processed output, re-checked every second so a restarted audio session gets the new track. Until audio is running, the note says “Waiting for audio: press Start audio…”. Open it already on with <a href="/prototype/?props=flame&amp;audioFlame=1&amp;sens=150"><code>?props=flame&amp;audioFlame=1&amp;sens=150</code></a> (<code>sens</code> is sensitivity × 100, so 150 is 1.5×).</p>
+<div class="callout">
+  <p>The gains are design defaults, not measurements. This has not been tested on a real microphone or a real GPU, and the gains have not been tuned on real calls.</p>
+</div>
+
+<h2>The bundled pack: neon-abstract v1.3.0</h2>
+<p>Seven props, all load and draw live on face anchors. Six are procedurally generated CC0. <code>tract-logo</code> is <strong>not CC0</strong>.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>id</th><th>type</th><th>anchor</th><th>notes</th></tr></thead>
+  <tbody>
+    <tr><td><code>neon-grid-visor</code></td><td>sticker</td><td>eyes</td><td>1024×352 PNG</td></tr>
+    <tr><td><code>glitch-band</code></td><td>sticker</td><td>eyes</td><td>1024×240 PNG. The visor and the band share an anchor; use one at a time.</td></tr>
+    <tr><td><code>particle-aura</code></td><td>sticker</td><td>forehead</td><td>1024×544 PNG</td></tr>
+    <tr><td><code>wire-icosphere</code></td><td>mesh</td><td>forehead</td><td>GLB, 4,820 triangles. Static; an app can spin it by updating <code>tilt</code>.</td></tr>
+    <tr><td><code>flow-ribbon</code></td><td>mesh</td><td>forehead</td><td>GLB, 960 triangles. The back half is not hidden by the hair (face-mesh occluder only).</td></tr>
+    <tr><td><code>flame</code></td><td>sticker, <code>render: 'flame'</code></td><td>forehead</td><td>WGSL shader with a 48-frame, 24&nbsp;fps sheet fallback (8×6 of 112×168).</td></tr>
+    <tr><td><code>tract-logo</code> <span class="badge warn">flagged</span></td><td>animated sticker</td><td>forehead</td><td>24 frames, 12&nbsp;fps. Official Tract logo. See below.</td></tr>
+  </tbody>
+</table></div>
+<p>Placements were checked on the sample clip with the real face tracker and <code>PropPass</code> (headless Chromium, software WebGPU). <code>flame</code> and <code>tract-logo</code> were re-tuned on 29 November 2026 from live SDK output on that clip. <strong>None of this is tuned on a live webcam yet.</strong></p>
+<div class="callout warn">
+  <p><strong>tract-logo.</strong> Official Tract artwork (sonos/tract, MIT OR Apache-2.0) plus a trademark. Fine for internal demos. Before any public or shipped use, get written OK from the sonos/tract maintainers, or drop the prop. Read <code>sdk/public/props/packs/neon-abstract/stickers/tract-logo/NOTICE.md</code>.</p>
+</div>
+
+<h3>Shader flame cost (software GPU only)</h3>
+<p>Copied from the pack README. Build box, headless Chromium, SwiftShader WebGPU; 1280×720 frame, 120 frames. <strong>Not a real GPU, which is unmeasured.</strong> SwiftShader runs the fragment shader on the CPU, so the cost scales with the quad area.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>What</th><th>Median</th><th>p95</th></tr></thead>
+  <tbody>
+    <tr><td>Flame pass (copy + draw) to GPU idle, 444&nbsp;px flame, 400×552 quad</td><td>51.4&nbsp;ms</td><td>71.6&nbsp;ms</td></tr>
+    <tr><td>Same, half-size flame</td><td>21.5&nbsp;ms</td><td>29.7&nbsp;ms</td></tr>
+    <tr><td>Background frame upload only (reference)</td><td>19.5&nbsp;ms</td><td>26.9&nbsp;ms</td></tr>
+    <tr><td>CPU encode (uniform write + commands)</td><td>0.1&nbsp;ms</td><td>0.2&nbsp;ms</td></tr>
+  </tbody>
+</table></div>
+<p class="faint">Across 3 box runs: the 444&nbsp;px flame had medians of 51.4 and 58.0&nbsp;ms; a smaller 360&nbsp;px flame had 41.9&nbsp;ms. On a real GPU this is a small full-screen-class effect, but that is unmeasured. End-to-end frame time of a live <code>createVideoEffects</code> session was not measured on the box: the live page does not start on SwiftShader (“frame timed out”).</p>
+
+<h2>Authoring a pack</h2>
+<p>A pack is a folder with <code>props.json</code> (schema <code>fx-props/1</code>), assets, and usually a <code>LICENSE</code>. Relative <code>src</code> strings are resolved against the pack’s base URL (or, on the test page, against the SDK root). Run the bundled validator:</p>
+<pre><code>node sdk/public/props/packs/neon-abstract/validate.mjs</code></pre>
+<p>It checks the pack with the SDK’s own <code>glb.mjs</code> and <code>props.mjs</code>, plus licence flags. Meshes must match the SDK’s minimal GLB reader: triangle primitives, separate float32 POSITION / NORMAL / TEXCOORD_0, uint16 indices, one material per primitive with <code>baseColorFactor</code>, identity node, no textures, skins, morphs or animation. The SDK lights meshes with Lambert and Blinn (no emission), so they read as bright plastic rather than glowing neon.</p>
+<p>Suggested fields per entry: <code>id</code>, <code>label</code>, <code>type</code> (<code>sticker</code> or <code>mesh</code>), <code>src</code>, <code>anchor</code>, <code>offset</code>, <code>scale</code>, <code>tilt</code>, optional <code>animation</code>, optional <code>render: 'flame'</code>, <code>license</code>, and <code>licenseFlag</code> if the asset is not the pack default. SHA-256 per file is included in the neon-abstract manifest. Thumbnails are optional; the test-page picker uses them when present.</p>
+<p>Host the folder anywhere the page can fetch (the same origin, or a CDN that sends CORS and, once isolation is on, CORP). <code>loadPropPack</code> already takes a manifest URL, so a pack does not have to live inside the SDK repo.</p>
+</div></div>
+  <footer class="site">
+    <p>Local documentation draft for the FX SDK checkout. Not a public site. Sources: <code>sdk/README.md</code>, <code>sdk/fx-video/README.md</code>, <code>sdk/fx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
+    <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
+  </footer>
+  <script src="../js/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+ORIGIN_SNAPSHOT.txt
+# Reassembled from pixel_lab_web_bg.wasm.part.* (see scripts/reassemble-wasm.sh)
+fx-video/pkg/pixel_lab_web_bg.wasm

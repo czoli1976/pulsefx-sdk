@@ -1,0 +1,19 @@
+neon-abstract prop pack (FX SDK)
+
+1) CC0 1.0 Universal (public domain dedication): every file in this folder EXCEPT those listed in (2).
+   This covers stickers/*.png other than tract-logo*, stickers/flame/*.png, meshes/*.glb, thumbs/*.webp other than
+   tract-logo.webp, flame-preview.gif, props.json, README.md, validate.mjs, palm/* and source/* other than source/tract-logo/.
+   They were generated procedurally on the FX SDK build box on 29 Nov 2026 by the scripts in source/
+   (Python, numpy, Pillow, and a WGSL shader rendered in headless Chromium). They contain no third-party artwork,
+   fonts, textures or scanned data.
+   The test fixture palm/fixtures/open-palm-224.json is a list of hand landmark numbers computed from a CC0 photo
+   (Wikimedia Commons "File:Boys palm 手掌 手板心.png", by Jiajitan, CC0). The photo itself is not included.
+   To the extent possible under law, the authors have waived all copyright and related or neighboring rights to this work.
+   Full legal text: https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+2) NOT CC0. FLAGGED: the tract-logo prop
+   - stickers/tract-logo/frame-*.png, stickers/tract-logo-sheet.png, thumbs/tract-logo.webp, source/tract-logo/*
+   - Made from the official Tract logo (https://github.com/sonos/tract, assets/tract-logo, commit c45b8fc9).
+   - Licensed MIT OR Apache-2.0, like the tract repository; the licence texts are in source/tract-logo/.
+   - The Tract name and logo are trademarks of the Sonos tract project. No trademark rights are granted.
+   - See stickers/tract-logo/NOTICE.md. Do not ship it publicly without sign-off from the maintainers.

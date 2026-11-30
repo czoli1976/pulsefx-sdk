@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="Documentation index for the FX SDK local draft.">
+  <title>Documentation — FX SDK (draft)</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/site.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  
+<aside class="draft-banner" role="note">
+  <p><span class="kicker">Local draft</span> <strong>Not published.</strong> This is a documentation preview on your machine. There is no public website, npm package, or CDN yet. Planned npm packages and CDN URLs below are marked <span class="badge planned">planned / not yet published</span>.</p>
+  <p><strong>Release blockers</strong> before any public release:</p>
+  <ul>
+    <li>The SDK has no root licence yet.</li>
+    <li>RVM, the default video model, is licensed <strong>GPL-3.0</strong>.</li>
+    <li>FastEnhancer (the default noise-suppression model) has a stated MIT licence for the code, but the <strong>weights licence is not stated</strong>. Its 48&nbsp;kHz training data includes CC BY-NC material.</li>
+    <li>The <strong>Tract logo</strong> prop needs written sign-off from the Tract maintainers before any public use. It is MIT OR Apache-2.0 artwork plus a trademark.</li>
+    <li><strong>Mezon-NS weights are never shipped</strong>, committed, or served.</li>
+  </ul>
+</aside>
+
+  <header class="top">
+    <a class="brand" href="../index.html">
+      <span class="mark">FX <em>SDK</em></span>
+      <span class="tag">local draft</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+    <nav class="primary" id="primary-nav" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../demo/index.html">Live demo</a>
+      <a href="../docs/index.html" aria-current="page">Docs</a>
+      <a href="../llms.txt">llms.txt</a>
+    </nav>
+  </header>
+  <div class="docs-layout" id="content"><aside class="docs-side" aria-label="Docs"><h2>Documentation</h2><a href="../docs/index.html" aria-current="page">Docs home</a><a href="../docs/getting-started.html">Getting started</a><a href="../docs/video.html">Video API</a><a href="../docs/audio.html">Audio API</a><a href="../docs/prop-packs.html">Prop packs</a><a href="../docs/models.html">Model catalogue</a><a href="../docs/hosting.html">Hosting and CDN</a><a href="../docs/browsers.html">Browser support</a></aside><div class="docs-body"><h1>Documentation</h1>
+<p class="lede">Guides written from the checkout’s own READMEs and <code>HANDOFF.md</code>. Only behaviour that is in the code is described as current. Planned distribution (npm, a public CDN) is labelled as such.</p>
+<ul class="compact">
+  <li><a href="getting-started.html">Getting started</a> — serve the checkout, import the modules, process a camera and a microphone.</li>
+  <li><a href="video.html">Video API</a> — <code>createVideoEffects</code>, backgrounds, live <code>setModel</code>, overlays, options and stats.</li>
+  <li><a href="audio.html">Audio API</a> — <code>createAudioEffects</code>, fourteen NS models, the VAD gate, execution modes, latency.</li>
+  <li><a href="prop-packs.html">Prop packs</a> — <code>loadPropPack</code>, <code>listProps</code>, <code>setProp</code>, the neon-abstract pack, authoring <code>fx-props/1</code>.</li>
+  <li><a href="models.html">Model catalogue</a> — video and audio models, licences, and the few measured timings that already exist.</li>
+  <li><a href="hosting.html">Hosting and CDN</a> — headers the local server sends, wasm caching, and the planned CDN layout.</li>
+  <li><a href="browsers.html">Browser support</a> — WebGPU for video, AudioContext at 48&nbsp;kHz, and what has actually been walked.</li>
+</ul>
+<div class="callout">
+  <p>For agents: <a href="../llms.txt"><code>llms.txt</code></a> is a short machine-readable map of this site. The source of truth in the tree remains the READMEs and <code>HANDOFF.md</code>.</p>
+</div>
+</div></div>
+  <footer class="site">
+    <p>Local documentation draft for the FX SDK checkout. Not a public site. Sources: <code>sdk/README.md</code>, <code>sdk/fx-video/README.md</code>, <code>sdk/fx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
+    <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
+  </footer>
+  <script src="../js/site.js" defer></script>
+</body>
+</html>

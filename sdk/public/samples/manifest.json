@@ -1,0 +1,34 @@
+[
+  {
+    "id": "sample720",
+    "video": "sample-call-720p.mp4",
+    "label": "Sample video, pre-recorded call, 720p",
+    "width": 1280,
+    "height": 720,
+    "fps": 50,
+    "duration": 14.74,
+    "bytes": 2600583,
+    "sha256": "c98ddb088b0076ef083e4373e9a8ce8a805c451361a75621f3f1cee190457ac2",
+    "originalFileName": "8136032-hd_1280_720_50fps.mp4",
+    "source": "Provided by the owner; filename matches Pexels video id 8136032 (Pexels licence, same as page background videos; author not recorded)",
+    "sourceUrl": null,
+    "sourceUrlNote": "https://www.pexels.com/video/8136032/ returned HTTP 403 to automated fetches on 2026-11-28, so it could not be confirmed; videos.pexels.com does serve 8136032-hd_1280_720_50fps.mp4",
+    "description": "Woman at a laptop on a call; sharp room background (cream wall, gold sunburst mirror, sideboard, flowers, plant). H.264, no audio, faststart, stored as provided."
+  },
+  {
+    "id": "sample720hard",
+    "video": "sample-call-720p-hard.mp4",
+    "label": "Sample video, pre-recorded call, 720p, hard case",
+    "width": 1280,
+    "height": 720,
+    "fps": 50,
+    "duration": 14.6,
+    "bytes": 3431027,
+    "sha256": "7bd54cae7df055eeb95d546016eac5bfbbc7a034c525b8531d19ff8c936047a9",
+    "originalFileName": "8135877-hd_1280_720_50fps.mp4",
+    "source": "Provided by the owner; filename matches Pexels video id 8135877 (Pexels licence, same as page background videos; author not recorded)",
+    "sourceUrl": null,
+    "sourceUrlNote": "https://www.pexels.com/video/8135877/ returned HTTP 403 to automated fetches on 2026-11-28, so it could not be confirmed; videos.pexels.com does serve 8135877-hd_1280_720_50fps.mp4",
+    "description": "Presenter with a red notebook and glasses talking to camera; office background with plants, window, flipchart (hard mask case). H.264, no audio, faststart, stored as provided."
+  }
+]

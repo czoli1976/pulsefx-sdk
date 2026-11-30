@@ -1,0 +1,195 @@
+{
+  "sampleRateHz": 48000,
+  "durationSec": 56.0,
+  "format": "48 kHz mono 16-bit WAV, peak-normalised so the mix peaks at 0.8",
+  "files": {
+    "noisy": "noisy-hard-cases-48k.wav",
+    "clean": "clean-hard-cases-48k.wav",
+    "noise": "noise-hard-cases-48k.wav"
+  },
+  "snrDefinition": "10*log10(speech-active power / noise power on those same frames). Speech-active = 20 ms frames within 30 dB of the loudest frame in the measurement region and above 1e-4 RMS. For traffic-ramp, measuredSnrDb is the 3.50\u20137.00 s steady region after the ramp. For traffic-horn and transients-english, measuredSnrDb is the bed only; transients (horn, slam, dishes, door) were added after the bed was scaled and are also reported as measuredSnrDbIncludingTransients.",
+  "alignment": "clean and noise are sample-aligned with the mix; mix = clean + noise (16-bit quantisation excepted).",
+  "speechBandwidth": {
+    "bandwidthKHz": 16.5,
+    "energyAboveDb": {
+      "8": -23.7,
+      "12": -32.0,
+      "16": -39.3,
+      "20": -46.3
+    }
+  },
+  "noiseBandwidth": {
+    "bandwidthKHz": 17.5,
+    "energyAboveDb": {
+      "8": -23.0,
+      "12": -29.5,
+      "16": -37.5,
+      "20": -43.6
+    }
+  },
+  "segments": [
+    {
+      "id": "traffic-ramp",
+      "language": "en",
+      "noiseType": "traffic/street, quiet-to-noisy ramp",
+      "speechSource": "VCTK 0.92 p232 mic, utterances 001\u2013009 (slice 0.50\u20137.36 s of concat)",
+      "targetSnrDb": 10.0,
+      "snrRegion": "steady 3.50\u20137.00 s (after ramp)",
+      "start": 0.0,
+      "end": 7.0,
+      "speechStart": 0.0,
+      "speechDur": 6.86,
+      "measuredSnrDb": 10.0,
+      "measuredSnrDbWholeSegment": 13.11,
+      "peakDbfs": {
+        "mix": -7.5,
+        "speech": -7.5,
+        "noise": -19.799999237060547
+      }
+    },
+    {
+      "id": "traffic-horn",
+      "language": "en",
+      "noiseType": "traffic/street + synthetic car horn transient",
+      "speechSource": "VCTK 0.92 p232 (slice 7.38\u201313.88 s of concat)",
+      "targetSnrDb": 8.0,
+      "snrRegion": "full segment, bed only (horn excluded)",
+      "start": 7.0,
+      "end": 13.5,
+      "speechStart": 7.0,
+      "speechDur": 6.5,
+      "measuredSnrDb": 8.07,
+      "measuredSnrDbIncludingTransients": -3.42,
+      "peakDbfs": {
+        "mix": -2.0,
+        "speech": -7.5,
+        "noise": -2.200000047683716
+      }
+    },
+    {
+      "id": "cafe-spanish",
+      "language": "es",
+      "noiseType": "cafe/crowd babble (DEMAND SCAFE)",
+      "speechSource": "LibriVox, Unamuno 'El diamante de Villasola', offset 40.00\u201347.00 s",
+      "targetSnrDb": 5.0,
+      "snrRegion": "full segment",
+      "start": 13.5,
+      "end": 20.5,
+      "speechStart": 13.5,
+      "speechDur": 7.0,
+      "measuredSnrDb": 5.02,
+      "peakDbfs": {
+        "mix": -5.900000095367432,
+        "speech": -7.5,
+        "noise": -8.300000190734863
+      }
+    },
+    {
+      "id": "rain-italian",
+      "language": "it",
+      "noiseType": "rain (field recording)",
+      "speechSource": "LibriVox, Fontana 'Il mare canta', offset 24.00\u201330.50 s",
+      "targetSnrDb": 8.0,
+      "snrRegion": "full segment",
+      "start": 20.5,
+      "end": 27.0,
+      "speechStart": 20.5,
+      "speechDur": 6.5,
+      "measuredSnrDb": 8.06,
+      "peakDbfs": {
+        "mix": -7.400000095367432,
+        "speech": -7.5,
+        "noise": -8.399999618530273
+      }
+    },
+    {
+      "id": "wind-mandarin",
+      "language": "zh",
+      "noiseType": "synthetic wind, low-frequency rumble and buffeting",
+      "speechSource": "LibriVox, Xu Zhimo '\u96ea\u82b1\u7684\u5feb\u6a02', offset 26.30\u201333.30 s",
+      "targetSnrDb": 3.0,
+      "snrRegion": "full segment",
+      "start": 27.0,
+      "end": 34.0,
+      "speechStart": 27.0,
+      "speechDur": 7.0,
+      "measuredSnrDb": 3.09,
+      "peakDbfs": {
+        "mix": -7.400000095367432,
+        "speech": -7.5,
+        "noise": -13.199999809265137
+      }
+    },
+    {
+      "id": "music-english",
+      "language": "en",
+      "noiseType": "background instrumental music (AcidJazz)",
+      "speechSource": "VCTK 0.92 p232 (slice 13.88\u201320.50 s of concat)",
+      "targetSnrDb": 6.0,
+      "snrRegion": "full segment",
+      "start": 34.0,
+      "end": 40.5,
+      "speechStart": 34.0,
+      "speechDur": 6.5,
+      "measuredSnrDb": 6.14,
+      "peakDbfs": {
+        "mix": -7.800000190734863,
+        "speech": -7.5,
+        "noise": -15.100000381469727
+      }
+    },
+    {
+      "id": "lowsnr-english",
+      "language": "en",
+      "noiseType": "low-SNR cafe babble plus a little traffic",
+      "speechSource": "VCTK 0.92 p232 (slice 21.46\u201327.96 s of concat)",
+      "targetSnrDb": -3.0,
+      "snrRegion": "full segment",
+      "start": 40.5,
+      "end": 47.0,
+      "speechStart": 40.5,
+      "speechDur": 6.5,
+      "measuredSnrDb": -2.86,
+      "peakDbfs": {
+        "mix": -2.4000000953674316,
+        "speech": -7.5,
+        "noise": -3.799999952316284
+      }
+    },
+    {
+      "id": "transients-english",
+      "language": "en",
+      "noiseType": "door slam, dish clatter over a light traffic bed; abrupt onset",
+      "speechSource": "VCTK 0.92 p232 (slice 27.96\u201331.10 s of concat)",
+      "targetSnrDb": 8.0,
+      "snrRegion": "full segment, bed only (slam/dishes excluded)",
+      "start": 47.0,
+      "end": 51.5,
+      "speechStart": 47.15,
+      "speechDur": 3.14,
+      "measuredSnrDb": 8.0,
+      "measuredSnrDbIncludingTransients": 5.05,
+      "peakDbfs": {
+        "mix": -1.899999976158142,
+        "speech": -7.5,
+        "noise": -1.899999976158142
+      }
+    },
+    {
+      "id": "noise-only",
+      "start": 51.5,
+      "end": 56.0,
+      "language": null,
+      "noiseType": "rain only (no speech)",
+      "speechSource": null,
+      "targetSnrDb": null,
+      "snrRegion": "n/a",
+      "measuredSnrDb": null,
+      "peakDbfs": {
+        "mix": -12.800000190734863,
+        "speech": -240.0,
+        "noise": -12.800000190734863
+      }
+    }
+  ]
+}

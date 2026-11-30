@@ -1,0 +1,1 @@
+party-hat.png, star-glasses.png and moustache.png were drawn procedurally on the build box for the FX SDK test page (Pillow, no third-party artwork). Placeholders, CC0.

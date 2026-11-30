@@ -1,0 +1,61 @@
+# FX SDK
+
+> Local documentation draft (29 November 2026, Europe/London). Not a public site.
+> Browser track-in / track-out effects SDK: video background, blur and matting on Tract
+> WebGPU (PixelLab Segmenter), head-locked props and prop packs, microphone noise
+> suppression (14 models) plus an optional VAD. You hand it a MediaStreamTrack and
+> publish the track it returns. getUserMedia and the call SDK stay page-side.
+
+This file describes a LOCAL checkout. There is no npm package and no public CDN.
+
+## Release blockers (before any public release)
+
+- The SDK has no root licence yet.
+- RVM, the default video model, is GPL-3.0.
+- FastEnhancer (default NS model): code is MIT; weights licence is not stated (48 kHz training data includes CC BY-NC material).
+- The Tract logo prop needs written sign-off from the Tract maintainers before any public use (MIT OR Apache-2.0 artwork plus a trademark).
+- Mezon-NS weights are never shipped, committed, or served.
+
+## Planned / not yet published
+
+- npm packages `fx-core`, `fx-video`, `fx-audio` with no weights in the tarball.
+- A CDN of hashed paths plus a manifest, and a `weightsBaseUrl` option.
+- A public website that reuses the sample page as the demo.
+
+Until those ship, import from the local server paths (`/fx-video/index.mjs`, `/fx-audio/index.mjs`).
+
+## Essentials
+
+- Serve: from the checkout, `./run.sh 8735` (Python 3, binds 127.0.0.1).
+- Sample page: http://localhost:8735/prototype/
+- This draft: http://localhost:8735/site/
+- Video entry: `createVideoEffects({track, model, background})` from `/fx-video/index.mjs`. Requires WebGPU in workers, OffscreenCanvas, requestVideoFrameCallback.
+- Live model switch: `await fx.setModel(idOrFamily)` keeps the same `fx.track`.
+- Props: `loadPropPack(url)`, `listProps(pack)`, `await fx.setProp(pack.spec('flame'))`. Schema `fx-props/1`. Hand tracking was dropped (29 Nov 2026); live props use face anchors.
+- Audio-reactive flame (live, neon-abstract v1.3.0, off by default): `fx.setProp({...pack.spec('flame'), audioReactive: {enabled: true}})` then `fx.followAudioLevel(track, {context})`. `fx.setPropLevel(level)` sets a level by hand; `getStats().props.audio` is `{following, source, level, db, sends}`. Test page: “Flame follows audio level”, “Audio sensitivity”, `?props=flame&audioFlame=1&sens=150`. Gains are design defaults; not tested on a real microphone or a real GPU.
+- Audio entry: `createAudioEffects({audioContext, wasmUrl, weightsUrl, model})` then `await fx.process(micTrack)`. AudioContext must be 48000 Hz.
+- Voice gate is off by default. With an NS model selected, the model always runs; the VAD only gates its output.
+- Earshot v2 is the one approved exception to “Tract only” (optional VAD, its own wasm).
+- Default video model: RVM (GPL-3.0), refine off, hold unsupported. Default NS model: `fastenhancer-t-48k`.
+
+## Docs on this draft
+
+- [Home](http://localhost:8735/site/): overview and a short end-to-end snippet
+- [Live demo](http://localhost:8735/site/demo/): embeds or links `/prototype/`
+- [Getting started](http://localhost:8735/site/docs/getting-started.html)
+- [Video API](http://localhost:8735/site/docs/video.html)
+- [Audio API](http://localhost:8735/site/docs/audio.html)
+- [Prop packs](http://localhost:8735/site/docs/prop-packs.html)
+- [Model catalogue](http://localhost:8735/site/docs/models.html): licences; video `performance` is null; any timings are labelled with conditions
+- [Hosting and CDN](http://localhost:8735/site/docs/hosting.html): COOP/COEP/CORP, wasm cache, planned CDN
+- [Browser support](http://localhost:8735/site/docs/browsers.html): intended Chrome, Firefox, Safari; this checkout walked on Chromium; Firefox/Safari not walked end to end
+
+## Source of truth in the tree (newer wins)
+
+- `sdk/fx-video/README.md`, `sdk/fx-audio/README.md`, `HANDOFF.md`, `CHANGES-BATCH.md`
+- `sdk/COMPATIBILITY.md`, `sdk/fx-inference/MANIFEST.md`, `sdk/fx-core/BACKENDS.md`
+- `sdk/public/props/packs/neon-abstract/README.md` and `props.json`
+- `sdk/fx-audio/NOTICE-THIRD-PARTY.md`
+- `sdk/README.md` is partly stale (it still says FastEnhancer is unsupported; it is the default).
+
+Do not invent benchmark numbers. Video model `performance` fields are null. Software-GPU (SwiftShader / lavapipe) figures, when quoted, must keep that label. The live page does not start on SwiftShader.

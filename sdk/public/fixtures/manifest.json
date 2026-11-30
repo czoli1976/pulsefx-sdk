@@ -1,0 +1,17 @@
+{
+  "video": "clip.mp4",
+  "width": 480,
+  "height": 480,
+  "fps": 12.0,
+  "frameCount": 72,
+  "landmarkCount": 478,
+  "maskWidth": 160,
+  "maskHeight": 160,
+  "missed": 0,
+  "source": "Intel IoT DevKit sample-videos head-pose-face-detection-female-and-male.mp4",
+  "sourceUrl": "https://github.com/intel-iot-devkit/sample-videos",
+  "license": "CC BY 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "note": "Cropped, scaled excerpt. Landmarks from MediaPipe Face Landmarker and masks from the MediaPipe selfie segmenter, both temporary. tract inference plugs in through setLandmarks and setMask.",
+  "generator": "mediapipe python tasks FaceLandmarker + ImageSegmenter"
+}

@@ -1,0 +1,23 @@
+{
+  "file": "noisy-hard-cases-48k.wav",
+  "fileRateHz": 48000,
+  "speech": {
+    "bandwidthKHz": 16.5,
+    "energyAboveDb": {
+      "8": -23.7,
+      "12": -32.0,
+      "16": -39.3,
+      "20": -46.3
+    }
+  },
+  "noise": {
+    "bandwidthKHz": 17.5,
+    "energyAboveDb": {
+      "8": -23.0,
+      "12": -29.5,
+      "16": -37.5,
+      "20": -43.6
+    }
+  },
+  "source": "Hard-cases mix, 56 s: VCTK p232 English (CC BY 4.0) + LibriVox Spanish/Italian/Mandarin (public domain) under traffic, cafe, rain, synthetic wind, AcidJazz (CC BY 3.0), low-SNR cafe, door/dish transients, and a rain-only tail. Noise bandwidth \u2248 17.5 kHz (measured). See PROVENANCE.md and hard-cases-segments.json for licences, offsets and measured SNRs."
+}

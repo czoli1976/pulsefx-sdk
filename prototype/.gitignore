@@ -1,0 +1,4 @@
+# Mezon-NS weights: licence unknown. Local testing only. Never commit or redistribute.
+weights/local-only/
+weights/mezon*.onnx
+*.onnx.local

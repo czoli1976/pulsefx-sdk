@@ -1,0 +1,29 @@
+# Mezon-NS weights: licence unknown. Never commit, ship, or serve.
+**/weights/local-only/
+**/mezon*.onnx
+**/*mezon*
+*.onnx.local
+
+# Fetched model weights (see ASSETS.md / FETCH.json / fetch-assets.sh)
+*.onnx
+
+# Large fetched or local-only media
+prototype/backgrounds/video/*.mp4
+prototype/audio-samples/*.wav
+prototype/audio-samples/*.flac
+prototype/audio-samples/*.mp3
+sdk/public/samples/*.mp4
+reference/**/*.mp4
+reference/**/*.gif
+
+# Reassembled PixelLab wasm (committed as 20 MiB parts)
+sdk/fx-video/pkg/pixel_lab_web_bg.wasm
+
+# Build caches and junk
+**/target/
+**/node_modules/
+**/__pycache__/
+.DS_Store
+*.bak
+*.bak-*
+*~

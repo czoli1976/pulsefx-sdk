@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="Local live demo of the FX SDK sample page, embedded from the same server.">
+  <title>Live demo — FX SDK (draft)</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/site.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  
+<aside class="draft-banner" role="note">
+  <p><span class="kicker">Local draft</span> <strong>Not published.</strong> This is a documentation preview on your machine. There is no public website, npm package, or CDN yet. Planned npm packages and CDN URLs below are marked <span class="badge planned">planned / not yet published</span>.</p>
+  <p><strong>Release blockers</strong> before any public release:</p>
+  <ul>
+    <li>The SDK has no root licence yet.</li>
+    <li>RVM, the default video model, is licensed <strong>GPL-3.0</strong>.</li>
+    <li>FastEnhancer (the default noise-suppression model) has a stated MIT licence for the code, but the <strong>weights licence is not stated</strong>. Its 48&nbsp;kHz training data includes CC BY-NC material.</li>
+    <li>The <strong>Tract logo</strong> prop needs written sign-off from the Tract maintainers before any public use. It is MIT OR Apache-2.0 artwork plus a trademark.</li>
+    <li><strong>Mezon-NS weights are never shipped</strong>, committed, or served.</li>
+  </ul>
+</aside>
+
+  <header class="top">
+    <a class="brand" href="../index.html">
+      <span class="mark">FX <em>SDK</em></span>
+      <span class="tag">local draft</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+    <nav class="primary" id="primary-nav" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../demo/index.html" aria-current="page">Live demo</a>
+      <a href="../docs/index.html">Docs</a>
+      <a href="../llms.txt">llms.txt</a>
+    </nav>
+  </header>
+  <main id="content" class="demo-page"><h1>Live demo</h1>
+<p class="lede">The sample page already in this checkout, served from the same local server. This draft does not reimplement it; it embeds <code>/prototype/</code>.</p>
+<p>Direct links (same origin as this site when you use <code>./run.sh</code>):</p>
+<ul class="compact">
+  <li><a href="/prototype/">http://localhost:8735/prototype/</a> — the page with no prop preselected.</li>
+  <li><a href="/prototype/?props=flame">http://localhost:8735/prototype/?props=flame</a> — flame on the forehead (idle loop).</li>
+  <li><a href="/prototype/?props=flame&amp;audioFlame=1&amp;sens=150">http://localhost:8735/prototype/?props=flame&amp;audioFlame=1&amp;sens=150</a> — flame with “follows audio level” on, sensitivity 1.5×.</li>
+  <li><a href="/prototype/?props=tract-logo">http://localhost:8735/prototype/?props=tract-logo</a> — Tract logo (flagged; internal demos only).</li>
+</ul>
+<p>On the page: open <strong>Props</strong>, tick “Show props”, and pick from the neon-abstract pack (seven props) or the built-ins. For the audio-reactive flame, pick Flame, turn on “Flame follows audio level”, and set “Audio sensitivity” (0.25× to 4×). Then press Start audio in the Audio section (sample clip or mic). The flame follows the processed audio output; until audio is running, the page says “Waiting for audio: press Start audio…”. Camera and microphone prompts come from the sample page. Video needs WebGPU. Hard-refresh (Cmd+Shift+R) if the page looks stale.</p>
+<div class="callout">
+  <p>The reaction gains are design defaults, not measurements. The audio-reactive flame has not been tested on a real microphone or a real GPU. See <a href="../docs/prop-packs.html">prop packs</a> for the API.</p>
+</div>
+<div class="demo-frame-wrap" data-demo-frame>
+  <div class="demo-missing"><p>Checking for <code>/prototype/</code> on this server…</p></div>
+</div>
+<p class="faint">If the frame is empty, the sample page is not on this port. From <code>~/fx-sdk-handoff</code> or <code>~/fx-demo3</code> run <code>./run.sh 8735</code> (or start <code>prototype/serve.py</code> with <code>FX_SDK_ROOT</code> pointing at <code>./sdk</code>) and reload.</p>
+</main>
+  <footer class="site">
+    <p>Local documentation draft for the FX SDK checkout. Not a public site. Sources: <code>sdk/README.md</code>, <code>sdk/fx-video/README.md</code>, <code>sdk/fx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
+    <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
+  </footer>
+  <script src="../js/site.js" defer></script>
+</body>
+</html>

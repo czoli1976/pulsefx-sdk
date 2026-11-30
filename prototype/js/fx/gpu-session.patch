@@ -1,0 +1,221 @@
+--- gpu-session.orig.js	2026-11-28 15:23:33.788566027 +0000
++++ gpu-session.js	2026-11-28 15:32:21.114952653 +0000
+@@ -1,11 +1,75 @@
+ // WebGL2 and WebGPU sessions. Pipelines and textures are created in start().
+ // draw() only binds, uploads into those textures, and submits one encoding.
+-import {createResourcePool, createVideoUploadGate, planGpuFrame, pooledBlurScale} from '../fx-compositor/gpu-plan.mjs';
+-import {blurPlan} from '../fx-compositor/blur-plan.mjs';
++import {createResourcePool, createVideoUploadGate, planGpuFrame, pooledBlurScale} from '/fx-compositor/gpu-plan.mjs';
++import {blurPlan} from '/fx-compositor/blur-plan.mjs';
++// PROTOTYPE PATCH of fx-sdk main demo/gpu-session.js (bdb8cf8). See PATCHES.md. Page-side, not SDK.
++// Ports of PixelLab's compositor.js (vendor/pixellab/compositor.js) to GLSL ES 3.00:
++//   COMPOSITE.refinedAlpha, DOWNSAMPLE, separableBlur ping-pong. Orientation fix for FBO passes.
+ 
+ const VERT = await fetch('/fx-compositor/glsl/mask-mix.vert.glsl').then(r => r.text());
+ const MIX = await fetch('/fx-compositor/glsl/mask-mix.frag.glsl').then(r => r.text());
+ const FADE = await fetch('/fx-compositor/glsl/crossfade.frag.glsl').then(r => r.text());
++// PATCH 1 (orientation): main's session uses one vertex shader that flips V for every pass. A pass that renders
++// into a framebuffer texture must not flip again, or sampling that texture later shows it upside down
++// (crossfade) / flips the blurred background. WebGPU has no such mismatch (PixelLab compositor.js FULLSCREEN).
++const VERT_FBO = VERT.replace('1.0 - xy.y', 'xy.y');
++if (VERT_FBO === VERT) throw new Error('mask-mix.vert.glsl changed; PATCH 1 needs review');
++// PATCH 2 (PixelLab DOWNSAMPLE): average the source pixels covered by one reduced pixel (<= 9 taps per axis).
++const DOWN = `#version 300 es
++precision highp float;
++uniform sampler2D source;
++uniform vec2 window;
++in vec2 uv;
++out vec4 outColor;
++void main() {
++  vec2 srcSize = vec2(textureSize(source, 0));
++  vec2 start = uv * srcSize - window * 0.5;
++  vec3 sum = vec3(0.0);
++  float total = 0.0;
++  for (int y = 0; y < 9; y++) {
++    if (float(y) + 0.5 >= window.y) continue;
++    for (int x = 0; x < 9; x++) {
++      if (float(x) + 0.5 >= window.x) continue;
++      sum += textureLod(source, (start + vec2(float(x), float(y)) + 0.5) / srcSize, 0.0).rgb;
++      total += 1.0;
++    }
++  }
++  outColor = vec4(sum / max(total, 1e-6), 1.0);
++}`;
++// PATCH 3 (PixelLab COMPOSITE.refinedAlpha): 5x5 mask-texel taps weighted by distance and by how close the camera
++// colour is to the centre colour, so the matte edge follows the image, not the low-res mask grid. Soft average.
++const MIX_REFINE = `#version 300 es
++precision highp float;
++uniform sampler2D cameraTex;
++uniform sampler2D maskTex;
++uniform sampler2D bgTex;
++uniform vec4 colour;
++uniform int mode;
++uniform int refine;
++uniform vec2 maskTexel;
++in vec2 uv;
++out vec4 outColor;
++float refinedAlpha(vec2 uv, vec3 centre) {
++  float sum = 0.0;
++  float total = 0.0;
++  for (int y = -2; y <= 2; y++) {
++    for (int x = -2; x <= 2; x++) {
++      vec2 offset = vec2(float(x), float(y));
++      vec2 p = uv + offset * maskTexel;
++      vec3 d = texture(cameraTex, p).rgb - centre;
++      float w = exp(-dot(offset, offset) / 4.5 - dot(d, d) / 0.02);
++      sum += w * texture(maskTex, p).r;
++      total += w;
++    }
++  }
++  return sum / total;
++}
++void main() {
++  vec3 cam = texture(cameraTex, uv).rgb;
++  float m = refine != 0 ? refinedAlpha(uv, cam) : texture(maskTex, uv).r;
++  vec3 bg = mode == 0 ? colour.rgb : texture(bgTex, uv).rgb;
++  outColor = vec4(mix(bg, cam, m), 1.0);
++}`;
+ const BLUR = await fetch('/fx-compositor/glsl/blur.frag.glsl').then(r => r.text());
+ const MIX_WGSL = await fetch('/fx-compositor/shaders/mask-mix.wgsl').then(r => r.text());
+ const FADE_WGSL = await fetch('/fx-compositor/shaders/crossfade.wgsl').then(r => r.text());
+@@ -19,9 +83,9 @@
+   return shader;
+ }
+ 
+-function program(gl, fragment) {
++function program(gl, fragment, vert = VERT) {
+   const prog = gl.createProgram();
+-  gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT));
++  gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, vert));
+   gl.attachShader(prog, compile(gl, gl.FRAGMENT_SHADER, fragment));
+   gl.linkProgram(prog);
+   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+@@ -55,36 +119,44 @@
+ out vec4 outColor;
+ void main() { outColor = vec4(texture(cameraTex, uv).rgb, 1.0); }`;
+ 
+-export function createWebGL2Session(canvas, width, height) {
++export function createWebGL2Session(canvas, width, height, {maskW = 160, maskH = 160} = {}) {
+   const gl = canvas.getContext('webgl2', {antialias: false, preserveDrawingBuffer: true});
+   if (!gl) return null;
+   const pool = createResourcePool(width, height);
+   let allocations = 0;
+   const track = (fn) => { allocations += 1; return fn(); };
+   const programs = {
+-    mix: track(() => program(gl, MIX)),
++    mix: track(() => program(gl, MIX_REFINE)),
++    mixFbo: track(() => program(gl, MIX_REFINE, VERT_FBO)),
++    downFbo: track(() => program(gl, DOWN, VERT_FBO)),
++    blurFbo: track(() => program(gl, BLUR, VERT_FBO)),
+     fade: track(() => program(gl, FADE)),
+     blur: track(() => program(gl, BLUR)),
+     present: track(() => program(gl, PRESENT)),
+   };
+   const tex = {
+     camera: track(() => texture(gl, width, height)),
+-    mask: track(() => texture(gl, 160, 160)),
++    mask: track(() => texture(gl, maskW, maskH)),
+     image: track(() => texture(gl, width, height)),
+     video: track(() => texture(gl, pool.textures.video[0], pool.textures.video[1])),
+     blur: {},
++    blur2: {},
++    size: [width, height],
+     compositeA: track(() => target(gl, width, height)),
+     compositeB: track(() => target(gl, width, height)),
+   };
+   for (const scale of [4, 5, 6, 7, 8]) {
+     const [w, h] = pool.textures[`blur${scale}`];
+     tex.blur[scale] = track(() => target(gl, w, h));
++    tex.blur2[scale] = track(() => target(gl, w, h));
+   }
++  programs.refine = 1; programs.maskTexel = [1 / maskW, 1 / maskH];
+   const frozenAllocations = allocations;
+   const videoGate = createVideoUploadGate();
+   let videoStorage = false;
+   const api = {
+     kind: 'webgl2',
++    setRefine(on) { programs.refine = on ? 1 : 0; },
+     pool,
+     get allocations() { return allocations; },
+     uploadCamera(source) {
+@@ -142,26 +214,32 @@
+   const config = pass.config || decision.config;
+   const fb = pass.target === 'compositeA' ? tex.compositeA.fb : pass.target === 'compositeB' ? tex.compositeB.fb : null;
+   const bg = blurOf(gl, programs, tex, config);
+-  blit(gl, programs.mix, tex.camera, tex.mask, bg.tex, bg.mode, bg.colour, fb);
++  blit(gl, fb ? programs.mixFbo : programs.mix, tex.camera, tex.mask, bg.tex, bg.mode, bg.colour, fb, programs);
+ }
+ 
+ function blurOf(gl, programs, tex, config) {
+   if (!config || config.background === 'color') return {tex: tex.image, mode: 0, colour: [0.42, 0.61, 0.94, 1]};
+   if (config.background === 'image') return {tex: tex.image, mode: 1, colour: [0, 0, 0, 1]};
+   if (config.background === 'video') return {tex: tex.video, mode: 1, colour: [0, 0, 0, 1]};
+-  const plan = blurPlan(config.strength ?? 48);
++  const plan = blurPlan(config.strength ?? 48);          // main's mapping; endpoints equal PixelLab LOW (4x, r10, s5) / HIGH (8x, r12, s6)
+   const scale = pooledBlurScale(plan.scale);
+-  const dest = tex.blur[scale];
+-  gl.bindFramebuffer(gl.FRAMEBUFFER, dest.fb);
+-  gl.viewport(0, 0, dest.w, dest.h);
+-  gl.useProgram(programs.blur);
+-  bind(gl, programs.blur, 'source', tex.camera, 0);
+-  gl.uniform2f(gl.getUniformLocation(programs.blur, 'step'), 1 / dest.w, 1 / dest.h);
+-  gl.uniform1f(gl.getUniformLocation(programs.blur, 'sigma'), plan.sigma);
+-  gl.uniform1f(gl.getUniformLocation(programs.blur, 'radius'), plan.radius);
+-  gl.drawArrays(gl.TRIANGLES, 0, 3);
++  const a = tex.blur[scale], b = tex.blur2[scale];
++  globalThis.__fxBlurLast = {requested: config.strength, outputSigma: plan.outputSigma, reducedSigma: plan.sigma, radius: plan.radius, plannedScale: plan.scale, pooledScale: scale, targetW: a.w, targetH: a.h};
++  const run = (prog, dest, bindings, setup) => {
++    gl.bindFramebuffer(gl.FRAMEBUFFER, dest.fb);
++    gl.viewport(0, 0, dest.w, dest.h);
++    gl.useProgram(prog);
++    bindings.forEach(([name, t], i) => bind(gl, prog, name, t, i));
++    setup(prog);
++    gl.drawArrays(gl.TRIANGLES, 0, 3);
++  };
++  // PixelLab order: shrink fills the first target, horizontal pass the second, vertical pass the first again.
++  run(programs.downFbo, a, [['source', tex.camera]], p => gl.uniform2f(gl.getUniformLocation(p, 'window'), tex.size[0] / a.w, tex.size[1] / a.h));
++  const blurU = (sx, sy) => p => { gl.uniform2f(gl.getUniformLocation(p, 'step'), sx, sy); gl.uniform1f(gl.getUniformLocation(p, 'sigma'), plan.sigma); gl.uniform1f(gl.getUniformLocation(p, 'radius'), plan.radius); };
++  run(programs.blurFbo, b, [['source', a.tex]], blurU(1 / a.w, 0));
++  run(programs.blurFbo, a, [['source', b.tex]], blurU(0, 1 / a.h));
+   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+-  return {tex: dest.tex, mode: 1, colour: [0, 0, 0, 1]};
++  return {tex: a.tex, mode: 1, colour: [0, 0, 0, 1]};
+ }
+ 
+ function presentTex(gl, prog, tex, framebuffer) {
+@@ -172,7 +250,7 @@
+   gl.drawArrays(gl.TRIANGLES, 0, 3);
+ }
+ 
+-function blit(gl, prog, camera, mask, bg, mode, colour, framebuffer) {
++function blit(gl, prog, camera, mask, bg, mode, colour, framebuffer, programs) {
+   gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+   const w = framebuffer ? gl.drawingBufferWidth : gl.drawingBufferWidth;
+   gl.viewport(0, 0, w, gl.drawingBufferHeight);
+@@ -182,6 +260,8 @@
+   bind(gl, prog, 'bgTex', bg, 2);
+   gl.uniform4fv(gl.getUniformLocation(prog, 'colour'), colour);
+   gl.uniform1i(gl.getUniformLocation(prog, 'mode'), mode);
++  gl.uniform1i(gl.getUniformLocation(prog, 'refine'), programs.refine);
++  gl.uniform2f(gl.getUniformLocation(prog, 'maskTexel'), programs.maskTexel[0], programs.maskTexel[1]);
+   gl.drawArrays(gl.TRIANGLES, 0, 3);
+ }
+ 
+@@ -201,7 +281,7 @@
+   gl.uniform1i(gl.getUniformLocation(prog, name), unit);
+ }
+ 
+-export async function createWebGPUSession(canvas, width, height) {
++export async function createWebGPUSession(canvas, width, height, {maskW = 160, maskH = 160} = {}) {
+   if (!navigator.gpu) return null;
+   const adapter = await navigator.gpu.requestAdapter();
+   if (!adapter) return null;
+@@ -222,7 +302,7 @@
+   };
+   const tex = {
+     camera: make(width, height),
+-    mask: make(160, 160),
++    mask: make(maskW, maskH),
+     image: make(width, height),
+     video: make(pool.textures.video[0], pool.textures.video[1]),
+     compositeA: make(width, height),

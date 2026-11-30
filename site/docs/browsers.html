@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="description" content="WebGPU, AudioContext and browser workarounds for the FX SDK. What has been walked, and what has not.">
+  <title>Browser support — FX SDK (draft)</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../css/site.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  
+<aside class="draft-banner" role="note">
+  <p><span class="kicker">Local draft</span> <strong>Not published.</strong> This is a documentation preview on your machine. There is no public website, npm package, or CDN yet. Planned npm packages and CDN URLs below are marked <span class="badge planned">planned / not yet published</span>.</p>
+  <p><strong>Release blockers</strong> before any public release:</p>
+  <ul>
+    <li>The SDK has no root licence yet.</li>
+    <li>RVM, the default video model, is licensed <strong>GPL-3.0</strong>.</li>
+    <li>FastEnhancer (the default noise-suppression model) has a stated MIT licence for the code, but the <strong>weights licence is not stated</strong>. Its 48&nbsp;kHz training data includes CC BY-NC material.</li>
+    <li>The <strong>Tract logo</strong> prop needs written sign-off from the Tract maintainers before any public use. It is MIT OR Apache-2.0 artwork plus a trademark.</li>
+    <li><strong>Mezon-NS weights are never shipped</strong>, committed, or served.</li>
+  </ul>
+</aside>
+
+  <header class="top">
+    <a class="brand" href="../index.html">
+      <span class="mark">FX <em>SDK</em></span>
+      <span class="tag">local draft</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
+    <nav class="primary" id="primary-nav" aria-label="Site">
+      <a href="../index.html">Home</a>
+      <a href="../demo/index.html">Live demo</a>
+      <a href="../docs/index.html" aria-current="page">Docs</a>
+      <a href="../llms.txt">llms.txt</a>
+    </nav>
+  </header>
+  <div class="docs-layout" id="content"><aside class="docs-side" aria-label="Docs"><h2>Documentation</h2><a href="../docs/index.html">Docs home</a><a href="../docs/getting-started.html">Getting started</a><a href="../docs/video.html">Video API</a><a href="../docs/audio.html">Audio API</a><a href="../docs/prop-packs.html">Prop packs</a><a href="../docs/models.html">Model catalogue</a><a href="../docs/hosting.html">Hosting and CDN</a><a href="../docs/browsers.html" aria-current="page">Browser support</a></aside><div class="docs-body"><h1>Browser support</h1>
+<p class="lede">The SDK is intended to run in desktop Chrome, Firefox and Safari. Video still needs WebGPU. This checkout has been walked end to end on Chromium (the test page and headless Chrome on the build box, and the sample page on the Mac). Firefox and Safari have workarounds in the code; they have <strong>not</strong> been walked end to end on this checkout.</p>
+
+<h2>What video requires</h2>
+<p><code>videoEffectsSupport()</code> returns a reason string, or an empty string if the browser looks usable. <code>createVideoEffects</code> throws that reason when it is not empty. The checks are:</p>
+<ul class="compact">
+  <li><code>navigator.gpu</code> — WebGPU, which the compositor and tract-wgpu need. There is no WebGL2 path in <code>fx-video</code>.</li>
+  <li><code>Worker</code> and <code>HTMLCanvasElement.prototype.transferControlToOffscreen</code> — OffscreenCanvas in workers.</li>
+  <li><code>HTMLVideoElement.prototype.requestVideoFrameCallback</code> — the frame pump.</li>
+</ul>
+<p>Camera and microphone access need localhost or HTTPS. Longpipe variants (<code>lp-*</code>) and the default fp16 RVM need the adapter feature <code>shader-f16</code>. Without it, the <code>rvm</code> family resolves to <code>rvm-fp32</code>, and the Longpipe models are not a usable choice.</p>
+<p>WebGPU must work <strong>in workers</strong>, not only on the page. Subgroup matrices stay opt-in and off by default; Safari does not expose the feature, and that is a silent fallback, not an error.</p>
+
+<h2>What audio requires</h2>
+<ul class="compact">
+  <li>An <code>AudioContext({sampleRate: 48000})</code>. The constructor throws if the context is any other rate. The sample page creates one; Chrome resamples the microphone into it.</li>
+  <li>AudioWorklet, plus Workers and wasm SIMD (the Tract audio and face path).</li>
+</ul>
+
+<h2>Workarounds already in fx-core</h2>
+<p>These live in the code and are covered by unit tests. They are not implied by a user-agent check unless the workaround itself is Firefox’s completion timer. Details: <code>sdk/COMPATIBILITY.md</code>.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Workaround</th><th>Chrome</th><th>Firefox</th><th>Safari</th></tr></thead>
+  <tbody>
+    <tr><td>Completion poll (<code>firefox-poll.mjs</code>). Firefox completes <code>mapAsync</code> / <code>onSubmittedWorkDone</code> from a 100&nbsp;ms timer; an empty <code>queue.submit([])</code> flushes it. <code>auto</code> enables the kick if an unsolicited completion takes 50&nbsp;ms or more.</td><td>Off in <code>auto</code>. Completions are prompt.</td><td>On in <code>auto</code>. Required. Measured on Firefox 155: without the kick, idle completion stays on the 100&nbsp;ms tick.</td><td>Off in <code>auto</code>. Same as Chrome.</td></tr>
+    <tr><td>Worker <code>onmessage</code> assigned before any await. Chrome drops the first <code>postMessage</code> otherwise (a top-level <code>await</code> yields during evaluation and the canvas transfer is lost).</td><td>Required.</td><td>The same pattern is safe.</td><td>The same pattern is safe.</td></tr>
+    <tr><td>Restarting a video source: <code>removeAttribute('src')</code> + <code>load()</code>. Chrome can otherwise keep a stale <code>currentSrc</code> with <code>readyState</code> 0 and <code>play()</code> waits forever.</td><td>Required when restarting a file or background video.</td><td>Harmless.</td><td>Harmless.</td></tr>
+    <tr><td>Subgroup matrices</td><td>Off unless requested and the adapter reports them. A Chrome UA does not turn them on.</td><td>Off unless the adapter reports the features.</td><td>No support. Missing features are a silent fallback.</td></tr>
+  </tbody>
+</table></div>
+<p>WebGL2 and the CPU wasm path do not create a WebGPU device, so they do not start a completion poll. Those paths are not what <code>fx-video</code> uses.</p>
+
+<h2>What has not been walked</h2>
+<ul class="compact">
+  <li>Firefox and Safari, end to end, on this checkout (video, audio, props, model switching).</li>
+  <li>Wasm cache behaviour on Safari, Firefox, or a real CDN (measured only in headless Chrome on the build box, at 127.0.0.1).</li>
+  <li>Real-GPU frame times, and the cost of the <code>setModel</code> canvas copy.</li>
+  <li>The live video page on SwiftShader: it does not start (“frame timed out”). Software-GPU figures elsewhere on this site are micro-benchmarks, not a live session.</li>
+</ul>
+<p>PixelLab itself has been used in Chrome, Firefox and Safari, and the SDK should remain that broad. Until this checkout is walked on Firefox and Safari, treat those two as intended, not verified.</p>
+</div></div>
+  <footer class="site">
+    <p>Local documentation draft for the FX SDK checkout. Not a public site. Sources: <code>sdk/README.md</code>, <code>sdk/fx-video/README.md</code>, <code>sdk/fx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
+    <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
+  </footer>
+  <script src="../js/site.js" defer></script>
+</body>
+</html>

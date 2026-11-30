@@ -1,0 +1,3 @@
+glasses.glb, crown.glb, batman.glb, clown-nose.glb and clown-hair.glb are original placeholder meshes released CC0.
+clown-nose and clown-hair are placeholders for a future prop; clown makeup is a face-surface texture, not these meshes.
+glTF animations, skinning and morph targets are not authored here.

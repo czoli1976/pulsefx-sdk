@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FX SDK demo</title>
+<style>
+  :root { --bg: #151515; --fg: #ececec; --muted: #9a9a9a; --line: #333; --accent: #6c9cf0; --panel: #1e1e1e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+  main { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; max-width: 1280px; margin: 0 auto; padding: 24px 16px 48px; align-items: start; }
+  @media (max-width: 760px) { main { grid-template-columns: minmax(0, 1fr); } }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+  select, input[type=range] { width: 100%; }
+  select, button { font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+  button { margin-top: 12px; width: 100%; font-weight: 600; color: #fff; background: var(--accent); border: 0; cursor: pointer; }
+  .check { display: flex; align-items: center; gap: 8px; color: var(--fg); font-size: 14px; margin-top: 10px; }
+  .check input { width: auto; }
+  canvas, video.preview { width: min(100%, 640px); aspect-ratio: 1; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: #111; display: block; }
+  video.preview { position: absolute; width: 160px; height: 160px; opacity: 0; pointer-events: none; }
+  #stats { font: 12px/1.45 ui-monospace, monospace; color: var(--muted); white-space: pre-wrap; margin: 12px 0 0; }
+  .badge { display: inline-block; margin-top: 8px; padding: 2px 8px; border-radius: 999px; background: #243044; color: var(--accent); font: 12px/1.6 ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <form class="panel" id="panel">
+    <label for="backend">Backend</label>
+    <select id="backend">
+      <option value="auto">Auto</option>
+      <option value="gpu">GPU</option>
+      <option value="webgpu">WebGPU</option>
+      <option value="webgl2">WebGL2</option>
+      <option value="cpu" selected>CPU</option>
+    </select>
+    <label for="background">Background</label>
+    <select id="background">
+      <option value="blur" selected>Blur</option>
+      <option value="image">Still image</option>
+      <option value="video">Video loop</option>
+      <option value="color">Colour</option>
+    </select>
+    <label for="strength">Blur sigma <span id="sigma">48</span></label>
+    <input id="strength" type="range" min="20" max="48" value="48">
+    <label class="check"><input id="effects" type="checkbox" checked>Effects</label>
+    <label class="check"><input id="grade" type="checkbox">Grade pass</label>
+    <label class="check"><input id="fail" type="checkbox">Privacy cover (fail closed)</label>
+    <p class="badge" id="live">CPU</p>
+    <button type="button" id="shot">Hold this frame</button>
+  </form>
+  <div>
+    <h1>FX SDK demo</h1>
+    <p class="sub">Head-locked preview. The recorded face is an excerpt of Intel’s CC BY 4.0 sample. Effects on never copy the camera through unprocessed.</p>
+    <canvas id="out" width="480" height="480"></canvas>
+    <video id="camera" class="preview" muted playsinline loop src="/public/fixtures/clip.mp4"></video>
+    <video id="loop" class="preview" muted playsinline loop src="/public/backgrounds/loop.mp4"></video>
+    <p id="stats">Loading the mask…</p>
+  </div>
+</main>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

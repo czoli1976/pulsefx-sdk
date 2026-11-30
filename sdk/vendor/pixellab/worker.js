@@ -1,0 +1,300 @@
+// Runs the segmenter and the compositor off the page's thread, on one WebGPU device or on two.
+const stamp = new URL(import.meta.url).searchParams.get('stamp') || Date.now();
+const stamped = file => import(`./${file}?stamp=${stamp}`);
+// The page posts the first command as soon as the worker is created. A top-level
+// await yields before onmessage exists, and Chrome drops that message, so the
+// canvas is transferred and never drawn. Load the modules in the handler instead.
+let model, modelUrl, rvmScale, formatR, holdsUncertainMask, runsF16, sharesDeviceByDefault, shouldWarp, isFirefox, createCompletionPoll, usesCooperative;
+const modulesReady = Promise.all([
+  stamped('models.mjs'), stamped('pairing.mjs'), stamped('firefox-poll.mjs'), stamped('cooperative.mjs'),
+]).then(([models, pairing, firefoxPoll, cooperative]) => {
+  ({model, modelUrl, rvmScale, formatR, holdsUncertainMask, runsF16, sharesDeviceByDefault} = models);
+  shouldWarp = pairing.shouldWarp;
+  ({isFirefox, createCompletionPoll} = firefoxPoll);
+  ({usesCooperative} = cooperative);
+});
+
+let modulePromise, segmenter, tractDevice, composer, device, frameCanvas, frameContext, modelCanvas, modelContext, mask, gpuFrames = 0, framesSeen = 0, inferredFrame = 0, motion = false;
+let tractPoll, compositePoll;
+// Set while a new R factor is installed, so the in-flight mask can finish and the next one waits.
+let holdInference = false;
+let canHold = false;
+let rvmSize = null;
+// How the latest camera frame was drawn. A finished mask is shown with these,
+// instead of waiting for the next camera frame.
+let shown = null;
+// The picture last counted on the output. Redrawing that same picture is not a new frame.
+let lastPresented = null;
+// Composited frames submitted and not finished yet. Past this a new frame is dropped rather than
+// queued, so latency stays bounded.
+const MAX_GPU_FRAMES = 3;
+const DOWNLOAD_STALL_MS = 30000;
+const post = message => postMessage(message);
+
+async function wasm() {
+  if (!modulePromise) modulePromise = (async () => {
+    if (!self.navigator.gpu) throw new Error('This browser has no WebGPU in workers.');
+    post({status: 'Loading Rust / Wasm…'});
+    const loaded = await import('./pkg/pixel_lab_web.js');
+    await loaded.default({module_or_path: new URL('./pkg/pixel_lab_web_bg.wasm', import.meta.url)});
+    return loaded;
+  })();
+  return modulePromise;
+}
+
+// The model file, from this browser's cache when an earlier visit stored it.
+async function download(m) {
+  const url = modelUrl(m);
+  const cache = await caches.open('pixel-lab-models').catch(() => null);
+  const cached = await cache?.match(url);
+  if (cached) return new Uint8Array(await cached.arrayBuffer());
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+  const bytes = new Uint8Array(m.bytes);
+  const reader = response.body.getReader();
+  let loaded = 0;
+  for (;;) {
+    let timer;
+    const stalled = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`${m.name}: download stalled at ${(loaded / 1e6).toFixed(1)} MB`)), DOWNLOAD_STALL_MS)));
+    const {done, value} = await Promise.race([reader.read(), stalled]).finally(() => clearTimeout(timer));
+    if (done) break;
+    if (loaded + value.length > bytes.length) throw new Error(`${m.name}: more bytes than expected`);
+    bytes.set(value, loaded);
+    loaded += value.length;
+    post({download: loaded / m.bytes, status: `Downloading ${m.name}: ${(loaded / 1e6).toFixed(1)} / ${(m.bytes / 1e6).toFixed(1)} MB`});
+  }
+  if (loaded !== m.bytes) throw new Error(`${m.name}: got ${loaded} bytes, expected ${m.bytes}`);
+  await cache?.put(url, new Response(bytes)).catch(() => {});
+  return bytes;
+}
+
+function audit(runner) {
+  const nodes = JSON.parse(runner.graph()).nodes;
+  const glue = new Set(['Source', 'Const', 'DeviceSyncToDevice', 'DeviceSyncToHost']);
+  const gpu = op => op.startsWith('Wgpu') || op.startsWith('Gpu');
+  const fallback = nodes.filter(node => !gpu(node.op_name) && !glue.has(node.op_name));
+  if (fallback.length) throw new Error(`CPU compute fallback: ${fallback.map(node => node.op_name).join(', ')}`);
+  return nodes.filter(node => gpu(node.op_name)).length;
+}
+
+// The compositor has a GPU device of its own. A device's queue runs in order, so on tract's device
+// every composite would wait behind the inference before it; here the camera is composited at its
+// own rate with the latest mask, and each finished mask is copied across, once per inference.
+class MaskRelay {
+  constructor(source, target, width, height) {
+    Object.assign(this, {source, target, width, height, busy: false});
+    this.bytesPerRow = Math.ceil(width * 4 / 256) * 256;
+    this.staging = tractDevice.createBuffer({size: this.bytesPerRow * height, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST});
+  }
+
+  // Run tract on the latest frame; resolves once the mask is copied.
+  async infer() {
+    this.busy = true;
+    try {
+      const started = performance.now();
+      segmenter.run(modelCanvas);
+      const encoder = tractDevice.createCommandEncoder({label: 'mask readback'});
+      encoder.copyTextureToBuffer({texture: this.source}, {buffer: this.staging, bytesPerRow: this.bytesPerRow}, [this.width, this.height]);
+      tractDevice.queue.submit([encoder.finish()]);
+      await tractPoll.track(this.staging.mapAsync(GPUMapMode.READ));
+      device.queue.writeTexture({texture: this.target}, this.staging.getMappedRange(), {bytesPerRow: this.bytesPerRow}, [this.width, this.height]);
+      this.staging.unmap();
+      composer.setMaskFrame(this.frameId);
+      post({mask: performance.now() - started});
+      // The camera loop only draws on a new video frame. Show this mask on the
+      // frame already uploaded, so a fast model is not held for a whole frame.
+      showMask();
+    } finally {
+      this.busy = false;
+    }
+  }
+}
+
+// The compositor runs on tract's device and samples tract's mask texture, so nothing is copied.
+// Composites queue behind the inference before them, which a fast model keeps short. Busy until
+// the GPU finishes the inference, so inferences never pile up ahead of the composites.
+class SharedMask {
+  constructor() {
+    this.busy = false;
+  }
+
+  async infer() {
+    this.busy = true;
+    try {
+      const started = performance.now();
+      segmenter.run(modelCanvas);
+      // Covers what is submitted so far, which is the inference without the composite.
+      const inferred = tractPoll.track(tractDevice.queue.onSubmittedWorkDone());
+      composer.setMaskFrame(this.frameId);
+      showMask();
+      await inferred;
+      post({mask: performance.now() - started});
+    } finally {
+      this.busy = false;
+    }
+  }
+}
+
+// Composite the latest uploaded frame again. Skipped when too many draws are
+// still on the GPU; the next camera frame shows the mask instead.
+// The checkbox asks for the fill. A frame inference is already computing waits
+// for that mask. Only a camera frame that will not get one is warped.
+function warpNow(frameId) {
+  return shouldWarp(motion, frameId, inferredFrame, composer.maskFrameId);
+}
+
+function showMask() {
+  if (!shown || gpuFrames >= MAX_GPU_FRAMES) return;
+  present(composer.draw(shown.refine, shown.view, {frameId: framesSeen, motion: warpNow(framesSeen), hold: shown.hold}));
+}
+
+// Count a composited picture once. A held frame is drawn on every camera frame,
+// and only the first of those draws is a new output frame.
+function present(drawn) {
+  const advanced = drawn.presented !== lastPresented;
+  lastPresented = drawn.presented;
+  const submitted = performance.now();
+  gpuFrames++;
+  compositePoll.track(device.queue.onSubmittedWorkDone()).then(() => {
+    gpuFrames--;
+    post({compositeMs: performance.now() - submitted, advanced, warped: drawn.warped, held: drawn.held, synced: drawn.synced});
+  }, () => { gpuFrames--; });
+}
+
+// Start an inference on the latest camera frame if none is running. When a mask lands and a newer
+// frame is already there, the next inference starts at once instead of waiting for the next frame.
+function inferLatest() {
+  if (holdInference || mask.busy || inferredFrame === framesSeen) return;
+  inferredFrame = framesSeen;
+  mask.frameId = inferredFrame;
+  composer.setInferenceFrame(inferredFrame);
+  if (motion) composer.captureKey(inferredFrame);
+  modelContext.drawImage(frameCanvas, 0, 0, modelCanvas.width, modelCanvas.height);
+  mask.infer().then(inferLatest, error => post({fatal: `Inference failed: ${error?.message || error}`}));
+}
+
+async function command(type, payload) {
+  if (type === 'init') {
+    const m = model(payload.model);
+    const [{Segmenter, use_cooperative_matrices: useCooperativeMatrices}, bytes, {Compositor}] = await Promise.all([wasm(), download(m), stamped('compositor.js')]);
+    const width = m.kind === 'rvm' ? payload.canvas.width : m.width;
+    const height = m.kind === 'rvm' ? payload.canvas.height : m.height;
+    const ratio = m.kind === 'rvm' ? rvmScale(width, height, payload.ratio) : undefined;
+    post({status: `Preparing ${m.name} on WebGPU…`});
+    if (payload.cooperative) useCooperativeMatrices();
+    segmenter = m.kind === 'rvm'
+      ? await Segmenter.create_rvm(bytes, width, height, ratio)
+      : await Segmenter.create(bytes, width, height, m.mean, m.std, runsF16(m, payload.f16));
+    const ops = audit(segmenter);
+    const shared = payload.sharedDevice ?? sharesDeviceByDefault(m);
+    tractDevice = segmenter.device();
+    device = shared
+      ? tractDevice
+      : await (await navigator.gpu.requestAdapter({powerPreference: 'high-performance'})).requestDevice();
+    const poll = gpu => createCompletionPoll({
+      firefox: isFirefox(navigator.userAgent),
+      device: gpu,
+      schedule: (fn, ms) => setTimeout(fn, ms),
+      clear: id => clearTimeout(id),
+    });
+    tractPoll = poll(tractDevice);
+    compositePoll = shared ? tractPoll : poll(device);
+    for (const d of new Set([tractDevice, device])) {
+      d.addEventListener('uncapturederror', event => post({fatal: `WebGPU: ${event.error.message}`}));
+      d.lost.then(info => post({fatal: `WebGPU device lost: ${info.message}`}));
+    }
+    let target;
+    if (shared) {
+      target = segmenter.mask_texture();
+      mask = new SharedMask();
+    } else {
+      target = device.createTexture({size: [width, height], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
+      mask = new MaskRelay(segmenter.mask_texture(), target, width, height);
+    }
+    composer = await Compositor.create(device, target, payload.canvas);
+    canHold = holdsUncertainMask(m);
+    composer.setHold(canHold);
+    frameCanvas = new OffscreenCanvas(payload.canvas.width, payload.canvas.height);
+    frameContext = frameCanvas.getContext('2d');
+    modelCanvas = new OffscreenCanvas(width, height);
+    modelContext = modelCanvas.getContext('2d');
+    framesSeen = inferredFrame = 0;
+    lastPresented = null;
+    rvmSize = m.kind === 'rvm' ? {width, height} : null;
+    return {ops, ratio, f16: runsF16(m, payload.f16), cooperative: usesCooperative(tractDevice), sharedDevice: shared};
+  }
+  if (type === 'ratio') {
+    if (!rvmSize) throw new Error('R factor is only for RVM');
+    const ratio = rvmScale(rvmSize.width, rvmSize.height, payload.ratio);
+    holdInference = true;
+    try {
+      while (mask?.busy) await new Promise(resolve => setTimeout(resolve, 5));
+      post({status: `Preparing R=${formatR(ratio)}…`});
+      const applied = segmenter.set_ratio(ratio);
+      return {ratio: applied, ops: audit(segmenter)};
+    } finally {
+      holdInference = false;
+      inferLatest();
+    }
+  }
+  if (type === 'harmonize') {
+    composer.setHarmonize(payload.enabled);
+    return {};
+  }
+  if (type === 'hold') {
+    const enabled = canHold && payload.enabled;
+    composer.setHold(enabled);
+    if (shown) {
+      shown.hold = enabled;
+      showMask();
+    }
+    return {};
+  }
+  if (type === 'background') {
+    const bitmap = payload.bitmap;
+    try {
+      if (payload.mode === 'colour') composer.setColour(payload.colour);
+      else if (payload.mode === 'image') composer.setImage(bitmap);
+      else composer.setBlur(payload.blur);
+      composer.setHarmonize(payload.harmonize);
+    } finally {
+      bitmap?.close();
+    }
+    return {};
+  }
+  if (type === 'frame') {
+    const bitmap = payload.bitmap;
+    if (gpuFrames >= MAX_GPU_FRAMES) {
+      bitmap.close();
+      return {dropped: true, gpuFrames, inferring: mask.busy};
+    }
+    try {
+      const scale = Math.max(frameCanvas.width / bitmap.width, frameCanvas.height / bitmap.height);
+      const width = frameCanvas.width / scale, height = frameCanvas.height / scale;
+      frameContext.drawImage(bitmap, (bitmap.width - width) / 2, (bitmap.height - height) / 2, width, height, 0, 0, frameCanvas.width, frameCanvas.height);
+      const frameId = ++framesSeen;
+      motion = Boolean(payload.motion);
+      if (motion) await composer.ensureMotion();
+      composer.uploadFrame(frameCanvas, frameId);
+      inferLatest();
+    } finally { bitmap.close(); }
+    const hold = canHold && payload.hold;
+    shown = {refine: payload.refine, view: payload.view, motion, hold};
+    const drawn = composer.draw(payload.refine, payload.view, {frameId: framesSeen, motion: warpNow(framesSeen), hold});
+    present(drawn);
+    return {gpuFrames, inferring: mask.busy, warped: drawn.warped, held: drawn.held, synced: drawn.synced};
+  }
+  throw new Error(`Unknown command: ${type}`);
+}
+
+let pending = Promise.resolve();
+self.onmessage = ({data}) => {
+  pending = pending.then(async () => {
+    try {
+      await modulesReady;
+      postMessage({id: data.id, result: await command(data.type, data.payload)});
+    } catch (error) {
+      postMessage({id: data.id, error: `${error?.name || 'Error'}: ${error?.message || error}`});
+    }
+  });
+};

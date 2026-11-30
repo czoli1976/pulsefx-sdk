@@ -1,0 +1,199 @@
+/* FX SDK local docs draft. System fonts only: the demo server sends COEP require-corp, so remote fonts would be blocked. */
+:root {
+  --bg: #101218;
+  --bg-elev: #181c25;
+  --bg-soft: #1e232e;
+  --bg-code: #0b0d12;
+  --ink: #eceae3;
+  --muted: #9b978c;
+  --faint: #6e6b64;
+  --line: #2c303a;
+  --accent: #e2a14a;
+  --accent-dim: rgba(226, 161, 74, 0.16);
+  --link: #e8c989;
+  --link-hover: #fff3d4;
+  --banner-bg: #3a2a10;
+  --banner-ink: #f6e3c0;
+  --banner-line: #c4923a;
+  --ok: #8fbf8a;
+  --warn: #e2a14a;
+  --max: 74rem;
+  --sidebar: 15.5rem;
+  --header: 3.25rem;
+  --banner-h: auto;
+  --sans: "Helvetica Neue", Helvetica, "Segoe UI", system-ui, -apple-system, sans-serif;
+  --serif: "Iowan Old Style", Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  --radius: 8px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); }
+body {
+  font-family: var(--sans);
+  font-size: 16.5px;
+  line-height: 1.55;
+  min-height: 100vh;
+}
+a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+a:hover { color: var(--link-hover); }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.skip {
+  position: absolute; left: 12px; top: -40px; background: var(--accent); color: #1a1206;
+  padding: 0.4rem 0.7rem; z-index: 100; font-weight: 600; text-decoration: none; border-radius: 4px;
+}
+.skip:focus { top: 8px; }
+
+/* Draft banner — always visible */
+.draft-banner {
+  position: sticky; top: 0; z-index: 40;
+  background: var(--banner-bg); color: var(--banner-ink);
+  border-bottom: 2px solid var(--banner-line);
+  padding: 0.7rem 1.25rem 0.85rem;
+  font-size: 0.88rem; line-height: 1.45;
+}
+.draft-banner strong { color: #fff6e4; font-weight: 650; }
+.draft-banner .kicker {
+  display: inline-block; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  font-size: 0.72rem; background: var(--accent); color: #1a1206; padding: 0.12rem 0.45rem;
+  border-radius: 3px; margin-right: 0.55rem; vertical-align: 1px;
+}
+.draft-banner ul { margin: 0.4rem 0 0; padding: 0 0 0 1.15rem; }
+.draft-banner li { margin: 0.15rem 0; }
+.draft-banner details { margin-top: 0.35rem; }
+.draft-banner summary { cursor: pointer; color: #fff6e4; font-weight: 600; }
+.draft-banner a { color: #fff3d4; }
+
+header.top {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+  padding: 0.55rem 1.25rem; min-height: var(--header);
+  background: rgba(16, 18, 24, 0.92); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line);
+}
+/* When the banner is sticky above the header, don't stack two stickies fighting.
+   The banner stays sticky; the header scrolls under it after the user moves past… 
+   Actually both sticky top:0 would overlap. Put the header below the banner in normal flow,
+   and only the banner is sticky. */
+header.top { position: relative; z-index: 20; background: var(--bg); backdrop-filter: none; }
+.brand { display: flex; align-items: baseline; gap: 0.55rem; text-decoration: none; color: var(--ink); }
+.brand .mark { font-family: var(--serif); font-size: 1.35rem; font-weight: 600; letter-spacing: -0.02em; }
+.brand .mark em { font-style: italic; color: var(--accent); font-weight: 500; }
+.brand .tag { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--faint); }
+nav.primary { display: flex; gap: 0.15rem 1.15rem; flex-wrap: wrap; margin-left: auto; align-items: center; }
+nav.primary a { color: var(--muted); text-decoration: none; font-size: 0.95rem; }
+nav.primary a:hover, nav.primary a[aria-current="page"] { color: var(--ink); }
+nav.primary a[aria-current="page"] { box-shadow: inset 0 -2px 0 var(--accent); }
+.nav-toggle { display: none; background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 6px; padding: 0.3rem 0.55rem; }
+
+main { max-width: var(--max); margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+.docs-layout { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); gap: 2.25rem; max-width: var(--max); margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+.docs-side { position: sticky; top: 0.75rem; align-self: start; font-size: 0.9rem; }
+.docs-side h2 { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--faint); margin: 0 0 0.6rem; font-weight: 650; font-family: var(--sans); }
+.docs-side a { display: block; color: var(--muted); text-decoration: none; padding: 0.22rem 0; }
+.docs-side a:hover, .docs-side a[aria-current="page"] { color: var(--ink); }
+.docs-side a[aria-current="page"] { color: var(--accent); }
+.docs-body { min-width: 0; max-width: 46rem; }
+.docs-body h1 { margin-top: 0; }
+
+h1, h2, h3, h4 { font-family: var(--serif); font-weight: 600; letter-spacing: -0.02em; line-height: 1.2; color: #f4f1e9; }
+h1 { font-size: clamp(2rem, 4vw, 3rem); margin: 0 0 0.75rem; }
+h2 { font-size: 1.55rem; margin: 2.2rem 0 0.7rem; }
+h3 { font-size: 1.2rem; margin: 1.6rem 0 0.5rem; }
+h4 { font-size: 1.05rem; margin: 1.2rem 0 0.4rem; font-family: var(--sans); letter-spacing: 0; }
+p, ul, ol { color: var(--ink); }
+.lede { font-size: 1.15rem; color: var(--muted); max-width: 40rem; margin: 0 0 1.5rem; }
+.muted, .note { color: var(--muted); }
+.faint { color: var(--faint); font-size: 0.9rem; }
+
+.hero { padding: 1.5rem 0 0.5rem; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 0.7rem; margin: 1.4rem 0 0; }
+.btn {
+  display: inline-block; padding: 0.55rem 0.95rem; border-radius: 6px;
+  text-decoration: none; font-weight: 600; font-size: 0.95rem;
+  border: 1px solid var(--line); color: var(--ink); background: var(--bg-elev);
+}
+.btn:hover { border-color: var(--accent); color: var(--link-hover); }
+.btn.primary { background: var(--accent); color: #1a1206; border-color: var(--accent); }
+.btn.primary:hover { filter: brightness(1.06); color: #1a1206; }
+
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 1.75rem 0; }
+.card {
+  background: var(--bg-elev); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 1.1rem 1.15rem 1.2rem;
+}
+.card h2, .card h3 { margin: 0 0 0.45rem; font-size: 1.2rem; }
+.card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+.card .label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); margin-bottom: 0.3rem; font-weight: 650; }
+
+.pill, .badge {
+  display: inline-block; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase; padding: 0.12rem 0.4rem; border-radius: 3px; vertical-align: 1px;
+}
+.badge.planned { background: #1c3040; color: #9ec9e3; }
+.badge.draft { background: var(--accent-dim); color: var(--accent); }
+.badge.warn { background: #3a2210; color: #f0c48a; }
+.badge.gpl { background: #3a1818; color: #f0a8a8; }
+.badge.ok { background: #1a2c1c; color: var(--ok); }
+
+.callout {
+  border: 1px solid var(--line); border-left: 3px solid var(--accent);
+  background: var(--bg-elev); padding: 0.85rem 1rem; border-radius: 0 8px 8px 0; margin: 1.1rem 0;
+}
+.callout.planned { border-left-color: #7ea8c8; }
+.callout.warn { border-left-color: #c45c3a; }
+.callout p { margin: 0; color: var(--muted); }
+.callout p + p { margin-top: 0.5rem; }
+.callout strong { color: var(--ink); }
+
+pre, code { font-family: var(--mono); font-size: 0.84em; }
+code { background: var(--bg-soft); padding: 0.1em 0.35em; border-radius: 4px; }
+pre {
+  background: var(--bg-code); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 0.95rem 1rem; overflow-x: auto; line-height: 1.45;
+}
+pre code { background: none; padding: 0; font-size: 0.92em; color: #e6e2d6; }
+.figure { margin: 1rem 0; color: var(--faint); font-size: 0.85rem; }
+
+table { border-collapse: collapse; width: 100%; font-size: 0.9rem; margin: 0.8rem 0 1.2rem; }
+.table-wrap { overflow-x: auto; margin: 0.8rem 0 1.2rem; }
+.table-wrap table { margin: 0; }
+th, td { text-align: left; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 650; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; }
+td code { font-size: 0.86em; }
+
+footer.site {
+  border-top: 1px solid var(--line); color: var(--faint);
+  padding: 1.25rem 1.25rem 2.5rem; font-size: 0.85rem;
+  max-width: var(--max); margin: 0 auto;
+}
+footer.site a { color: var(--muted); }
+
+.demo-frame-wrap {
+  border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
+  background: #000; min-height: 70vh; margin: 1rem 0 0.5rem;
+}
+.demo-frame-wrap iframe { display: block; width: 100%; height: 78vh; border: 0; background: #111; }
+.demo-missing { padding: 2rem 1.2rem; color: var(--muted); }
+
+ul.compact li { margin: 0.25rem 0; }
+hr { border: 0; border-top: 1px solid var(--line); margin: 2.25rem 0; }
+
+@media (max-width: 860px) {
+  .docs-layout { grid-template-columns: 1fr; }
+  .docs-side { position: static; border-bottom: 1px solid var(--line); padding-bottom: 1rem; }
+  .grid-3 { grid-template-columns: 1fr; }
+  .nav-toggle { display: inline-block; margin-left: auto; }
+  nav.primary { display: none; width: 100%; flex-direction: column; align-items: flex-start; gap: 0.4rem; padding: 0.4rem 0 0.6rem; }
+  header.top.is-open nav.primary { display: flex; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  header.top, .draft-banner { backdrop-filter: none; }
+}
+@media print {
+  .draft-banner, header.top, .docs-side, .nav-toggle, footer.site { position: static; }
+  body { background: #fff; color: #111; }
+  a { color: #000; }
+  .draft-banner { background: #fff3d4; color: #111; border-color: #000; }
+}

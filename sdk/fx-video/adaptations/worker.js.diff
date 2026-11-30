@@ -1,0 +1,128 @@
+@@ -3 +3,3 @@ const stamp = new URL(import.meta.url).searchParams.get('stamp') || Date.now();
+-const stamped = file => import(`./${file}?stamp=${stamp}`);
++// fx-sdk adaptation: PixelLab's flat file layout mapped onto the SDK packages (same files, different folders).
++const PATHS = {'models.mjs': '../fx-inference/models.mjs', 'pairing.mjs': '../fx-compositor/pairing.mjs', 'firefox-poll.mjs': '../fx-core/firefox-poll.mjs', 'cooperative.mjs': '../fx-core/cooperative.mjs', 'compositor.js': './compositor.js', 'prop-pass.mjs': '../fx-compositor/prop-pass.mjs'};
++const stamped = file => import(`${PATHS[file]}?stamp=${stamp}`);
+@@ -7 +9 @@ const stamped = file => import(`./${file}?stamp=${stamp}`);
+-let model, modelUrl, rvmScale, formatR, holdsUncertainMask, runsF16, sharesDeviceByDefault, shouldWarp, isFirefox, createCompletionPoll, usesCooperative;
++let model, modelUrl, cacheKey, rvmScale, formatR, holdsUncertainMask, runsF16, sharesDeviceByDefault, shouldWarp, isFirefox, createCompletionPoll, usesCooperative;
+@@ -11 +13 @@ const modulesReady = Promise.all([
+-  ({model, modelUrl, rvmScale, formatR, holdsUncertainMask, runsF16, sharesDeviceByDefault} = models);
++  ({model, modelUrl, cacheKey, rvmScale, formatR, holdsUncertainMask, runsF16, sharesDeviceByDefault} = models);
+@@ -32,0 +35,2 @@ const post = message => postMessage(message);
++// fx-sdk adaptation: diagnostics go to the page's SDK logger (fx-core/logger.mjs) as {log: {level, message, data}}.
++const log = (level, message, data) => post({log: {level, message, data}});
+@@ -38,2 +42,4 @@ async function wasm() {
+-    const loaded = await import('./pkg/pixel_lab_web.js');
+-    await loaded.default({module_or_path: new URL('./pkg/pixel_lab_web_bg.wasm', import.meta.url)});
++    // fx-sdk adaptation: the wasm is compiled by fx-core/load-wasm.mjs (Cache Storage 'fx-wasm' keyed by models.json wasm sha256,
++    // MIME-resilient streaming compile) and handed to the unchanged glue as a WebAssembly.Module.
++    const [loaded, {loadWasm}, {MANIFEST}] = await Promise.all([import('./pkg/pixel_lab_web.js'), import('../fx-core/load-wasm.mjs'), stamped('models.mjs')]);
++    await loaded.default({module_or_path: await loadWasm(new URL('./pkg/pixel_lab_web_bg.wasm', import.meta.url), {sha256: MANIFEST.wasm?.['pixel_lab_web_bg.wasm']?.sha256, log})});
+@@ -45,0 +52,17 @@ async function wasm() {
++// fx-sdk adaptation (listed): same Cache API cache ('pixel-lab-models') and the same streamed download, with
++//  - the cache key taken from the manifest's unique `file` (cacheKey), so the two MediaPipe `model.onnx` files never
++//    share a key; an entry PixelLab stored under its URL is found once, verified and moved to the new key;
++//  - SHA-256 (crypto.subtle) checked after a download and on every cache hit when the manifest has a sha256: a mismatch
++//    logs an error, deletes the cached entry and refuses to load;
++//  - diagnostics through the SDK logger.
++async function sha256Hex(bytes) {
++  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
++  return Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
++}
++async function verified(m, bytes, where) {
++  if (!m.sha256) { log('info', `${m.name}: no sha256 in models.json, integrity not checked`, {model: m.id}); return true; }
++  const hex = await sha256Hex(bytes);
++  if (hex === m.sha256) { log('info', `${m.name}: sha256 ok (${hex.slice(0, 8)}…, ${where})`, {model: m.id}); return true; }
++  log('error', `${m.name}: sha256 mismatch (${where}): got ${hex.slice(0, 12)}…, models.json says ${m.sha256.slice(0, 12)}…`, {model: m.id, got: hex, expected: m.sha256});
++  return false;
++}
+@@ -48,5 +71,27 @@ async function download(m) {
+-  const cache = await caches.open('pixel-lab-models').catch(() => null);
+-  const cached = await cache?.match(url);
+-  if (cached) return new Uint8Array(await cached.arrayBuffer());
+-  const response = await fetch(url);
+-  if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
++  const absolute = new URL(url, self.location.href).href;
++  const key = cacheKey(m, self.location.origin);
++  log('info', `${m.name}: ${absolute}`, {model: m.id, url: absolute, file: m.manifest?.file, bytes: m.bytes});
++  const fail = message => { log('error', message, {model: m.id, url: absolute}); return new Error(message); };
++  const cache = await caches.open('pixel-lab-models').catch(error => {
++    log('warn', `Cache API unavailable (${error?.message || error}); ${m.name} is downloaded on every load`, {model: m.id});
++    return null;
++  });
++  let cachedKey = key;
++  let cached = await cache?.match(key);
++  if (!cached && cache) { cached = await cache.match(url); cachedKey = url; }   // PixelLab keyed by URL: migrate once
++  if (cached) {
++    const bytes = new Uint8Array(await cached.arrayBuffer());
++    if (!(await verified(m, bytes, 'cache'))) {
++      await cache.delete(cachedKey).catch(() => {});
++      throw fail(`${m.name}: the cached file failed the SHA-256 check and was deleted; reload to download it again`);
++    }
++    if (cachedKey !== key) {
++      await cache.put(key, new Response(bytes)).catch(() => {});
++      await cache.delete(cachedKey).catch(() => {});
++      log('info', `${m.name}: cache hit (moved from the URL key to ${m.manifest?.file})`, {model: m.id, key});
++    } else log('info', `${m.name}: cache hit (${m.manifest?.file})`, {model: m.id, key});
++    return bytes;
++  }
++  log('info', `${m.name}: not cached, downloading ${(m.bytes / 1e6).toFixed(1)} MB`, {model: m.id});
++  const response = await fetch(url).catch(error => { throw fail(`${m.name}: download failed: ${error?.message || error}`); });
++  if (!response.ok) throw fail(`${url}: HTTP ${response.status}`);
+@@ -55 +100 @@ async function download(m) {
+-  let loaded = 0;
++  let loaded = 0, decile = 0;
+@@ -58 +103 @@ async function download(m) {
+-    const stalled = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`${m.name}: download stalled at ${(loaded / 1e6).toFixed(1)} MB`)), DOWNLOAD_STALL_MS)));
++    const stalled = new Promise((_, reject) => (timer = setTimeout(() => reject(fail(`${m.name}: download stalled at ${(loaded / 1e6).toFixed(1)} MB`)), DOWNLOAD_STALL_MS)));
+@@ -61 +106 @@ async function download(m) {
+-    if (loaded + value.length > bytes.length) throw new Error(`${m.name}: more bytes than expected`);
++    if (loaded + value.length > bytes.length) throw fail(`${m.name}: more bytes than expected`);
+@@ -64,0 +110,2 @@ async function download(m) {
++    const d = Math.floor((loaded / m.bytes) * 10);
++    if (d > decile) { decile = d; log('debug', `${m.name}: ${(loaded / 1e6).toFixed(1)} / ${(m.bytes / 1e6).toFixed(1)} MB (${d * 10}%)`, {model: m.id}); }
+@@ -66,2 +113,4 @@ async function download(m) {
+-  if (loaded !== m.bytes) throw new Error(`${m.name}: got ${loaded} bytes, expected ${m.bytes}`);
+-  await cache?.put(url, new Response(bytes)).catch(() => {});
++  if (loaded !== m.bytes) throw fail(`${m.name}: got ${loaded} bytes, expected ${m.bytes}`);
++  log('info', `${m.name}: download complete (${(loaded / 1e6).toFixed(1)} MB)`, {model: m.id});
++  if (!(await verified(m, bytes, 'download'))) throw fail(`${m.name}: refusing to load a file that failed the SHA-256 check`);
++  await cache?.put(key, new Response(bytes)).catch(error => log('warn', `${m.name}: could not store in the cache: ${error?.message || error}`, {model: m.id}));
+@@ -160 +209 @@ function present(drawn) {
+-    post({compositeMs: performance.now() - submitted, advanced, warped: drawn.warped, held: drawn.held, synced: drawn.synced});
++    post({compositeMs: performance.now() - submitted, advanced, warped: drawn.warped, held: drawn.held, synced: drawn.synced, overlay: drawn.overlay, props: drawn.props});
+@@ -258 +307 @@ async function command(type, payload) {
+-      else composer.setBlur(payload.blur);
++      else composer.setBlur(payload.blur, payload.strength);
+@@ -264,0 +314,30 @@ async function command(type, payload) {
++  // fx-sdk adaptation (listed): a video background frame goes through PixelLab's image path; setImage({video: true})
++  // reads the ambient colour back only every 15th frame.
++  if (type === 'backgroundFrame') {
++    const bitmap = payload.bitmap;
++    try { if (composer.mode === 'image' || payload.first) composer.setImage(bitmap, {video: true}); } finally { bitmap.close(); }
++    return {};
++  }
++  // fx-sdk adaptation (listed): the logo overlay (fx-compositor/DESIGN.md), drawn in the compositor's final pass.
++  if (type === 'overlay') {
++    const bitmap = payload.bitmap;
++    try {
++      if (payload.clear) composer.clearOverlay();
++      else composer.setOverlay({...payload, bitmap});
++    } finally { bitmap?.close(); }
++    return composer.overlayState();
++  }
++  // fx-sdk adaptation (listed): head-locked props (fx-compositor/prop-pass.mjs), drawn by the compositor before the logo.
++  // The pass is created on first use. 'propHead' carries the face worker's head, already mapped to output pixels.
++  if (type === 'props') {
++    if (!composer.props) composer.props = await (await stamped('prop-pass.mjs')).PropPass.create(device, composer.format, composer.width, composer.height);
++    if (payload.canonical) composer.props.setCanonical(payload.canonical);
++    if (payload.op === 'clear') return composer.props.clear(payload.id);
++    if (payload.op === 'enabled') return composer.props.setEnabled(payload.enabled);
++    if (payload.op === 'set') { try { return composer.props.set(payload.prop); } finally { payload.prop.bitmap?.close(); } }
++    return composer.props.state();
++  }
++  if (type === 'propHead') {
++    composer.props?.setHead(payload.head);
++    return {};
++  }

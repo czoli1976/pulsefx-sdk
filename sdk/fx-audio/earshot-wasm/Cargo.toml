@@ -1,0 +1,15 @@
+[package]
+name = "fx-earshot-wasm"
+version = "0.1.0"
+edition = "2021"
+publish = false
+[workspace]
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+earshot = "=2.0.0"      # pykeio/earshot, Apache-2.0 OR MIT; owner-approved exception to the Tract-only rule (optional VAD)
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

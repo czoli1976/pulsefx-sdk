@@ -1,0 +1,25 @@
+--- prototype/index.html.bak-audio	2026-11-28 21:54:35.998692326 +0000
++++ prototype/index.html	2026-11-28 21:54:36.010692045 +0000
+@@ -271,10 +271,9 @@
+       </select>
+       <p class="note">No connection is made to any provider.</p>
+     </section>
+-    <section>
+-      <h2>Audio noise suppression <span class="tag prog">in progress</span></h2>
+-      <p class="note">Mezon-NS ONNX runs on tract natively (measured on the box); the in-browser worker + AudioWorklet path is the follow-up. Mezon weights are never served from this URL.</p>
+-    </section>
++    <!-- fx-audio:begin (audio worker; owned by audio-panel.js, see CHANGES-BATCH.md "Audio") -->
++    <section id="fxAudioSection"><h2>Audio · noise suppression</h2><p class="note">Loading fx-audio panel…</p></section>
++    <!-- fx-audio:end -->
+   </aside>
+ </div>
+ <script type="module" src="./js/app.js"></script>
+@@ -346,5 +345,8 @@
+ document.querySelectorAll('.float [title]').forEach(n => n.dataset.ownTitle = '1');
+ </script>
+ <script src="js/side-handle.js"></script>
++<!-- fx-audio:begin -->
++<script type="module" src="./js/audio-panel.js"></script>
++<!-- fx-audio:end -->
+ </body>
+ </html>

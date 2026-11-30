@@ -1,0 +1,324 @@
+{
+  "schema": "fx-props/1",
+  "name": "neon-abstract",
+  "version": "1.3.0",
+  "license": "CC0-1.0 AND (MIT OR Apache-2.0)",
+  "author": "FX SDK",
+  "description": "Procedurally generated abstract neon props (original work, CC0) plus one flagged third-party prop (tract-logo, MIT OR Apache-2.0 + trademark). Units: sticker offset/scale in face widths; mesh offset in canonical-face cm, mesh scale multiplies the glb metres x 100; palm blocks (a proposal: no hand tracking in the SDK) in palm widths.",
+  "basePath": "public/props/packs/neon-abstract/",
+  "props": [
+    {
+      "id": "neon-grid-visor",
+      "type": "sticker",
+      "file": "stickers/neon-grid-visor.png",
+      "sha256": "42eaa9c533b0939bfa9becb76d5e5fec7474842fac831c036e1546af3074f35d",
+      "anchor": "eyes",
+      "offset": {
+        "x": 0,
+        "y": 0.01
+      },
+      "scale": 1.08,
+      "label": "Neon grid visor",
+      "description": "Synthwave visor: magenta neon rim, cyan perspective grid, striped horizon sun.",
+      "thumbnail": "thumbs/neon-grid-visor.webp",
+      "author": "FX SDK",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "glitch-band",
+      "type": "sticker",
+      "file": "stickers/glitch-band.png",
+      "sha256": "351beb7791a46f66380953d95bf1d809a342efb50b2caaf28bdcd54b30e2ad19",
+      "anchor": "eyes",
+      "offset": {
+        "x": 0,
+        "y": 0.0
+      },
+      "scale": 1.15,
+      "label": "Glitch band",
+      "description": "RGB-split glitch eye band with sliced rows, data blocks and scanlines.",
+      "thumbnail": "thumbs/glitch-band.webp",
+      "author": "FX SDK",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "particle-aura",
+      "type": "sticker",
+      "file": "stickers/particle-aura.png",
+      "sha256": "7f19ac68aa554e197cbe8316ba2bbb176570a3d508d7324ff64b861929be857a",
+      "anchor": "forehead",
+      "offset": {
+        "x": 0,
+        "y": -0.3
+      },
+      "scale": 1.6,
+      "label": "Particle aura",
+      "description": "Arc of ~2,600 glowing particles and star flares floating over the head.",
+      "thumbnail": "thumbs/particle-aura.webp",
+      "author": "FX SDK",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "wire-icosphere",
+      "type": "mesh",
+      "file": "meshes/wire-icosphere.glb",
+      "sha256": "5d8f4e9e7ea3a0c95634fa8ad0dff7bebd0a3da7ebd4812b8e45d86ba93f33f4",
+      "anchor": "forehead",
+      "offset": {
+        "x": 0,
+        "y": 9.5,
+        "z": -3
+      },
+      "scale": 0.9,
+      "tilt": 0.3,
+      "label": "Wireframe icosphere",
+      "description": "Geodesic sphere (42 nodes, 120 edges as 6-sided tubes) with a translucent core, hovering above the head.",
+      "thumbnail": "thumbs/wire-icosphere.webp",
+      "author": "FX SDK",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "flow-ribbon",
+      "type": "mesh",
+      "file": "meshes/flow-ribbon.glb",
+      "sha256": "d003688f3bb8a55357eeb84edc4126162f9203a7540b6b8dff508fc18d93c8f0",
+      "anchor": "forehead",
+      "offset": {
+        "x": 0,
+        "y": 2.5,
+        "z": -7.5
+      },
+      "scale": 1.0,
+      "tilt": -0.12,
+      "label": "Flow ribbon",
+      "description": "Twisting neon ribbon loop around the head, cyan to magenta in 8 bands.",
+      "thumbnail": "thumbs/flow-ribbon.webp",
+      "author": "FX SDK",
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "flame",
+      "type": "sticker",
+      "file": "stickers/flame/frame-000.png",
+      "sha256": "d9b16ec13c65bf0851c6358ad1252aac884f62dd362a3d026ef6dff05ce70f78",
+      "anchor": "forehead",
+      "offset": {
+        "x": 0,
+        "y": -1.08
+      },
+      "scale": 1.1,
+      "label": "Flame (animated)",
+      "description": "Big multi-layer flame (core/mid/outer) with rising embers and heat shimmer, rising from the top of the head. Procedural WGSL shader (SDK fx-compositor/shaders/flame.wgsl: palm/flame.wgsl plus the audio uniforms); the 48-frame 24 fps sprite sheet is the fallback. Can follow the call audio level (audioReactive).",
+      "thumbnail": "thumbs/flame.webp",
+      "author": "FX SDK",
+      "license": "CC0-1.0",
+      "render": "shader",
+      "shader": {
+        "sdkWgsl": "fx-compositor/shaders/flame.wgsl",
+        "sdkPass": "fx-compositor/flame-pass.mjs",
+        "wgsl": "palm/flame.wgsl",
+        "wgslSha256": "26ad21c15061c466446daa30d14ba091796c374017b64d5ef9b09e521e6be049",
+        "pass": "palm/flame-pass.mjs",
+        "passSha256": "f9588aa67ddfbd6e12d8c3070f32ce283b2344cde6ed556e6a80c66ce6af35c6",
+        "uniforms": {
+          "time": "s",
+          "loopSeconds": 2,
+          "liveLoopSeconds": 8,
+          "intensity": 1.0,
+          "scale": "palm.scale",
+          "heat": 1.0,
+          "seed": 7
+        },
+        "composite": "copy scene rect to scratch, draw quad sampling it (overlay.wgsl pattern); additive light + heat warp of the video behind"
+      },
+      "layers": [
+        {
+          "name": "outer",
+          "halfWidth": 0.3,
+          "colour": [
+            1.0,
+            0.22,
+            0.03
+          ]
+        },
+        {
+          "name": "mid",
+          "halfWidth": 0.2,
+          "colour": [
+            1.0,
+            0.52,
+            0.1
+          ]
+        },
+        {
+          "name": "core",
+          "halfWidth": 0.085,
+          "colour": [
+            1.0,
+            0.92,
+            0.7
+          ]
+        },
+        {
+          "name": "glow",
+          "gain": 0.28,
+          "blend": "additive"
+        }
+      ],
+      "particles": {
+        "type": "embers",
+        "count": 24,
+        "max": 32,
+        "motion": "rise and fade, integer cycles per loop (seamless)"
+      },
+      "heatDistortion": {
+        "enabled": true,
+        "strength": 1.0,
+        "maxOffset": 0.028,
+        "source": "scene behind the quad"
+      },
+      "intensityFrom": "audio-level",
+      "intensity": {
+        "default": 1.0,
+        "range": [
+          0.35,
+          1.5
+        ]
+      },
+      "audioReactive": {
+        "enabled": false,
+        "sensitivity": 1.0,
+        "height": 0.45,
+        "brightness": 0.5,
+        "core": 0.8,
+        "embers": 1.0,
+        "sheetScale": 0.35,
+        "sheetRate": 1.0,
+        "attackMs": 40,
+        "releaseMs": 350,
+        "floorDb": -50,
+        "ceilDb": -12,
+        "source": "processed call audio (fx-audio output track) via fx.followAudioLevel(track); read-only AnalyserNode tap",
+        "drives": "shader: height x (1 + height*L) and width x (1 + 0.4*height*L), brightness x (1 + brightness*L) and glow x (1 + 2*brightness*L), core x (1 + core*L), embers x (1 + embers*L, max 48); sheet fallback: size x (1 + sheetScale*L) about the base, playback x (1 + sheetRate*L); L = clamp(level*sensitivity, 0, 1), level 0 = idle loop",
+        "sdk": "fx-core/audio-level.mjs (level), fx-compositor/prop-pass.mjs (uniforms); palm/audio-level.mjs is the older app-side helper"
+      },
+      "palm": {
+        "anchor": "palm",
+        "offset": {
+          "x": 0,
+          "y": -0.35
+        },
+        "scale": 3.2,
+        "units": "palm widths (|landmark 5 - landmark 17|); offset is the flame base from the palm centre, scale is flame height",
+        "orient": "screen",
+        "show": "open-hand",
+        "minExtendedFingers": 4,
+        "onFrames": 3,
+        "offFrames": 6,
+        "fadePerSecond": 4,
+        "requires": "hand tracking (palm landmarks) - not in the SDK (dropped 29 Nov 2026); palm blocks are a proposal, see palm/HAND-TRACKING.md",
+        "code": "palm/palm-anchor.mjs",
+        "sheet": {
+          "scale": 5.69,
+          "baseAt": 0.975,
+          "note": "sprite height in palm widths and base row when render = sheet"
+        }
+      },
+      "fallback": [
+        {
+          "render": "sheet",
+          "when": "the WGSL flame pipeline cannot be built (SDK prop-pass.mjs switches automatically)",
+          "animation": "animation"
+        },
+        {
+          "anchor": "forehead",
+          "when": "always today (no hand tracking in the SDK)",
+          "uses": "top-level anchor/offset/scale"
+        }
+      ],
+      "animation": {
+        "sheet": "stickers/flame-sheet.png",
+        "sheetSha256": "1aba5398af9d2aee02342c2bf8aa26520773b11ebb64feb9850a4c43bde6254b",
+        "frames": 48,
+        "cols": 8,
+        "rows": 6,
+        "frameSize": {
+          "w": 112,
+          "h": 168
+        },
+        "fps": 24,
+        "loop": true,
+        "frameFiles": "stickers/flame/frame-{000..047}.png",
+        "frameFileSize": {
+          "w": 256,
+          "h": 384
+        },
+        "note": "Read by the SDK: setProp({src: sheet, animation: {cols, rows, frames, fps}}) draws the sheet; loadPropPack / packPropSpec map this block.",
+        "bakedFrom": "palm/flame.wgsl mode 1 (straight alpha, no heat warp), source/palm-render.mjs + source/flame_bake.py"
+      }
+    },
+    {
+      "id": "tract-logo",
+      "type": "sticker",
+      "file": "stickers/tract-logo/frame-000.png",
+      "sha256": "139fcf942ea02b9cecaaeab33a959e06423c3121d4aebb870f1c14e552cd2178",
+      "anchor": "forehead",
+      "offset": {
+        "x": 0,
+        "y": -0.55
+      },
+      "scale": 1.0,
+      "label": "Tract logo (glowing)",
+      "description": "Official Tract logo (sonos/tract) with a pulsing blue neon glow and light sweep, 24 frames @ 12 fps, above the head. NOT CC0: MIT OR Apache-2.0 artwork, Tract/Sonos trademark - FLAGGED, see stickers/tract-logo/NOTICE.md.",
+      "thumbnail": "thumbs/tract-logo.webp",
+      "author": "Tract logo: sonos/tract contributors; glow animation: FX SDK",
+      "license": "MIT OR Apache-2.0",
+      "licenseFlag": "FLAGGED: not CC0. Logo artwork from sonos/tract assets/tract-logo (repo dual MIT/Apache-2.0, no separate logo licence). Tract is a Sonos project; the logo is a trademark - copyright licence does not grant trademark rights. Get Sonos/tract sign-off before shipping publicly. See stickers/tract-logo/NOTICE.md.",
+      "render": "sheet",
+      "palm": {
+        "anchor": "palm",
+        "offset": {
+          "x": 0,
+          "y": -1.7
+        },
+        "scale": 2.4,
+        "baseAt": 0.85,
+        "units": "palm widths; scale is sprite height, offset puts the sprite base just above the fingertips",
+        "orient": "screen",
+        "show": "open-hand",
+        "minExtendedFingers": 4,
+        "onFrames": 3,
+        "offFrames": 6,
+        "fadePerSecond": 4,
+        "requires": "hand tracking (palm landmarks) - not in the SDK (dropped 29 Nov 2026); palm blocks are a proposal, see palm/HAND-TRACKING.md",
+        "code": "palm/palm-anchor.mjs"
+      },
+      "fallback": [
+        {
+          "anchor": "forehead",
+          "when": "always today (no hand tracking in the SDK)",
+          "uses": "top-level anchor/offset/scale"
+        }
+      ],
+      "animation": {
+        "sheet": "stickers/tract-logo-sheet.png",
+        "sheetSha256": "aa4fbd8b9063a2b9fec1d3e35e3836b1812193bf6545cedeeccb846559134eba",
+        "frames": 24,
+        "cols": 6,
+        "rows": 4,
+        "frameSize": {
+          "w": 168,
+          "h": 224
+        },
+        "fps": 12,
+        "loop": true,
+        "frameFiles": "stickers/tract-logo/frame-{000..023}.png",
+        "frameFileSize": {
+          "w": 288,
+          "h": 384
+        },
+        "note": "Read by the SDK: setProp({src: sheet, animation: {cols, rows, frames, fps}}) draws the sheet; loadPropPack / packPropSpec map this block."
+      }
+    }
+  ]
+}
