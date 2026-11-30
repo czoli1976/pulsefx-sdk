@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Tiny static server for the FX SDK prototype.
 - /prototype/...  -> this folder (the page, backgrounds incl. video, segmentation weights)
-- /site/...       -> <checkout>/site (local docs/demo draft; not published)
-- everything else -> the fx-sdk main checkout (/workspace/fx-sdk-main), so SDK modules and the
-  shaders they fetch with absolute paths (/fx-compositor/...) resolve exactly as on main.
+- /site/...       -> <checkout>/site (local docs draft only; jailed to that folder)
+- /fx-video, /fx-core, /fx-audio, /fx-compositor, /fx-inference, /public
+                 -> the SDK checkout (FX_SDK_ROOT), and only those prefixes.
+  Every mapped path is resolved and must stay inside its root. Requests for the rest of the
+  repo (docs, scripts, tests) are refused.
 Sends COOP/COEP (cross-origin isolation, enables SharedArrayBuffer) on every response.
 Never serves weights/local-only/ or any mezon* file (unlicensed Mezon-NS weights stay local).
 Usage: python3 serve.py [port]   (default 8735, binds 127.0.0.1)"""

@@ -1,0 +1,16 @@
+{
+  "name": "fx-playground",
+  "private": true,
+  "files": [
+    "index.html",
+    "vercel.json",
+    "prototype",
+    "sdk",
+    "fx-video",
+    "fx-core",
+    "fx-audio",
+    "fx-compositor",
+    "fx-inference",
+    "public"
+  ]
+}
