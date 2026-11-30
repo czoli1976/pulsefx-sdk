@@ -1,5 +1,35 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/fx-video/models/:path*",
+      "destination": "/prototype/weights/:path*"
+    },
+    {
+      "source": "/fx-video/:path*",
+      "destination": "/sdk/fx-video/:path*"
+    },
+    {
+      "source": "/fx-core/:path*",
+      "destination": "/sdk/fx-core/:path*"
+    },
+    {
+      "source": "/fx-audio/:path*",
+      "destination": "/sdk/fx-audio/:path*"
+    },
+    {
+      "source": "/fx-compositor/:path*",
+      "destination": "/sdk/fx-compositor/:path*"
+    },
+    {
+      "source": "/fx-inference/:path*",
+      "destination": "/sdk/fx-inference/:path*"
+    },
+    {
+      "source": "/public/:path*",
+      "destination": "/sdk/public/:path*"
+    }
+  ],
   "redirects": [
     {
       "source": "/",

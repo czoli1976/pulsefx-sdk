@@ -97,7 +97,7 @@ function showModels(w, h) {
   showModelOptions();
   markMissingModels();
 }
-const MISSING = ' — not in this preview';
+const MISSING = ' — not included';
 async function weightOk(url) {
   try { return (await fetch(url, {method: 'HEAD'})).ok; } catch { return false; }
 }
@@ -156,7 +156,7 @@ async function markMissingMedia() {
     if (land.selectedOptions[0]?.disabled) {
       const next = [...land.options].find(o => !o.disabled);
       if (next) land.value = next.value;
-      else if ($('prNote')) $('prNote').textContent = 'Face models are not in this preview, so head-locked props stay unavailable.';
+      else if ($('prNote')) $('prNote').textContent = 'Face models are not included, so head-locked props stay unavailable.';
     }
   }
 }

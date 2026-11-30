@@ -8,9 +8,7 @@
   :root { --bg:#151515; --fg:#ececec; --muted:#9a9a9a; --line:#333; --accent:#6c9cf0; --panel:#1e1e1e; --warn:#e08a52; --spark:#3ddc97; --danger:#e05c5c; --purple:#b89af0; }
   * { box-sizing:border-box; }
   html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
-  body { display:flex; flex-direction:column; }
-  .preview-banner { flex:none; background:#3a2a10; color:#f6e3c0; border-bottom:2px solid #c4923a; padding:8px 16px; font-size:13px; font-weight:650; text-align:center; }
-  .app { display:grid; grid-template-rows:56px 1fr 0; grid-template-columns:1fr 340px; flex:1; min-height:0; height:auto; }
+  .app { display:grid; grid-template-rows:56px 1fr 0; grid-template-columns:1fr 340px; height:100vh; min-height:720px; }
   select option:disabled { color:#777; }
   header { grid-column:1/3; display:flex; align-items:center; gap:14px; padding:0 16px; border-bottom:1px solid var(--line); background:#181818; overflow-x:auto; white-space:nowrap; }
   .brand { font-weight:700; font-size:17px; letter-spacing:.3px; }
@@ -138,7 +136,6 @@
 </style>
 </head>
 <body>
-<div class="preview-banner" role="note">Preview build, not a release. Models whose weights are not in this build are greyed out.</div>
 <div class="app" id="app">
   <header>
     <span class="brand">FX-SDK Playground<small id="ver">0.1.0</small></span>

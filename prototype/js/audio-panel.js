@@ -279,7 +279,7 @@ function audioFileUrl(entry, file) {
   return WEIGHTS + file;
 }
 async function markMissingAudio() {
-  const label = ' — not in this preview';
+  const label = ' — not included';
   const sel = $('fxaModel');
   if (sel && S.manifest) {
     for (const o of [...sel.options]) {

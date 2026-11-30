@@ -14,6 +14,8 @@
 
 **/*.onnx
 **/*.mp4
+!sdk/public/samples/sample-call-720p.mp4
+!sdk/public/samples/sample-call-720p-hard.mp4
 **/*.wav
 **/*.flac
 **/*.mp3
