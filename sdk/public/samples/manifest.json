@@ -7,13 +7,15 @@
     "height": 720,
     "fps": 50,
     "duration": 14.74,
-    "bytes": 2600583,
-    "sha256": "c98ddb088b0076ef083e4373e9a8ce8a805c451361a75621f3f1cee190457ac2",
+    "bytes": 843863,
+    "sha256": "f2257d1b0bc464bb6b987de0f380d8f33e4c8dbb28581c91d5365b437f3a6b5a",
+    "sourceBytes": 2600583,
+    "sourceSha256": "c98ddb088b0076ef083e4373e9a8ce8a805c451361a75621f3f1cee190457ac2",
     "originalFileName": "8136032-hd_1280_720_50fps.mp4",
     "source": "Provided by the owner; filename matches Pexels video id 8136032 (Pexels licence, same as page background videos; author not recorded)",
     "sourceUrl": null,
     "sourceUrlNote": "https://www.pexels.com/video/8136032/ returned HTTP 403 to automated fetches on 2026-11-28, so it could not be confirmed; videos.pexels.com does serve 8136032-hd_1280_720_50fps.mp4",
-    "description": "Woman at a laptop on a call; sharp room background (cream wall, gold sunburst mirror, sideboard, flowers, plant). H.264, no audio, faststart, stored as provided."
+    "description": "Woman at a laptop on a call; sharp room background (cream wall, gold sunburst mirror, sideboard, flowers, plant). H.264, no audio, faststart. Re-encoded at CRF 28 (same 1280×720, 50 fps) so the publish bundle stays smaller."
   },
   {
     "id": "sample720hard",
@@ -23,12 +25,14 @@
     "height": 720,
     "fps": 50,
     "duration": 14.6,
-    "bytes": 3431027,
-    "sha256": "7bd54cae7df055eeb95d546016eac5bfbbc7a034c525b8531d19ff8c936047a9",
+    "bytes": 1336670,
+    "sha256": "179554676a277ec640fc9265e9ec5eb7f8b150f6b1e7f739204a17ef0bf3b5f2",
+    "sourceBytes": 3431027,
+    "sourceSha256": "7bd54cae7df055eeb95d546016eac5bfbbc7a034c525b8531d19ff8c936047a9",
     "originalFileName": "8135877-hd_1280_720_50fps.mp4",
     "source": "Provided by the owner; filename matches Pexels video id 8135877 (Pexels licence, same as page background videos; author not recorded)",
     "sourceUrl": null,
     "sourceUrlNote": "https://www.pexels.com/video/8135877/ returned HTTP 403 to automated fetches on 2026-11-28, so it could not be confirmed; videos.pexels.com does serve 8135877-hd_1280_720_50fps.mp4",
-    "description": "Presenter with a red notebook and glasses talking to camera; office background with plants, window, flipchart (hard mask case). H.264, no audio, faststart, stored as provided."
+    "description": "Presenter with a red notebook and glasses talking to camera; office background with plants, window, flipchart (hard mask case). H.264, no audio, faststart. Re-encoded at CRF 28 (same 1280×720, 50 fps) so the publish bundle stays smaller."
   }
 ]
