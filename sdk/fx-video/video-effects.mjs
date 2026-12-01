@@ -17,7 +17,7 @@ import {emptyPump, rememberFrame, startSend, finishSend} from '../fx-core/frame-
 import {createLogger, setLogLevel} from '../fx-core/logger.mjs';
 import {DelayStat} from '../fx-core/av-sync.mjs';
 import {normaliseOverlay} from '../fx-compositor/overlay.mjs';
-import {normaliseProp, mapHeadToOutput, mapLandmarksToOutput, BUILTIN_PROPS} from '../fx-compositor/props.mjs';
+import {normaliseProp, mapHeadToOutput, mapLandmarksToOutput, smoothLandmarks, BUILTIN_PROPS} from '../fx-compositor/props.mjs';
 import {createFaceTracker} from './face-tracker.mjs';
 import {createAudioLevel, normaliseLevelOptions} from '../fx-core/audio-level.mjs';
 import {VERSION, buildInfo, versionLine} from './version.mjs';
@@ -152,7 +152,7 @@ export async function createVideoEffects({
   const explicit = {refine: refine !== undefined};
   let opts = {refine, hold: hold ?? true, view, motion};
   let bgPump = null, overlay = null;   // overlay: {bitmap (kept for a model switch), opts, enabled}
-  const fresh = () => ({sent: 0, drops: 0, mask: null, compositeMs: null, outputFrames: 0, gpuFrames: 0, liveSince: performance.now(), backgroundFrames: 0, backgroundDrops: 0});
+  const fresh = () => ({sent: 0, drops: 0, mask: null, compositeMs: null, outputFrames: 0, gpuFrames: 0, liveSince: performance.now(), backgroundFrames: 0, backgroundDrops: 0, dbg: null});
   const stats = {...fresh(), overlay: {enabled: false, blend: null, width: null, height: null, encodeMs: null, gpuMs: null}, props: null};
   // Head-locked props: {id -> {opts, bitmap | glb}}; the face tracker starts on the first setProp.
   const props = new Map();
@@ -168,7 +168,7 @@ export async function createVideoEffects({
     // at most every 33 ms, and only when it moved (or to land exactly on 0 so the flame returns to its idle loop)
     if (!force && (now - audioLevel.sentAt < 33 || (Math.abs(level - audioLevel.sent) < 0.01 && !(level === 0 && audioLevel.sent !== 0)))) return;
     audioLevel.sent = level; audioLevel.sentAt = now; audioLevel.sends++;
-    Promise.all([active, pending].filter(p => p?.prepared).map(p => p.client.request('props', {op: 'set', prop: {level}}))).catch(() => {});
+    Promise.all([active, pending].filter(p => p?.prepared).map(p => propsRequest(p, {op: 'set', prop: {level}}))).catch(() => {});
   };
   const stopFollow = () => { clearInterval(audioLevel.timer); audioLevel.follower?.close(); Object.assign(audioLevel, {timer: null, follower: null, source: null, db: null}); };
   const propStats = () => ({audio: {following: Boolean(audioLevel.follower), source: audioLevel.source, level: Math.round(audioLevel.level * 1000) / 1000, db: audioLevel.db === null ? null : Math.round(audioLevel.db * 10) / 10, sends: audioLevel.sends},
@@ -282,13 +282,29 @@ export async function createVideoEffects({
   };
   // Props: copy every prop (and the on/off flag) into a worker, e.g. a new one after setModel.
   const propPayload = async entry => ({...entry.opts, bitmap: entry.bitmap ? await createImageBitmap(entry.bitmap) : undefined, glb: entry.glb ? entry.glb.slice(0) : undefined});
+  // Load-time pass (1 Dec 2026): the first 'props' request builds the prop pass in the worker (shader fetch + 9 pipelines). Props
+  // loading in parallel must not each race to build it, so every pipeline gets one init promise that all 'props' requests await;
+  // warmProps() builds it ahead of time (disabled, so the compositor still skips unchanged frames) and the first real request
+  // flips the enabled flag to propsEnabled. worker.js is unchanged.
+  const propsInit = new WeakMap();
+  const ensureProps = (p, enabled = propsEnabled) => {
+    let i = propsInit.get(p);
+    if (!i) { i = {enabled, promise: p.client.request('props', {op: 'enabled', enabled, canonical})}; propsInit.set(p, i); i.promise.catch(() => propsInit.delete(p)); }
+    return i;
+  };
+  const propsRequest = async (p, payload, transfer) => {
+    const i = ensureProps(p); await i.promise;
+    if (i.enabled !== propsEnabled) { i.enabled = propsEnabled; await p.client.request('props', {op: 'enabled', enabled: propsEnabled, canonical}); }
+    return p.client.request('props', payload, transfer);
+  };
   const propsTo = async p => {
-    await p.client.request('props', {op: 'enabled', enabled: propsEnabled, canonical});
+    const i = ensureProps(p); await i.promise;
+    if (i.enabled !== propsEnabled) { i.enabled = propsEnabled; await p.client.request('props', {op: 'enabled', enabled: propsEnabled, canonical}); }
     for (const entry of props.values()) {
       const prop = await propPayload(entry);
       await p.client.request('props', {op: 'set', prop}, [prop.bitmap, prop.glb].filter(Boolean));
     }
-    if (reactiveProps()) await p.client.request('props', {op: 'set', prop: {level: audioLevel.level}});
+    if (reactiveProps()) await propsRequest(p, {op: 'set', prop: {level: audioLevel.level}});
   };
   function propError(error) {
     const message = `Props: ${error?.message || error}. The video continues without that prop.`;
@@ -297,6 +313,10 @@ export async function createVideoEffects({
     return error;
   }
   const wantsFace = () => faceDebug || (propsEnabled && [...props.values()].some(e => e.opts.enabled));
+  // Clown batch: a facepaint prop needs all landmarks every tracked frame (the face worker drops them unless asked: its
+  // 'debug' flag), smoothed here (props.mjs smoothLandmarks) and sent with the head to the video worker.
+  const wantsPaint = () => propsEnabled && [...props.values()].some(e => e.opts.enabled && e.opts.type === 'facepaint');
+  let paintLandmarks = null;
   const sendHead = head => Promise.all([active, pending].filter(p => p?.prepared).map(p => p.client.request('propHead', {head}))).catch(() => {});
   function startFace() {
     if (faceTracker) return faceTracker.ready;
@@ -304,10 +324,13 @@ export async function createVideoEffects({
     faceTracker = createFaceTracker({
       // face.urls.landmarkerUrl overrides the variant's file; then set face.options.session.landmarkerSize to match its input.
       urls: {...FACE_ASSETS, landmarkerUrl: faceUrl(variant.file), ...(face.urls ?? {})},
-      options: {...(face.options ?? {}), session: {landmarkerSize: variant.size, ...(face.options?.session ?? {})}, debug: faceDebug}, log,
+      options: {...(face.options ?? {}), session: {landmarkerSize: variant.size, ...(face.options?.session ?? {})}, debug: faceDebug || wantsPaint()}, log,
       onHead: (head, dims) => {
         const mapped = mapHeadToOutput(head, {...dims, videoW: video.videoWidth, videoH: video.videoHeight, outW: size.width, outH: size.height});
         if (mapped.tracked !== tracked) { tracked = mapped.tracked; onEvent({type: 'proptracking', tracked}); }
+        const lm = mapped.tracked && wantsPaint() ? mapLandmarksToOutput(head, {...dims, videoW: video.videoWidth, videoH: video.videoHeight, outW: size.width, outH: size.height}) : null;
+        paintLandmarks = lm ? smoothLandmarks(paintLandmarks, lm.landmarks, mapped.frame.faceWidth) : null;
+        if (paintLandmarks) mapped.landmarks = paintLandmarks;
         sendHead(mapped);
         if (faceDebug) onEvent({type: 'facedebug', face: mapLandmarksToOutput(head, {...dims, videoW: video.videoWidth, videoH: video.videoHeight, outW: size.width, outH: size.height})});
       },
@@ -315,7 +338,7 @@ export async function createVideoEffects({
     });
     return faceTracker.start().then(async info => {
       canonical = info.canonical;
-      await Promise.all([active, pending].filter(p => p?.prepared).map(p => p.client.request('props', {op: 'state', canonical})));
+      await Promise.all([active, pending].filter(p => p?.prepared).map(p => propsRequest(p, {op: 'state', canonical})));
       return info;
     });
   }
@@ -364,7 +387,7 @@ export async function createVideoEffects({
       try {
         const bitmap = await createImageBitmap(video);
         if (!live) return bitmap.close();
-        if (faceTracker && wantsFace()) faceTracker.offer(video, video.videoWidth, video.videoHeight);   // props: drop-if-busy, every 2nd frame
+        if (faceTracker && wantsFace()) { faceTracker.setDebug(faceDebug || wantsPaint()); faceTracker.offer(video, video.videoWidth, video.videoHeight); }   // props: drop-if-busy, every 2nd frame
         const reply = await sendFrame(p, bitmap);
         if (p === active) { stats.sent++; stats.gpuFrames = reply.gpuFrames; if (reply.dropped) stats.drops++; else if (stamp) shownMeta = stamp; }
       } catch (error) { if (live && p === active) { onEvent({type: 'fatal', message: `Stopped: ${error.message || error}`}); stop(); return; } }
@@ -533,12 +556,15 @@ export async function createVideoEffects({
         opts = normaliseProp(spec, prev?.opts);
         const source = spec.bitmap ?? spec.src ?? spec.url ?? (prev ? undefined : BUILTIN_PROPS[opts.id]?.src);
         if (source === undefined && !prev) throw new Error(`setProp "${opts.id}" needs bitmap, url or src the first time`);
+        if (opts.enabled && propsEnabled) startFace().catch(() => {});   // load-time pass: the tracker (models + wasm) loads while the assets download, not after
         if (source !== undefined) {
           if (opts.type === 'mesh') {
             const url = propAsset(source);
+            performance.mark(`fx-prop-start:${opts.id}`);
             const response = await fetch(url).catch(error => { throw new Error(`could not fetch ${url}: ${error.message || error}`); });
             if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
             glb = await response.arrayBuffer();
+            performance.measure(`fx-prop-fetch:${opts.id}`, `fx-prop-start:${opts.id}`);   // load timing (download), read by the perf harness
           } else bitmap = await decodeLogo(propAsset(source));
         }
         const entry = {opts, bitmap: bitmap ?? (source === undefined ? prev?.bitmap : undefined), glb: glb ?? (source === undefined ? prev?.glb : undefined)};
@@ -547,7 +573,7 @@ export async function createVideoEffects({
         const send = source !== undefined;
         await Promise.all([active, pending].filter(p => p?.prepared).map(async p => {
           const prop = send ? await propPayload(entry) : {...opts};
-          return p.client.request('props', {op: 'set', prop, canonical}, send ? [prop.bitmap, prop.glb].filter(Boolean) : []);
+          return propsRequest(p, {op: 'set', prop, canonical}, send ? [prop.bitmap, prop.glb].filter(Boolean) : []);
         }));
       } catch (error) { throw propError(error); }
       log.info(`prop ${opts.id} set: ${opts.type}, ${opts.anchor}, scale ${opts.scale}${opts.render === 'flame' ? ', render flame (WGSL shader, sheet fallback)' : ''}${opts.animation ? `, sheet ${opts.animation.cols}x${opts.animation.rows} @ ${opts.animation.fps} fps` : ''}${opts.audioReactive?.enabled ? `, follows audio level (sensitivity ${opts.audioReactive.sensitivity})` : ''}${opts.enabled ? '' : ' (disabled)'}`);
@@ -559,7 +585,7 @@ export async function createVideoEffects({
     async clearProp(id) {
       if (id === undefined || id === null) { for (const e of props.values()) e.bitmap?.close?.(); props.clear(); }
       else { props.get(id)?.bitmap?.close?.(); props.delete(id); }
-      await Promise.all([active, pending].filter(p => p?.prepared).map(p => p.client.request('props', {op: 'clear', id: id ?? undefined})));
+      await Promise.all([active, pending].filter(p => p?.prepared).map(p => propsRequest(p, {op: 'clear', id: id ?? undefined})));
     },
     /** Audio-reactive props: set the live level by hand (0..1, already smoothed). Flame props with audioReactive.enabled use
      *  it; others ignore it. Stops followAudioLevel. */
@@ -603,6 +629,15 @@ export async function createVideoEffects({
       log.info(`face landmarker: ${FACE_LANDMARKERS[kind].label}`);
       return kind;
     },
+    /** Load-time pass: build the prop pass in the video worker ahead of the first setProp (shader fetch + pipeline compile, ~30 ms
+     *  on a desktop, more on a phone), disabled until a prop is set. {face: true} also starts the face tracker (models + wasm) now.
+     *  Safe to call any time, any number of times; resolves when ready, never rejects (a failure surfaces on the first setProp). */
+    async warmProps({face: withFace = false} = {}) {
+      try {
+        await Promise.all([active, pending].filter(p => p?.prepared).map(p => ensureProps(p, false).promise));
+        if (withFace) await startFace();
+      } catch { /* the first setProp reports it */ }
+    },
     /** The props set with setProp (normalised options). */
     get props() { return [...props.values()].map(e => e.opts); },
     /** Flip a pass on or off on the next frame, with no re-upload and no rebuild. Passes: 'overlay', 'props'. */
@@ -610,7 +645,7 @@ export async function createVideoEffects({
       if (!PASSES.includes(pass)) throw new RangeError(`setEnabled: unknown pass "${pass}" (known: ${PASSES.join(', ')})`);
       if (pass === 'props') {
         propsEnabled = Boolean(enabled);
-        await Promise.all([active, pending].filter(p => p?.prepared).map(p => p.client.request('props', {op: 'enabled', enabled: propsEnabled, canonical})));
+        await Promise.all([active, pending].filter(p => p?.prepared).map(p => propsRequest(p, {op: 'enabled', enabled: propsEnabled, canonical})));
         if (wantsFace()) startFace().catch(() => {});
         return;
       }

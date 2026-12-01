@@ -31,10 +31,10 @@ const head = {tracked: true, frame: {anchors: {forehead: [640, 200], eyes: [640,
   pose: {R: [1, 0, 0, 0, -1, 0, 0, 0, -1], t: [0, 0, 60]}, camera: {focal: 1280, cx: 640, cy: 360}};
 const glb = name => readFileSync(new URL(`../public/props/${name}.glb`, import.meta.url));
 
-test('four pipelines at create; a sticker uploads once; patches and toggles do not re-upload', async () => {
+test('nine pipelines at create (clown batch: behind-the-person x2, face paint, fur; angine: mesh depth); a sticker uploads once; patches and toggles do not re-upload', async () => {
   const d = device();
   const pass = await PropPass.create(d, 'bgra8unorm', 1280, 720);
-  assert.deepEqual(d.log.pipelines, ['props sticker', 'props mesh opaque', 'props mesh blend', 'props face occluder']);
+  assert.deepEqual(d.log.pipelines, ['props sticker', 'props mesh opaque', 'props mesh blend', 'props face occluder', 'props mesh behind person', 'props mesh behind person blend', 'props face paint', 'props fur', 'props mesh depth']);
   const st = pass.set({id: 'party-hat', bitmap: {width: 256, height: 320}});
   assert.equal(d.log.uploads, 1); assert.equal(st.props[0].resident, true);
   pass.set({id: 'party-hat', scale: 1.5});

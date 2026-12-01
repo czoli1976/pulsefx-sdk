@@ -9,17 +9,22 @@
 @@ -11 +13 @@ const modulesReady = Promise.all([
 -  ({model, modelUrl, rvmScale, formatR, holdsUncertainMask, runsF16, sharesDeviceByDefault} = models);
 +  ({model, modelUrl, cacheKey, rvmScale, formatR, holdsUncertainMask, runsF16, sharesDeviceByDefault} = models);
-@@ -32,0 +35,2 @@ const post = message => postMessage(message);
+@@ -27,0 +30,4 @@ let lastPresented = null;
++// Last mask / view / refine that were actually drawn to the canvas (skip unchanged composites when Motion is off).
++let lastPresentedMaskId = -1;
++let lastDrawnRefine = null;
++let lastDrawnView = null;
+@@ -32,0 +39,2 @@ const post = message => postMessage(message);
 +// fx-sdk adaptation: diagnostics go to the page's SDK logger (fx-core/logger.mjs) as {log: {level, message, data}}.
 +const log = (level, message, data) => post({log: {level, message, data}});
-@@ -38,2 +42,4 @@ async function wasm() {
+@@ -38,2 +46,4 @@ async function wasm() {
 -    const loaded = await import('./pkg/pixel_lab_web.js');
 -    await loaded.default({module_or_path: new URL('./pkg/pixel_lab_web_bg.wasm', import.meta.url)});
 +    // fx-sdk adaptation: the wasm is compiled by fx-core/load-wasm.mjs (Cache Storage 'fx-wasm' keyed by models.json wasm sha256,
 +    // MIME-resilient streaming compile) and handed to the unchanged glue as a WebAssembly.Module.
 +    const [loaded, {loadWasm}, {MANIFEST}] = await Promise.all([import('./pkg/pixel_lab_web.js'), import('../fx-core/load-wasm.mjs'), stamped('models.mjs')]);
 +    await loaded.default({module_or_path: await loadWasm(new URL('./pkg/pixel_lab_web_bg.wasm', import.meta.url), {sha256: MANIFEST.wasm?.['pixel_lab_web_bg.wasm']?.sha256, log})});
-@@ -45,0 +52,17 @@ async function wasm() {
+@@ -45,0 +56,17 @@ async function wasm() {
 +// fx-sdk adaptation (listed): same Cache API cache ('pixel-lab-models') and the same streamed download, with
 +//  - the cache key taken from the manifest's unique `file` (cacheKey), so the two MediaPipe `model.onnx` files never
 +//    share a key; an entry PixelLab stored under its URL is found once, verified and moved to the new key;
@@ -37,7 +42,7 @@
 +  log('error', `${m.name}: sha256 mismatch (${where}): got ${hex.slice(0, 12)}…, models.json says ${m.sha256.slice(0, 12)}…`, {model: m.id, got: hex, expected: m.sha256});
 +  return false;
 +}
-@@ -48,5 +71,27 @@ async function download(m) {
+@@ -48,5 +75,27 @@ async function download(m) {
 -  const cache = await caches.open('pixel-lab-models').catch(() => null);
 -  const cached = await cache?.match(url);
 -  if (cached) return new Uint8Array(await cached.arrayBuffer());
@@ -70,32 +75,129 @@
 +  log('info', `${m.name}: not cached, downloading ${(m.bytes / 1e6).toFixed(1)} MB`, {model: m.id});
 +  const response = await fetch(url).catch(error => { throw fail(`${m.name}: download failed: ${error?.message || error}`); });
 +  if (!response.ok) throw fail(`${url}: HTTP ${response.status}`);
-@@ -55 +100 @@ async function download(m) {
+@@ -55 +104 @@ async function download(m) {
 -  let loaded = 0;
 +  let loaded = 0, decile = 0;
-@@ -58 +103 @@ async function download(m) {
+@@ -58 +107 @@ async function download(m) {
 -    const stalled = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`${m.name}: download stalled at ${(loaded / 1e6).toFixed(1)} MB`)), DOWNLOAD_STALL_MS)));
 +    const stalled = new Promise((_, reject) => (timer = setTimeout(() => reject(fail(`${m.name}: download stalled at ${(loaded / 1e6).toFixed(1)} MB`)), DOWNLOAD_STALL_MS)));
-@@ -61 +106 @@ async function download(m) {
+@@ -61 +110 @@ async function download(m) {
 -    if (loaded + value.length > bytes.length) throw new Error(`${m.name}: more bytes than expected`);
 +    if (loaded + value.length > bytes.length) throw fail(`${m.name}: more bytes than expected`);
-@@ -64,0 +110,2 @@ async function download(m) {
+@@ -64,0 +114,2 @@ async function download(m) {
 +    const d = Math.floor((loaded / m.bytes) * 10);
 +    if (d > decile) { decile = d; log('debug', `${m.name}: ${(loaded / 1e6).toFixed(1)} / ${(m.bytes / 1e6).toFixed(1)} MB (${d * 10}%)`, {model: m.id}); }
-@@ -66,2 +113,4 @@ async function download(m) {
+@@ -66,2 +117,4 @@ async function download(m) {
 -  if (loaded !== m.bytes) throw new Error(`${m.name}: got ${loaded} bytes, expected ${m.bytes}`);
 -  await cache?.put(url, new Response(bytes)).catch(() => {});
 +  if (loaded !== m.bytes) throw fail(`${m.name}: got ${loaded} bytes, expected ${m.bytes}`);
 +  log('info', `${m.name}: download complete (${(loaded / 1e6).toFixed(1)} MB)`, {model: m.id});
 +  if (!(await verified(m, bytes, 'download'))) throw fail(`${m.name}: refusing to load a file that failed the SHA-256 check`);
 +  await cache?.put(key, new Response(bytes)).catch(error => log('warn', `${m.name}: could not store in the cache: ${error?.message || error}`, {model: m.id}));
-@@ -160 +209 @@ function present(drawn) {
+@@ -79,0 +133,15 @@ function audit(runner) {
++// Pack an RGBA mask to r8unorm on the tract device before the CPU readback.
++const MASK_PACK_WGSL = `
++@vertex fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
++  var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
++  return vec4f(p[vi], 0.0, 1.0);
++}
++@group(0) @binding(0) var src: texture_2d<f32>;
++@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
++  let dims = vec2i(textureDimensions(src));
++  let coord = min(vec2i(pos.xy), dims - vec2i(1, 1));
++  let m = textureLoad(src, coord, 0).r;
++  return vec4f(m, 0.0, 0.0, 1.0);
++}
++`;
++
+@@ -86 +154,2 @@ class MaskRelay {
+-    this.bytesPerRow = Math.ceil(width * 4 / 256) * 256;
++    // r8unorm readback: one byte per texel; WebGPU requires bytesPerRow multiple of 256.
++    this.bytesPerRow = Math.ceil(width / 256) * 256;
+@@ -87,0 +157,15 @@ class MaskRelay {
++    this.packed = tractDevice.createTexture({
++      size: [width, height], format: 'r8unorm',
++      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING,
++    });
++    const module = tractDevice.createShaderModule({code: MASK_PACK_WGSL});
++    this.packPipeline = tractDevice.createRenderPipeline({
++      layout: 'auto',
++      vertex: {module, entryPoint: 'vs'},
++      fragment: {module, entryPoint: 'fs', targets: [{format: 'r8unorm'}]},
++      primitive: {topology: 'triangle-list'},
++    });
++    this.packBindGroup = tractDevice.createBindGroup({
++      layout: this.packPipeline.getBindGroupLayout(0),
++      entries: [{binding: 0, resource: source.createView()}],
++    });
+@@ -90 +174 @@ class MaskRelay {
+-  // Run tract on the latest frame; resolves once the mask is copied.
++  // Run tract on the latest frame; resolves once the packed r8unorm mask is copied.
+@@ -96,2 +180,14 @@ class MaskRelay {
+-      const encoder = tractDevice.createCommandEncoder({label: 'mask readback'});
+-      encoder.copyTextureToBuffer({texture: this.source}, {buffer: this.staging, bytesPerRow: this.bytesPerRow}, [this.width, this.height]);
++      const encoder = tractDevice.createCommandEncoder({label: 'mask pack+readback'});
++      const pass = encoder.beginRenderPass({
++        colorAttachments: [{
++          view: this.packed.createView(),
++          loadOp: 'clear',
++          storeOp: 'store',
++          clearValue: {r: 0, g: 0, b: 0, a: 1},
++        }],
++      });
++      pass.setPipeline(this.packPipeline);
++      pass.setBindGroup(0, this.packBindGroup);
++      pass.draw(3);
++      pass.end();
++      encoder.copyTextureToBuffer({texture: this.packed}, {buffer: this.staging, bytesPerRow: this.bytesPerRow}, [this.width, this.height]);
+@@ -155,0 +252,3 @@ function present(drawn) {
++  lastPresentedMaskId = composer?.maskFrameId ?? lastPresentedMaskId;
++  lastDrawnRefine = shown?.refine ?? lastDrawnRefine;
++  lastDrawnView = shown?.view ?? lastDrawnView;
+@@ -160 +259 @@ function present(drawn) {
 -    post({compositeMs: performance.now() - submitted, advanced, warped: drawn.warped, held: drawn.held, synced: drawn.synced});
 +    post({compositeMs: performance.now() - submitted, advanced, warped: drawn.warped, held: drawn.held, synced: drawn.synced, overlay: drawn.overlay, props: drawn.props});
-@@ -258 +307 @@ async function command(type, payload) {
+@@ -163,0 +263,20 @@ function present(drawn) {
++// Motion off: the held mask picture is unchanged until a new mask lands (showMask draws those).
++function holdStillBlending() {
++  if (!composer?.hold) return false;
++  return composer.smoothedMaskId !== composer.maskFrameId || !composer.holdRead;
++}
++function propsOrOverlayNeedRedraw() {
++  // Head-locked props move every frame; a static overlay on an unchanged held picture does not.
++  if (composer?.props?.enabled) return true;
++  return false;
++}
++function canSkipRepeatComposite({refine, view}) {
++  if (motion) return false;
++  if (lastPresented == null || composer.maskFrameId < 0) return false;
++  if (composer.maskFrameId !== lastPresentedMaskId) return false;
++  if (holdStillBlending()) return false;
++  if (propsOrOverlayNeedRedraw()) return false;
++  if (refine !== lastDrawnRefine || view !== lastDrawnView) return false;
++  return true;
++}
++
+@@ -183 +302 @@ async function command(type, payload) {
+-    post({status: `Preparing ${m.name} on WebGPU…`});
++    post({prepare: 0.1, status: `Preparing ${m.name} on WebGPU…`});
+@@ -187,0 +307 @@ async function command(type, payload) {
++    post({prepare: 0.55, status: `Preparing ${m.name} on WebGPU…`});
+@@ -211 +331,2 @@ async function command(type, payload) {
+-      target = device.createTexture({size: [width, height], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
++      // The compositor samples mask `.r`; the relay packs to r8unorm before readback/upload.
++      target = device.createTexture({size: [width, height], format: 'r8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
+@@ -213,0 +335 @@ async function command(type, payload) {
++    post({prepare: 0.8, status: `Preparing ${m.name} on WebGPU…`});
+@@ -214,0 +337 @@ async function command(type, payload) {
++    post({prepare: 1, status: `Preparing ${m.name} on WebGPU…`});
+@@ -222,0 +346,2 @@ async function command(type, payload) {
++    lastPresentedMaskId = -1;
++    lastDrawnRefine = lastDrawnView = null;
+@@ -258 +383 @@ async function command(type, payload) {
 -      else composer.setBlur(payload.blur);
 +      else composer.setBlur(payload.blur, payload.strength);
-@@ -264,0 +314,30 @@ async function command(type, payload) {
+@@ -264,0 +390,30 @@ async function command(type, payload) {
 +  // fx-sdk adaptation (listed): a video background frame goes through PixelLab's image path; setImage({video: true})
 +  // reads the ambient colour back only every 15th frame.
 +  if (type === 'backgroundFrame') {
@@ -126,3 +228,8 @@
 +    composer.props?.setHead(payload.head);
 +    return {};
 +  }
+@@ -282,0 +438,4 @@ async function command(type, payload) {
++    // With Motion off, skip redrawing an identical held picture; uploadFrame and infer still run.
++    if (canSkipRepeatComposite({refine: payload.refine, view: payload.view})) {
++      return {gpuFrames, inferring: mask.busy, warped: false, held: true, synced: false, skippedRepeat: true};
++    }

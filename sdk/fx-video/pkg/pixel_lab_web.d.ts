@@ -38,6 +38,12 @@ export class Segmenter {
      */
     run(canvas: OffscreenCanvas): void;
     /**
+     * One profiled run: per-kernel GPU milliseconds from timestamp queries.
+     * A profiled run uses one compute pass per dispatch, so the sum is not the
+     * unprofiled frame cost. Compare labels across calls.
+     */
+    run_profiled(canvas: OffscreenCanvas): Promise<string>;
+    /**
      * Use a different downsample factor without restarting the camera.
      *
      * The first time a factor is used, its network is built. A factor already built in this
@@ -46,6 +52,12 @@ export class Segmenter {
      */
     set_ratio(ratio: number): number;
 }
+
+/**
+ * Lets tract use the GPU's matrix units, where the browser has them. Call it before the first
+ * [`Segmenter`] is created: the GPU device is asked for them once.
+ */
+export function use_cooperative_matrices(): void;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
@@ -58,12 +70,14 @@ export interface InitOutput {
     readonly segmenter_graph: (a: number) => [number, number];
     readonly segmenter_mask_texture: (a: number) => any;
     readonly segmenter_run: (a: number, b: any) => [number, number];
+    readonly segmenter_run_profiled: (a: number, b: any) => any;
     readonly segmenter_set_ratio: (a: number, b: number) => [number, number, number];
-    readonly wasm_bindgen_dad83ba9b14f2207___convert__closures_____invoke___js_sys_724760e39eb161c0___Function_fn_wasm_bindgen_dad83ba9b14f2207___JsValue_____wasm_bindgen_dad83ba9b14f2207___sys__Undefined___js_sys_724760e39eb161c0___Function_fn_wasm_bindgen_dad83ba9b14f2207___JsValue_____wasm_bindgen_dad83ba9b14f2207___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
-    readonly wasm_bindgen_dad83ba9b14f2207___convert__closures_____invoke___wasm_bindgen_dad83ba9b14f2207___JsValue__core_d941ad8722425d2e___result__Result_____wasm_bindgen_dad83ba9b14f2207___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_dad83ba9b14f2207___convert__closures_____invoke___wasm_bindgen_dad83ba9b14f2207___sys__JsNullable_wgpu_cecf415e4a450e1c___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_d941ad8722425d2e___result__Result_____wasm_bindgen_dad83ba9b14f2207___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_dad83ba9b14f2207___convert__closures_____invoke___wasm_bindgen_dad83ba9b14f2207___sys__JsNullable_wgpu_cecf415e4a450e1c___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_d941ad8722425d2e___result__Result_____wasm_bindgen_dad83ba9b14f2207___JsError___true__10: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_dad83ba9b14f2207___convert__closures_____invoke___wasm_bindgen_dad83ba9b14f2207___sys__JsNullable_wgpu_cecf415e4a450e1c___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_d941ad8722425d2e___result__Result_____wasm_bindgen_dad83ba9b14f2207___JsError___true__11: (a: number, b: number, c: any) => [number, number];
+    readonly use_cooperative_matrices: () => [number, number];
+    readonly wasm_bindgen_4ecbc8f8d02c73f___convert__closures_____invoke___js_sys_a24496bbeb54b495___Function_fn_wasm_bindgen_4ecbc8f8d02c73f___JsValue_____wasm_bindgen_4ecbc8f8d02c73f___sys__Undefined___js_sys_a24496bbeb54b495___Function_fn_wasm_bindgen_4ecbc8f8d02c73f___JsValue_____wasm_bindgen_4ecbc8f8d02c73f___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
+    readonly wasm_bindgen_4ecbc8f8d02c73f___convert__closures_____invoke___wasm_bindgen_4ecbc8f8d02c73f___JsValue__core_9b3796e30d99ddb7___result__Result_____wasm_bindgen_4ecbc8f8d02c73f___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_4ecbc8f8d02c73f___convert__closures_____invoke___wasm_bindgen_4ecbc8f8d02c73f___sys__JsNullable_wgpu_5044895468e23061___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_9b3796e30d99ddb7___result__Result_____wasm_bindgen_4ecbc8f8d02c73f___JsError___true_: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_4ecbc8f8d02c73f___convert__closures_____invoke___wasm_bindgen_4ecbc8f8d02c73f___sys__JsNullable_wgpu_5044895468e23061___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_9b3796e30d99ddb7___result__Result_____wasm_bindgen_4ecbc8f8d02c73f___JsError___true__12: (a: number, b: number, c: any) => [number, number];
+    readonly wasm_bindgen_4ecbc8f8d02c73f___convert__closures_____invoke___wasm_bindgen_4ecbc8f8d02c73f___sys__JsNullable_wgpu_5044895468e23061___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_9b3796e30d99ddb7___result__Result_____wasm_bindgen_4ecbc8f8d02c73f___JsError___true__13: (a: number, b: number, c: any) => [number, number];
     readonly __wbindgen_malloc_command_export: (a: number, b: number) => number;
     readonly __wbindgen_realloc_command_export: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free_command_export: (a: number, b: number, c: number) => void;

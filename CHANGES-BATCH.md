@@ -400,3 +400,16 @@ Items 1 and 2 of `TRACT_IMPROVEMENTS.md` are merged upstream and now used. Nothi
 - **Wasm:** `fx_tract_pulse.wasm` 18031338 bytes (was 17394966, +636372), sha256 `19eb035cb97729c2966e29ac65eb271ca505412dbd1778cb3f83b58a459712f5`; `fx_tract_wasm.wasm` 18025050 bytes (was 16018417, +2006633: it now links tract-pulse for the streaming Istft), sha256 `71f7fb519473e1d37e8187bc991116e79dd7b1ba5d38f9649ec9c2efce1b3484`. Manifests updated (`sdk/fx-audio/models.json`, `sdk/fx-inference/models.json`).
 - **Tests:** new `sdk/fx-audio/tractapi.test.mjs` (5: Istft vs the old JS formulas for the four window/norm pairs the SDK uses at N 320/512/960/1024 (≤ 2e-6 relative), session state round trip and plan check, snapshot/restore on real audio for gtcrn-16k and dfn3-48k, no JS irfft/OLA left), Rust `tests/tractapi.rs` (4). Box: SDK suite 326/326 (was 321/321 for this tree with the old code); cargo 3 + 4 pass; `headless-models.mjs` 13/13 checks, all 15 enabled models active with no load error.
 - **Backups:** `*.bak-tractapi`.
+
+## 30 Nov 2026 — iPhone Safari fps drop: inference duty cycle
+
+**Cause (measured on iPhone 16 Plus Safari, 1280×720):** continuous back-to-back masks saturate the GPU; `maskQueueMs` climbs ~2× after a few seconds while live GPUBuffer/wasm counts stay flat; idle without destroy recovers. Not the November texture leak; not a one-time shader compile.
+
+**Duty-cycle attempt (rejected on phone):** soft budget 28 ms + 400 ms recovery pulses engaged immediately on RVM (`recoverPulses` ≈ mask count, outFps ~8–15). Reverted.
+
+**Adaptive R (rejected by owner):** removed; R stays auto.
+
+**Contention skip (rejected on phone, contend1):** skipping compositor draws while `mask.busy` left `maskQueueMs` climbing (about 36 ms to 60+ ms) and output about 28 fps to 17 fps. `compositeMs` stayed about 9–15 ms. Removed.
+
+**f16 accumulation (on the phone, not yet measured):** the fp16 RVM file was prepared with f32 conv/matmul accumulators. Local wasm from 7585828, built on this Mac in 2m 01s (68 crates), sets `TRACT_WGPU_ALLOW_F16_ACCUMULATION` while that fp16 graph is prepared. fp32 RVM is unchanged. Ratio stays auto. `pixel_lab_web_bg.wasm` 27747363 bytes, sha256 `9ab8d46cc7ea28d60057eb6faf64de70129f37acb45ea4b3e7cb042678ff41ed`.
+

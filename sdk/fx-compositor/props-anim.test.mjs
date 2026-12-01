@@ -8,7 +8,7 @@ const pack = JSON.parse(readFileSync(new URL('../public/props/packs/neon-abstrac
 const base = '/public/props/packs/neon-abstract/';
 
 test('defaults: render image, no animation, no flame; existing props unchanged', () => {
-  assert.deepEqual(PROP_RENDERS, ['image', 'flame']);
+  assert.deepEqual(PROP_RENDERS, ['image', 'flame', 'fur']);   // 'fur': clown wig v2 (1 Dec 2026)
   const p = normaliseProp({id: 'party-hat'});
   assert.equal(p.render, 'image'); assert.equal(p.animation, null); assert.equal(p.flame, null);
   assert.equal(PROP_DEFAULTS.render, 'image');

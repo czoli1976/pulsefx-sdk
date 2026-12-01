@@ -42,7 +42,7 @@ async function command(type, payload) {
     const lmSize = session.landmarkerSize, det = new OffscreenCanvas(128, 128), crop = new OffscreenCanvas(lmSize, lmSize);
     canvases = {det, crop, detCtx: det.getContext('2d', {willReadFrequently: true}), cropCtx: crop.getContext('2d', {willReadFrequently: true})};
     return {loadMs: performance.now() - started, fetchMs: fetched - started, prepareMs: performance.now() - fetched,
-      landmarkerSize: lmSize, canonical: {vertices: session.canonical.vertices, triangles: session.canonical.triangles}};
+      landmarkerSize: lmSize, canonical: {vertices: session.canonical.vertices, triangles: session.canonical.triangles, uvs: session.canonical.uvs}};
   }
   if (type === 'track') {
     const {bitmap, t, debug} = payload;

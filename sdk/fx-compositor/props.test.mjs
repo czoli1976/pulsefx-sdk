@@ -15,7 +15,8 @@ test('normaliseProp: built-in defaults, patches keep earlier values, clear error
   assert.throws(() => normaliseProp({}), TypeError);
   assert.throws(() => normaliseProp({id: 'x', anchor: 'ear'}), RangeError);
   assert.throws(() => normaliseProp({id: 'x', blend: 'multiply'}), /not built yet/);
-  assert.throws(() => normaliseProp({id: 'x', occludeByMask: 'behind'}), /not built yet/);
+  assert.throws(() => normaliseProp({id: 'x', occludeByMask: 'behind'}), /3D \(mesh\) props only/);   // built for 3D props (clown batch)
+  assert.throws(() => normaliseProp({id: 'x', occludeByMask: 'front'}), /not built yet/);
   assert.throws(() => normaliseProp({id: 'x', opacity: 2}), RangeError);
   assert.throws(() => normaliseProp({id: 'x', scale: 0}), RangeError);
   assert.throws(() => normaliseProp({id: 'x', offset: {x: NaN}}), RangeError);

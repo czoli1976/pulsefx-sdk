@@ -30,7 +30,7 @@ test('loadPropPack: HTTP errors and non-packs reject; a bad entry is skipped wit
 test('listProps: built-ins first, then pack props tagged with the pack name (no spec internals)', () => {
   const pack = parsePropPack(json, '/p/');
   const all = listProps(pack);
-  assert.equal(all.filter(p => p.source === 'builtin').length, 5); assert.equal(all.filter(p => p.source === 'neon-abstract').length, 7);
+  assert.equal(all.filter(p => p.source === 'builtin').length, 15);   // 5 + the clown batch's 3 + the angine batch's 7 assert.equal(all.filter(p => p.source === 'neon-abstract').length, 7);
   assert.equal(all.at(-1).id, 'tract-logo'); assert.equal(all.at(-1).spec, undefined);
-  assert.equal(listProps().length, 5);
+  assert.equal(listProps().length, 15);
 });

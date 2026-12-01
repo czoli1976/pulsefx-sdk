@@ -9,12 +9,29 @@
 // Audio flame batch (29 Nov 2026): set({level}) with no id stores the live audio level (0..1; it rides the existing 'props' set
 // message, so worker.js is unchanged). Flame props with audioReactive.enabled react to it: the shader gets level + gains as
 // uniforms; the sheet fallback grows about its base and plays faster. Level 0 = the idle loop.
+// Clown batch (1 Dec 2026): (1) type 'facepaint' (shaders/face-paint.wgsl): one UV texture drawn on the live landmark mesh
+// (head.landmarks, output px, sent every tracked frame while a facepaint prop is on), first in the pass, no depth; (2)
+// occludeByMask 'behind' for 3D props (shaders/prop-behind.wgsl appended to prop.wgsl): encode(encoder, target, mask) receives
+// the person mask PixelLab's composite just used (one listed argument in compositor.js); (3) per-prop `specular`.
+// Clown wig v2 (1 Dec 2026): mesh props with render 'fur' (shaders/prop-fur.wgsl appended to prop.wgsl + prop-behind.wgsl): the
+// glb's base surface is drawn fur.shells times in ONE instanced draw; behind-the-person and the face occluder apply as before.
+// Angine batch (1 Dec 2026): (1) glb parts with an embedded baseColorTexture (glb.mjs `image`) are decoded with
+// createImageBitmap and bound as the albedo (prop.wgsl already samples binding 1; before this every part got the 1x1 white),
+// so set() returns a promise for such glbs; (2) parts named 'occluder*' draw depth only ('props mesh depth'), e.g. a head shape
+// that hides braids behind the head; (3) opts.spring (props.mjs springStep): the prop swings about its glb origin on a damped
+// spring, stepped once per encode.
+// Angine detail pass (1 Dec 2026): glb and face-paint textures are mipmapped (levels made with createImageBitmap resize, so no
+// extra pipeline) and sampled with mips + 4x anisotropy (prop.wgsl / prop-behind.wgsl / face-paint.wgsl use textureSample), so
+// 2048 px textures stay crisp up close and do not shimmer far away; face paint textures may be 2048 px.
 const stamp = new URL(import.meta.url).searchParams.get('stamp') || Date.now();
-const {normaliseProp, stickerPlacement, meshModel, projection, mat4Mul, mat4FromRt, canonicalAnchor, animationFrame, reactiveLevel, MAX_PROPS, MAX_STICKER_SIDE} = await import(`./props.mjs?stamp=${stamp}`);
+const {normaliseProp, stickerPlacement, meshModel, projection, mat4Mul, mat4FromRt, canonicalAnchor, animationFrame, reactiveLevel, MAX_PROPS, MAX_STICKER_SIDE,
+  facePaintTriangles, vertexNormals, facePaintVertices, behindEllipse, PAINT_VERTICES, springStep, springPoints, rotateAbout} = await import(`./props.mjs?stamp=${stamp}`);
 const {FlamePass} = await import(`./flame-pass.mjs?stamp=${stamp}`);
 const {parseGlb} = await import(`./glb.mjs?stamp=${stamp}`);
-const shader = name => fetch(new URL(`./shaders/${name}`, import.meta.url)).then(r => { if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`); return r.text(); });
+const shader = name => fetch(new URL(`./shaders/${name}?stamp=${stamp}`, import.meta.url)).then(r => { if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`); return r.text(); });
 const DEPTH = 'depth24plus';
+const MAX_PAINT_SIDE = 2048;   // face paint texture (Angine detail pass; stickers keep MAX_STICKER_SIDE)
+const mipLevels = (w, h) => Math.floor(Math.log2(Math.max(w, h))) + 1;
 // Light in camera space (x right, y down, z forward): from above-front-left; w = diffuse strength. Assumption.
 const LIGHT = [-0.3, -0.6, -0.75, 0.85];
 
@@ -28,28 +45,43 @@ export function reactiveSheetPlacement(opts, frame, aspect, L) {
 
 export class PropPass {
   static async create(device, format, width, height, canonical) {
-    const [stickerCode, propCode, occCode] = await Promise.all([shader('prop-sticker.wgsl'), shader('prop.wgsl'), shader('prop-occluder.wgsl')]);
+    const t0 = performance.now();
+    const [stickerCode, propCode, occCode, paintCode, behindCode, furCode] = await Promise.all([shader('prop-sticker.wgsl'), shader('prop.wgsl'), shader('prop-occluder.wgsl'), shader('face-paint.wgsl'), shader('prop-behind.wgsl'), shader('prop-fur.wgsl')]);
     const depthStencil = write => ({format: DEPTH, depthWriteEnabled: write, depthCompare: write === null ? 'always' : 'less'});
     const blend = {color: {srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add'}, alpha: {srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add'}};
     const sticker = device.createShaderModule({code: stickerCode}), prop = device.createShaderModule({code: propCode}), occ = device.createShaderModule({code: occCode});
     const meshVertex = {module: prop, entryPoint: 'vs', buffers: [{arrayStride: 32, attributes: [{shaderLocation: 0, offset: 0, format: 'float32x3'}, {shaderLocation: 1, offset: 12, format: 'float32x3'}, {shaderLocation: 2, offset: 24, format: 'float32x2'}]}]};
-    const [stickerPipe, meshOpaque, meshBlend, occPipe] = await Promise.all([
+    const behind = device.createShaderModule({code: `${propCode}\n${behindCode}`}), paint = device.createShaderModule({code: paintCode});
+    const behindVertex = {...meshVertex, module: behind};
+    const furModule = device.createShaderModule({code: `${propCode}\n${behindCode}\n${furCode}`});
+    const [stickerPipe, meshOpaque, meshBlend, occPipe, meshBehind, meshBehindBlend, paintPipe, furPipe, meshDepth] = await Promise.all([
       device.createRenderPipelineAsync({label: 'props sticker', layout: 'auto', vertex: {module: sticker, entryPoint: 'vs'}, fragment: {module: sticker, entryPoint: 'fs', targets: [{format, blend}]}, primitive: {topology: 'triangle-list'}, depthStencil: {format: DEPTH, depthWriteEnabled: false, depthCompare: 'always'}}),
       device.createRenderPipelineAsync({label: 'props mesh opaque', layout: 'auto', vertex: meshVertex, fragment: {module: prop, entryPoint: 'fs', targets: [{format, blend}]}, primitive: {topology: 'triangle-list', cullMode: 'none'}, depthStencil: depthStencil(true)}),
       device.createRenderPipelineAsync({label: 'props mesh blend', layout: 'auto', vertex: meshVertex, fragment: {module: prop, entryPoint: 'fs', targets: [{format, blend}]}, primitive: {topology: 'triangle-list', cullMode: 'none'}, depthStencil: depthStencil(false)}),
       device.createRenderPipelineAsync({label: 'props face occluder', layout: 'auto', vertex: {module: occ, entryPoint: 'vs', buffers: [{arrayStride: 12, attributes: [{shaderLocation: 0, offset: 0, format: 'float32x3'}]}]}, fragment: {module: occ, entryPoint: 'fs', targets: [{format, writeMask: 0}]}, primitive: {topology: 'triangle-list', cullMode: 'none'}, depthStencil: depthStencil(true)}),
+      device.createRenderPipelineAsync({label: 'props mesh behind person', layout: 'auto', vertex: behindVertex, fragment: {module: behind, entryPoint: 'fs_behind', targets: [{format, blend}]}, primitive: {topology: 'triangle-list', cullMode: 'none'}, depthStencil: depthStencil(true)}),
+      device.createRenderPipelineAsync({label: 'props mesh behind person blend', layout: 'auto', vertex: behindVertex, fragment: {module: behind, entryPoint: 'fs_behind', targets: [{format, blend}]}, primitive: {topology: 'triangle-list', cullMode: 'none'}, depthStencil: depthStencil(false)}),
+      device.createRenderPipelineAsync({label: 'props face paint', layout: 'auto', vertex: {module: paint, entryPoint: 'vs', buffers: [
+        {arrayStride: 12, attributes: [{shaderLocation: 0, offset: 0, format: 'float32x2'}, {shaderLocation: 1, offset: 8, format: 'float32'}]},
+        {arrayStride: 8, attributes: [{shaderLocation: 2, offset: 0, format: 'float32x2'}]}]},
+        fragment: {module: paint, entryPoint: 'fs', targets: [{format, blend}]}, primitive: {topology: 'triangle-list', cullMode: 'none'}, depthStencil: {format: DEPTH, depthWriteEnabled: false, depthCompare: 'always'}}),
+      device.createRenderPipelineAsync({label: 'props fur', layout: 'auto', vertex: {...meshVertex, module: furModule, entryPoint: 'vs_fur'}, fragment: {module: furModule, entryPoint: 'fs_fur', targets: [{format, blend}]}, primitive: {topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw'}, depthStencil: depthStencil(true)}),
+      device.createRenderPipelineAsync({label: 'props mesh depth', layout: 'auto', vertex: meshVertex, fragment: {module: prop, entryPoint: 'fs', targets: [{format, writeMask: 0}]}, primitive: {topology: 'triangle-list', cullMode: 'none'}, depthStencil: depthStencil(true)}),
     ]);
-    const pass = new PropPass(device, {stickerPipe, meshOpaque, meshBlend, occPipe}, width, height, canonical);
+    const tShaders = performance.now();
+    const pass = new PropPass(device, {stickerPipe, meshOpaque, meshBlend, occPipe, meshBehind, meshBehindBlend, paintPipe, furPipe, meshDepth}, width, height, canonical);
     pass.format = format;
+    pass.load.createMs = Math.round((performance.now() - t0) * 10) / 10;   // shader fetch + 9 pipelines
     return pass;
   }
 
   constructor(device, pipes, width, height, canonical) {
     Object.assign(this, {device, pipes, width, height});
     this.props = new Map();   // id -> {opts, kind, gpu...}
+    this.load = {createMs: 0, sets: {}};   // load timings (ms), surfaced in encode()'s result as `load`
     this.enabled = true;
     this.head = null;
-    this.sampler = device.createSampler({magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge'});
+    this.sampler = device.createSampler({magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', maxAnisotropy: 4, addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge'});
     this.white = device.createTexture({size: [1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
     device.queue.writeTexture({texture: this.white}, new Uint8Array([255, 255, 255, 255]), {bytesPerRow: 4}, [1, 1]);
     this.depth = device.createTexture({size: [width, height], format: DEPTH, usage: GPUTextureUsage.RENDER_ATTACHMENT});
@@ -57,6 +89,12 @@ export class PropPass {
     this.clock0 = performance.now();
     this.flame = null; this.flameError = null; this.flameBuild = null;   // FlamePass, built on the first flame prop
     this.level = 0; this.levelUpdates = 0;                                // live audio level (set({level}))
+    // Behind the person: one uniform (the head ellipse, shared by every 'behind' prop) and a bind group per mask texture.
+    this.behindUniform = device.createBuffer({size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
+    this.behindBinds = new WeakMap();
+    this.behindOn = 0;
+    this.behindOffUniform = device.createBuffer({size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});   // zeros: 'on' 0 (fur props without 'behind')
+    this.behindOffBinds = new WeakMap();
     if (canonical) this.setCanonical(canonical);
   }
 
@@ -72,6 +110,17 @@ export class PropPass {
     this.place();
   }
 
+  /** Face paint mesh (clown batch): canonical UVs + normals and the triangles without the eye / mouth fill, built once. */
+  paintMesh() {
+    if (this.paint !== undefined) return this.paint;
+    const c = this.canonical;
+    if (!c?.uvs?.length || c.vertices.length < PAINT_VERTICES * 3) return null;   // no canonical yet (or an obj without vt): retry later
+    const indices = facePaintTriangles(c.triangles);
+    this.paint = {uvBuf: this.buffer(c.uvs.subarray(0, PAINT_VERTICES * 2), GPUBufferUsage.VERTEX), idxBuf: this.buffer(indices, GPUBufferUsage.INDEX), count: indices.length,
+      normals: vertexNormals(c.vertices.subarray(0, PAINT_VERTICES * 3), c.triangles), triangles: indices.length / 3};
+    return this.paint;
+  }
+
   buffer(data, usage) {
     const size = Math.ceil(data.byteLength / 4) * 4;
     const buf = this.device.createBuffer({size, usage: usage | GPUBufferUsage.COPY_DST});
@@ -83,7 +132,7 @@ export class PropPass {
   /** {id, type, bitmap (sticker) | glb (ArrayBuffer, mesh), ...options}. Without a bitmap/glb it patches the options. */
   set({bitmap, glb, ...rest}) {
     if (rest.id === undefined && 'level' in rest) return this.setLevel(rest.level);
-    const prev = this.props.get(rest.id);
+    const t0 = performance.now(), prev = this.props.get(rest.id);
     const opts = normaliseProp(rest, prev?.opts);
     if (!prev && this.props.size >= MAX_PROPS) throw new RangeError(`at most ${MAX_PROPS} props at once`);
     const entry = prev && !bitmap && !glb ? prev : {opts, kind: opts.type};
@@ -100,21 +149,48 @@ export class PropPass {
         {binding: 0, resource: this.sampler}, {binding: 1, resource: entry.texture.createView()}, {binding: 2, resource: {buffer: entry.uniform}}]});
     } else if (opts.type === 'mesh' && glb) {
       const model = parseGlb(glb);
+      const tParsed = performance.now();
       this.release(prev);
       entry.parts = model.parts.map(part => {
         const uniform = this.device.createBuffer({size: 176, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
-        const pipe = part.blend ? this.pipes.meshBlend : this.pipes.meshOpaque;
-        return {...part, pipe, uniform, count: part.indices.length, indexFormat: part.indices instanceof Uint16Array ? 'uint16' : 'uint32',
-          vbuf: this.buffer(part.vertices, GPUBufferUsage.VERTEX), ibuf: this.buffer(part.indices, GPUBufferUsage.INDEX),
-          bind: this.device.createBindGroup({layout: pipe.getBindGroupLayout(0), entries: [
-            {binding: 0, resource: this.sampler}, {binding: 1, resource: this.white.createView()}, {binding: 2, resource: {buffer: uniform}}]})};
+        const pipe = part.occluder ? this.pipes.meshDepth : part.blend ? this.pipes.meshBlend : this.pipes.meshOpaque;
+        const p = {...part, pipe, uniform, count: part.indices.length, indexFormat: part.indices instanceof Uint16Array ? 'uint16' : 'uint32',
+          vbuf: this.buffer(part.vertices, GPUBufferUsage.VERTEX), ibuf: this.buffer(part.indices, GPUBufferUsage.INDEX)};
+        p.bind = this.meshBind(pipe, p);
+        return p;
       });
+      entry.spring = null;
+      this.load.sets[opts.id] = {parseMs: Math.round((tParsed - t0) * 10) / 10, uploadMs: Math.round((performance.now() - tParsed) * 10) / 10, texMs: null, bytes: glb.byteLength};
+      // Embedded textures (Angine batch): decoded off the main path; the part draws white until its texture is up.
+      const images = entry.parts.filter(p => p.image && !p.occluder);
+      if (images.length) entry.textures = Promise.all(images.map(p => createImageBitmap(new Blob([p.image.bytes], {type: p.image.mimeType})).then(bmp => {
+        if (Math.max(bmp.width, bmp.height) > 2048) throw new RangeError(`glb texture ${bmp.width}x${bmp.height}: the longer side is capped at 2048 px`);
+        return this.uploadMipmapped(bmp).then(tex => { p.tex = tex; if (this.load.sets[opts.id]) this.load.sets[opts.id].texMs = Math.round((performance.now() - t0) * 10) / 10; bmp.close?.(); p.bind = this.meshBind(p.pipe, p); p.bindBehind = undefined; });
+      })));
+    } else if (opts.type === 'facepaint' && bitmap) {
+      if (!(bitmap.width > 0 && bitmap.height > 0)) throw new Error('The face paint texture has no pixels.');
+      if (Math.max(bitmap.width, bitmap.height) > MAX_PAINT_SIDE) throw new RangeError(`The face paint texture is ${bitmap.width}x${bitmap.height}; its longer side is capped at ${MAX_PAINT_SIDE} px.`);
+      this.release(prev);
+      // level 0 now (the caller closes the bitmap after set returns); the smaller levels are made from a copy, then bound
+      const levels = typeof createImageBitmap === 'function' ? mipLevels(bitmap.width, bitmap.height) : 1;
+      entry.texture = this.device.createTexture({size: [bitmap.width, bitmap.height], mipLevelCount: levels, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT});
+      this.device.queue.copyExternalImageToTexture({source: bitmap}, {texture: entry.texture, premultipliedAlpha: false}, [bitmap.width, bitmap.height]);
+      if (levels > 1) entry.textures = createImageBitmap(bitmap).then(copy => this.fillMips(entry.texture, copy, levels).finally(() => copy.close?.())).then(() => {
+        entry.bind = this.device.createBindGroup({layout: this.pipes.paintPipe.getBindGroupLayout(0), entries: [
+          {binding: 0, resource: this.sampler}, {binding: 1, resource: entry.texture.createView()}, {binding: 2, resource: {buffer: entry.uniform}}]});
+      });
+      entry.uniform = this.device.createBuffer({size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
+      entry.posBuf = this.device.createBuffer({size: PAINT_VERTICES * 12, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST});
+      entry.data = new Float32Array(PAINT_VERTICES * 3);
+      entry.bind = this.device.createBindGroup({layout: this.pipes.paintPipe.getBindGroupLayout(0), entries: [
+        {binding: 0, resource: this.sampler}, {binding: 1, resource: entry.texture.createView({baseMipLevel: 0, mipLevelCount: 1})}, {binding: 2, resource: {buffer: entry.uniform}}]});
     } else if (!prev) throw new Error(`setProp "${opts.id}" needs a ${opts.type === 'mesh' ? '.glb' : 'bitmap'} the first time`);
     if (!bitmap && entry.texture && opts.animation !== prev?.opts.animation) {
       const a = opts.animation, t = entry.texture;
       entry.aspect = a ? (t.width / a.cols) / (t.height / a.rows) : t.width / t.height;
     }
     entry.opts = opts;
+    if (!opts.spring) entry.spring = null;
     if (entry.kind !== opts.type) throw new Error(`prop "${opts.id}" is a ${entry.kind}; clear it before changing its type`);
     this.props.set(opts.id, entry);
     this.place();
@@ -124,6 +200,7 @@ export class PropPass {
         .then(f => { this.flame = f; }, error => { this.flameError = error?.message || String(error); })
         .finally(() => { this.flameBuild = null; })).then(() => this.state());
     }
+    if ((glb || (bitmap && opts.type === 'facepaint')) && entry.textures) return entry.textures.then(() => this.state());
     return this.state();
   }
 
@@ -138,7 +215,9 @@ export class PropPass {
   release(entry) {
     entry?.texture?.destroy();
     entry?.uniform?.destroy?.();
-    for (const p of entry?.parts ?? []) { p.vbuf.destroy(); p.ibuf.destroy(); p.uniform.destroy(); }
+    entry?.posBuf?.destroy?.();
+    entry?.furUniform?.destroy?.();
+    for (const p of entry?.parts ?? []) { p.vbuf.destroy(); p.ibuf.destroy(); p.uniform.destroy(); p.tex?.destroy(); }
   }
 
   clear(id) {
@@ -161,6 +240,11 @@ export class PropPass {
       proj = projection(head.camera.focal, head.camera.cx, head.camera.cy, this.width, this.height);
       mvpBase = mat4Mul(proj, mat4FromRt(head.pose.R, head.pose.t));
       if (this.occUniform) q.writeBuffer(this.occUniform, 0, mvpBase);
+      if ([...this.props.values()].some(e => e.opts.occludeByMask === 'behind')) {
+        const b = behindEllipse(mvpBase, head.frame, this.width, this.height, undefined, head.camera.focal);
+        q.writeBuffer(this.behindUniform, 0, new Float32Array([b.cx, b.cy, b.rx, b.ry, b.cos, b.sin, this.width, this.height, b.soft, this.behindOn, 0, 0]));
+        this.behindPlace = b;
+      }
     }
     for (const e of this.props.values()) {
       if (e.kind === 'sticker' && e.uniform) {
@@ -169,25 +253,78 @@ export class PropPass {
         q.writeBuffer(e.uniform, 0, new Float32Array([s.cx, s.cy, s.halfW, s.halfH, s.cos, s.sin, this.width, this.height, e.opts.opacity, a ? a.cols : 0, a ? a.rows : 0, 0]));
       } else if (e.kind === 'mesh' && e.parts && proj && this.canonical) {
         const model = meshModel(e.opts, head.pose, canonicalAnchor(this.canonical.vertices, e.opts.anchor));
-        const mvp = mat4Mul(proj, model);
-        for (const p of e.parts) {
-          const data = new Float32Array(44);
-          data.set(mvp, 0); data.set(model, 16);
-          data.set([p.color[0], p.color[1], p.color[2], p.color[3]], 32);
-          data.set(LIGHT, 36);
-          data.set([0, 0.25, e.opts.opacity, 0], 40);   // misc: toon off, specular 0.25 (assumption), opacity, outline push 0
-          q.writeBuffer(p.uniform, 0, data);
+        e.rigid = model; e.proj = proj;
+        if (e.opts.fur) {
+          const f = e.opts.fur;
+          e.furUniform ??= this.device.createBuffer({size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
+          q.writeBuffer(e.furUniform, 0, new Float32Array([f.shells, f.curlCm, f.coilCm, f.turns, f.fibre, f.droop, f.rim, 0]));
         }
+        this.writeMesh(e, e.spring?.model ?? model);
+      } else if (e.kind === 'facepaint' && e.uniform && head.landmarks?.length >= PAINT_VERTICES * 2 && this.paintMesh()) {
+        facePaintVertices(head.landmarks, this.paint.normals, head.pose?.R, LIGHT, e.data);
+        q.writeBuffer(e.posBuf, 0, e.data);
+        q.writeBuffer(e.uniform, 0, new Float32Array([this.width, this.height, e.opts.opacity, 1.06]));
+        e.painted = true;
       }
     }
   }
 
+  /** Texture with a full mip chain from an ImageBitmap (level 0 copied, smaller levels resized by createImageBitmap). */
+  async uploadMipmapped(bmp) {
+    const levels = mipLevels(bmp.width, bmp.height);
+    const tex = this.device.createTexture({size: [bmp.width, bmp.height], mipLevelCount: levels, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT});
+    this.device.queue.copyExternalImageToTexture({source: bmp}, {texture: tex, premultipliedAlpha: false}, [bmp.width, bmp.height]);
+    await this.fillMips(tex, bmp, levels);
+    return tex;
+  }
+  async fillMips(tex, source, levels) {
+    // all levels resized at once (same sizes and quality as before, just not one after another: the decodes run in parallel)
+    await Promise.all(Array.from({length: levels - 1}, async (_, i) => {
+      const l = i + 1, w = Math.max(1, source.width >> l), h = Math.max(1, source.height >> l);
+      const b = await createImageBitmap(source, {resizeWidth: w, resizeHeight: h, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none'});
+      this.device.queue.copyExternalImageToTexture({source: b}, {texture: tex, mipLevel: l, premultipliedAlpha: false}, [w, h]);
+      b.close?.();
+    }));
+  }
+
+  /** Bind group 0 of a mesh part on `pipe`: its embedded texture once decoded, else the 1x1 white. */
+  meshBind(pipe, p) {
+    return this.device.createBindGroup({layout: pipe.getBindGroupLayout(0), entries: [
+      {binding: 0, resource: this.sampler}, {binding: 1, resource: (p.tex ?? this.white).createView()}, {binding: 2, resource: {buffer: p.uniform}}]});
+  }
+
+  /** Mesh uniforms (44 floats per part) for a model matrix. */
+  writeMesh(e, model) {
+    const mvp = mat4Mul(e.proj, model);
+    for (const p of e.parts) {
+      const data = new Float32Array(44);
+      data.set(mvp, 0); data.set(model, 16);
+      data.set([p.color[0], p.color[1], p.color[2], p.color[3]], 32);
+      data.set(LIGHT, 36);
+      data.set([0, e.opts.specular ?? 0.25, e.opts.opacity, 0], 40);   // misc: toon off, specular (default 0.25, an assumption), opacity, outline push 0
+      this.device.queue.writeBuffer(p.uniform, 0, data);
+    }
+  }
+
+  /** Spring props (Angine batch): step the tip toward the rigid pose once per encode and draw the prop rotated about its root. */
+  stepSpring(e, seconds) {
+    const sp = e.opts.spring, {root, rigidTip} = springPoints(e.rigid, sp);
+    const prev = e.spring;
+    const state = springStep(prev?.state ?? null, root, rigidTip, prev ? seconds - prev.t : 0, sp);
+    const a = [rigidTip[0] - root[0], rigidTip[1] - root[1], rigidTip[2] - root[2]], b = [state.tip[0] - root[0], state.tip[1] - root[1], state.tip[2] - root[2]];
+    const model = mat4Mul(rotateAbout(root, a, b), e.rigid);
+    const cos = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (Math.hypot(...a) * Math.hypot(...b) || 1);
+    e.spring = {state, t: seconds, model, deg: Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI};
+    this.writeMesh(e, model);
+    return e.spring.deg;
+  }
+
   /** Encode the props pass on `target` (the canvas texture). Returns stats for the composite message. */
-  encode(encoder, target) {
+  encode(encoder, target, mask) {
     const visible = [...this.props.values()].filter(e => e.opts.enabled && (e.bind || e.parts));
     const flameState = this.flameState();
-    if (!this.enabled || !visible.length) return {enabled: this.enabled, count: visible.length, drawCalls: 0, encodeMs: 0, tracked: Boolean(this.head), flame: flameState};
-    if (!this.head) return {enabled: true, count: visible.length, drawCalls: 0, encodeMs: 0, tracked: false, flame: flameState};
+    if (!this.enabled || !visible.length) return {enabled: this.enabled, count: visible.length, drawCalls: 0, encodeMs: 0, tracked: Boolean(this.head), flame: flameState, load: this.load};
+    if (!this.head) return {enabled: true, count: visible.length, drawCalls: 0, encodeMs: 0, tracked: false, flame: flameState, load: this.load};
     const started = performance.now(), seconds = (started - this.clock0) / 1000;
     visible.sort((a, b) => (a.kind === b.kind ? a.opts.order - b.opts.order : a.kind === 'mesh' ? -1 : 1));
     // One flame per frame (one FlamePass uniform): the first visible flame prop uses the shader; any other flame prop draws its sheet.
@@ -198,17 +335,41 @@ export class PropPass {
       else if (e.opts.animation) this.device.queue.writeBuffer(e.uniform, 44, new Float32Array([animationFrame(e.opts.animation, seconds)]));
     }
     const meshes = visible.filter(e => e.kind === 'mesh');
-    let draws = 0;
-    if (meshes.length || stickers.length) {
+    let springs = null;
+    if (this.head.pose) for (const e of meshes) if (e.opts.spring && e.rigid) (springs ??= []).push({id: e.opts.id, deg: Math.round(this.stepSpring(e, seconds) * 10) / 10});
+    // Face paint needs this frame's landmarks; a head without them (tracker still starting) skips the paint, not the frame.
+    const paints = this.head.landmarks?.length >= PAINT_VERTICES * 2 && this.paintMesh() ? visible.filter(e => e.kind === 'facepaint' && e.painted) : [];
+    const behindBind = meshes.some(e => e.opts.occludeByMask === 'behind') ? this.behindBindFor(mask, this.pipes.meshBehind) : null;
+    let draws = 0, fur = null;
+    if (meshes.length || stickers.length || paints.length) {
       const pass = encoder.beginRenderPass({label: 'fx-sdk props',
         colorAttachments: [{view: target.createView(), loadOp: 'load', storeOp: 'store'}],
         depthStencilAttachment: {view: this.depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard'}});
+      for (const e of paints) {
+        pass.setPipeline(this.pipes.paintPipe); pass.setBindGroup(0, e.bind);
+        pass.setVertexBuffer(0, e.posBuf); pass.setVertexBuffer(1, this.paint.uvBuf); pass.setIndexBuffer(this.paint.idxBuf, 'uint16'); pass.drawIndexed(this.paint.count); draws++;
+      }
       if (meshes.length && this.head.pose && this.occBind) {
         pass.setPipeline(this.pipes.occPipe); pass.setBindGroup(0, this.occBind);
         pass.setVertexBuffer(0, this.occVertices); pass.setIndexBuffer(this.occIndices, 'uint16'); pass.drawIndexed(this.occCount); draws++;
       }
       if (this.head.pose) for (const e of meshes) for (const p of e.parts) {
-        pass.setPipeline(p.pipe); pass.setBindGroup(0, p.bind); pass.setVertexBuffer(0, p.vbuf); pass.setIndexBuffer(p.ibuf, p.indexFormat); pass.drawIndexed(p.count); draws++;
+        if (e.opts.fur && e.furUniform) {
+          const pipe = this.pipes.furPipe;
+          p.bindFur ??= this.device.createBindGroup({layout: pipe.getBindGroupLayout(0), entries: [{binding: 2, resource: {buffer: p.uniform}}, {binding: 3, resource: {buffer: e.furUniform}}]});
+          pass.setPipeline(pipe); pass.setBindGroup(0, p.bindFur);
+          pass.setBindGroup(1, e.opts.occludeByMask === 'behind' ? this.behindBindFor(mask, pipe) : this.behindOffBind(pipe));
+          pass.setVertexBuffer(0, p.vbuf); pass.setIndexBuffer(p.ibuf, p.indexFormat); pass.drawIndexed(p.count, e.opts.fur.shells); draws++;
+          fur = {shells: e.opts.fur.shells, baseTriangles: (fur?.baseTriangles ?? 0) + p.count / 3, triangles: (fur?.triangles ?? 0) + p.count / 3 * e.opts.fur.shells};
+          continue;
+        }
+        if (p.occluder) { pass.setPipeline(p.pipe); pass.setBindGroup(0, p.bind); }
+        else if (e.opts.occludeByMask === 'behind' && behindBind) {
+          const pipe = p.blend ? this.pipes.meshBehindBlend : this.pipes.meshBehind;
+          p.bindBehind ??= this.meshBind(pipe, p);
+          pass.setPipeline(pipe); pass.setBindGroup(0, p.bindBehind); pass.setBindGroup(1, p.blend ? this.behindBindFor(mask, pipe) : behindBind);
+        } else { pass.setPipeline(p.pipe); pass.setBindGroup(0, p.bind); }
+        pass.setVertexBuffer(0, p.vbuf); pass.setIndexBuffer(p.ibuf, p.indexFormat); pass.drawIndexed(p.count); draws++;
       }
       for (const e of stickers) { pass.setPipeline(this.pipes.stickerPipe); pass.setBindGroup(0, e.bind); pass.draw(6); draws++; }
       pass.end();
@@ -223,7 +384,37 @@ export class PropPass {
       const fp = flameProp ?? visible.find(e => e.opts.render === 'flame');
       if (fp) flame = {...flame, audio: Boolean(fp.opts.audioReactive?.enabled), level: Math.round(reactiveLevel(fp.opts.audioReactive, this.level) * 1000) / 1000};
     }
-    return {enabled: true, count: visible.length, drawCalls: draws, encodeMs: performance.now() - started, tracked: true, flame};
+    return {enabled: true, count: visible.length, drawCalls: draws, encodeMs: performance.now() - started, tracked: true, flame,
+      paint: paints.length ? {triangles: this.paint.triangles} : null, fur, springs, load: this.load, behind: behindBind ? {mask: Boolean(mask), ellipse: this.behindPlace ?? null} : null};
+  }
+
+  /** Group 1 of the 'behind' pipeline for this frame's person mask (cached per texture). Without a mask (none composited
+   *  yet) the uniform's on flag is 0 and a 1x1 placeholder is bound, so the prop draws as if occludeByMask were 'none'. */
+  behindBindFor(mask, pipe) {
+    const on = mask ? 1 : 0;
+    if (on !== this.behindOn) { this.behindOn = on; this.device.queue.writeBuffer(this.behindUniform, 36, new Float32Array([on])); }
+    const tex = mask ?? this.white;
+    // 'auto' layouts are per pipeline, so the cache is per (pipeline, texture).
+    let perPipe = this.behindBinds.get(pipe);
+    if (!perPipe) { perPipe = new WeakMap(); this.behindBinds.set(pipe, perPipe); }
+    let bind = perPipe.get(tex);
+    if (!bind) {
+      bind = this.device.createBindGroup({layout: pipe.getBindGroupLayout(1), entries: [
+        {binding: 0, resource: this.sampler}, {binding: 1, resource: tex.createView()}, {binding: 2, resource: {buffer: this.behindUniform}}]});
+      perPipe.set(tex, bind);
+    }
+    return bind;
+  }
+
+  /** Group 1 for fur props without 'behind': the zero uniform ('on' 0) and the 1x1 placeholder, cached per pipeline. */
+  behindOffBind(pipe) {
+    let bind = this.behindOffBinds.get(pipe);
+    if (!bind) {
+      bind = this.device.createBindGroup({layout: pipe.getBindGroupLayout(1), entries: [
+        {binding: 0, resource: this.sampler}, {binding: 1, resource: this.white.createView()}, {binding: 2, resource: {buffer: this.behindOffUniform}}]});
+      this.behindOffBinds.set(pipe, bind);
+    }
+    return bind;
   }
 
   /** Flame placement from the prop's sticker rectangle (the sheet cell), so the shader flame and the sheet fallback match:

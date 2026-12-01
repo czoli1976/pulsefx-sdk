@@ -35,7 +35,7 @@ struct PropU {
   return o;
 }
 @fragment fn fs(in: PropOut) -> @location(0) vec4f {
-  let tex = textureSampleLevel(albedo, samp, in.uv, 0.0);
+  let tex = textureSample(albedo, samp, in.uv);   // mipmapped (Angine detail pass); top of the shader: uniform control flow
   let base = tex.rgb * prop_u.color.rgb;
   let n = normalize(in.nrm);
   let l = normalize(prop_u.light.xyz);

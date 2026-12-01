@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "_wasmNote": "sha256 of the served wasm files (fx-core/load-wasm.mjs keys the fx-wasm Cache Storage entry by it and refuses a mismatch). pixel_lab_web_bg.wasm = fx-video/pkg (tract 0.23.12-pre, 7585828); fx_tract_wasm.wasm = the Tract CPU wasm the face worker loads (test page: prototype/wasm). Rebuilding either changes its hash: update it here.",
+  "_wasmNote": "sha256 of the served wasm files (fx-core/load-wasm.mjs keys the fx-wasm Cache Storage entry by it and refuses a mismatch). pixel_lab_web_bg.wasm = fx-video/pkg (tract 0.23.12-pre, 7585828, local dirty build 2026-11-30: fp16 RVM prepare turns on f16 accumulation). fx_tract_wasm.wasm = the Tract CPU wasm the face worker loads (test page: prototype/wasm). Rebuilding either changes its hash: update it here.",
   "wasm": {
-    "pixel_lab_web_bg.wasm": {"sha256": "11a98017263f799263ed11076468413b6f48e55b1fa75b6b9cc6440988f66e3f", "bytes": 27088801},
+    "pixel_lab_web_bg.wasm": {"sha256": "9ab8d46cc7ea28d60057eb6faf64de70129f37acb45ea4b3e7cb042678ff41ed", "bytes": 27747363},
     "fx_tract_wasm.wasm": {"sha256": "71f7fb519473e1d37e8187bc991116e79dd7b1ba5d38f9649ec9c2efce1b3484", "bytes": 18025050}
   },
   "models": [

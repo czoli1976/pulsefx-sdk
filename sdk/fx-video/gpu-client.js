@@ -1,7 +1,10 @@
+// Bump when worker.js must reload on Safari iOS (query alone is not always enough there).
+const WORKER_BUST = '20261201-angine4';
+
 export class GpuClient {
   constructor(progress = () => {}) {
     const stamp = new URL(import.meta.url).searchParams.get('stamp') || Date.now();
-    this.worker = new Worker(new URL(`./worker.js?stamp=${stamp}`, import.meta.url), {type: 'module'});
+    this.worker = new Worker(new URL(`./worker.js?stamp=${WORKER_BUST}-${stamp}`, import.meta.url), {type: 'module'});
     this.nextId = 1;
     this.pending = new Map();
     this.worker.onmessage = ({data}) => {

@@ -47,7 +47,8 @@ const quiet = () => { removeLogSink(consoleSink); const got = []; const off = ad
 
 test('PASSES has props; PROPS lists the built-ins; face assets default next to fx-video', () => {
   assert.deepEqual([...PASSES], ['overlay', 'props']);
-  assert.deepEqual(Object.keys(PROPS), ['party-hat', 'star-glasses', 'moustache', 'crown', 'glasses']);
+  assert.deepEqual(Object.keys(PROPS), ['party-hat', 'star-glasses', 'moustache', 'crown', 'glasses', 'clown-face', 'clown-nose', 'clown-wig',
+    'angine-white-face', 'angine-white-hat', 'angine-white-nose', 'angine-white-braids', 'angine-white-braids-back', 'angine-black-hood', 'angine-black-nose']);
   assert.equal(PROPS.crown.type, 'mesh'); assert.equal(PROPS['party-hat'].type, 'sticker');
   assert.match(FACE_ASSETS.landmarkerUrl, /fx-video\/models\/face\/face_landmarks\.onnx$/);
 });
@@ -119,7 +120,7 @@ test('mesh props fetch the .glb once; bad options reject, log, emit properror an
   const m = gpu.log.filter(x => x.type === 'props' && x.payload.op === 'set').at(-1);
   assert.ok(m.payload.prop.glb instanceof ArrayBuffer && m.payload.prop.glb.byteLength === 4364); assert.equal(m.payload.prop.type, 'mesh');
   await assert.rejects(fx.setProp({id: 'crown', anchor: 'ear'}), RangeError);
-  await assert.rejects(fx.setProp({id: 'crown', occludeByMask: 'behind'}), /not built yet/);
+  await assert.rejects(fx.setProp({id: 'party-hat', occludeByMask: 'behind'}), /3D \(mesh\) props only/);
   await assert.rejects(fx.setProp({id: 'custom-sticker'}), /needs bitmap, url or src/);
   await assert.rejects(fx.setEnabled('grade', true), RangeError);
   assert.equal(events.filter(e => e.type === 'properror').length, 3);
@@ -214,5 +215,29 @@ test('face.urls.landmarkerUrl and face.options.session override the variant (cus
   await fx.setProp({id: 'moustache', bitmap: {width: 400, height: 140, close() {}}}); await tick();
   const init = FakeWorker.faces.at(-1).log.find(x => x.type === 'init').payload;
   assert.equal(init.landmarkerUrl, '/custom/lm.onnx'); assert.deepEqual(init.options, {landmarkerSize: 224, redetectEvery: 10});
+  fx.stop(); log.done();
+});
+
+test('load-time pass: props set in parallel build the prop pass once, warmProps builds it disabled, the face tracker starts before the glb arrives', async () => {
+  const log = quiet();
+  const fx = await make();
+  const gpu = FakeWorker.gpus.at(-1);
+  await fx.warmProps();
+  const pre = gpu.log.filter(x => x.type === 'props');
+  assert.equal(pre.length, 1); assert.deepEqual([pre[0].payload.op, pre[0].payload.enabled], ['enabled', false], 'warm: built, disabled (the compositor keeps skipping unchanged frames)');
+  await fx.warmProps();
+  assert.equal(gpu.log.filter(x => x.type === 'props').length, 1, 'warm is idempotent');
+  // fetch is held until we release it: the face worker must already exist by then
+  let release; const held = new Promise(r => { release = r; });
+  const realFetch = globalThis.fetch; let facesWhenFetched = null;
+  globalThis.fetch = async url => { facesWhenFetched = FakeWorker.faces.length; await held; return realFetch(url); };
+  const all = Promise.all([fx.setProp({id: 'crown'}), fx.setProp({id: 'glasses'}), fx.setProp({id: 'moustache', bitmap: {width: 400, height: 140, close() {}}})]);
+  await tick(20);
+  assert.ok(FakeWorker.faces.length >= 1 && facesWhenFetched !== null, 'face worker created while the asset is still downloading');
+  release(); await all; globalThis.fetch = realFetch;
+  const msgs = gpu.log.filter(x => x.type === 'props');
+  assert.equal(msgs.filter(x => x.payload.op === 'set').length, 3);
+  assert.deepEqual([msgs[1].payload.op, msgs[1].payload.enabled], ['enabled', true], 'the first real request flips the pass on');
+  assert.equal(msgs.filter(x => x.payload.op === 'enabled').length, 2, 'init (false) then one flip (true): no duplicate builds');
   fx.stop(); log.done();
 });

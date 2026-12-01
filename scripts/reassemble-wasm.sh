@@ -7,8 +7,8 @@ PKG="$ROOT/sdk/fx-video/pkg"
 OUT="$PKG/pixel_lab_web_bg.wasm"
 PART0="$PKG/pixel_lab_web_bg.wasm.part.00"
 PART1="$PKG/pixel_lab_web_bg.wasm.part.01"
-EXPECT_HASH="11a98017263f799263ed11076468413b6f48e55b1fa75b6b9cc6440988f66e3f"
-EXPECT_SIZE=27088801
+EXPECT_HASH="9ab8d46cc7ea28d60057eb6faf64de70129f37acb45ea4b3e7cb042678ff41ed"
+EXPECT_SIZE=27747363
 
 if [[ ! -f "$PART0" || ! -f "$PART1" ]]; then
   echo "error: missing wasm parts under $PKG" >&2

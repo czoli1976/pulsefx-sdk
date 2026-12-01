@@ -100,14 +100,22 @@ export function landmarksToImage(raw, crop, size = LANDMARKER_SIZE) {
   return out;
 }
 
-/** Wavefront OBJ (canonical_face_model.obj) -> {vertices: Float32Array xyz (cm), triangles: Uint16Array}. */
+/** Wavefront OBJ (canonical_face_model.obj) -> {vertices: Float32Array xyz (cm), triangles: Uint16Array, uvs: Float32Array uv
+ *  per vertex}. The obj indexes `vt` separately from `v` ("f v/vt"); uvs maps each vertex to its texture coordinate through the
+ *  faces (clown batch: the face paint's UV texture). uvs is empty when the file has no `vt`. */
 export function parseObj(text) {
-  const v = [], f = [];
+  const v = [], f = [], vt = [], pairs = [];
   for (const line of text.split('\n')) {
     if (line.startsWith('v ')) { const [, x, y, z] = line.trim().split(/\s+/); v.push(+x, +y, +z); }
-    else if (line.startsWith('f ')) for (const t of line.trim().split(/\s+/).slice(1)) f.push(parseInt(t, 10) - 1);
+    else if (line.startsWith('vt ')) { const [, a, b] = line.trim().split(/\s+/); vt.push(+a, +b); }
+    else if (line.startsWith('f ')) for (const t of line.trim().split(/\s+/).slice(1)) {
+      const [vi, ti] = t.split('/'); f.push(parseInt(vi, 10) - 1);
+      if (ti) pairs.push(parseInt(vi, 10) - 1, parseInt(ti, 10) - 1);
+    }
   }
-  return {vertices: new Float32Array(v), triangles: new Uint16Array(f)};
+  const uvs = new Float32Array(vt.length && pairs.length ? (v.length / 3) * 2 : 0);
+  for (let i = 0; uvs.length && i < pairs.length; i += 2) { uvs[pairs[i] * 2] = vt[pairs[i + 1] * 2]; uvs[pairs[i] * 2 + 1] = vt[pairs[i + 1] * 2 + 1]; }
+  return {vertices: new Float32Array(v), triangles: new Uint16Array(f), uvs};
 }
 
 export function rodrigues(r) {

@@ -1,9 +1,10 @@
 // FX SDK test page: a thin consumer of fx-video (track in / track out). Camera capture, start/stop and capture-size
 // negotiation stay page-side. The model list, per-model defaults and supported options come only from the SDK's models API
 // (fx-inference/models.json); this file names no model and has no model rules.
-import {createVideoEffects, videoEffectsSupport, listModels, CAPTURES, createLogger, setLogLevel, getLogLevel, addLogSink, LOG_LEVELS, buildInfo, versionLine, OVERLAY_DEFAULTS, OVERLAY_ANCHORS, PROP_PRESETS, PROP_ANCHOR_LANDMARKS, loadPropPack} from '/fx-video/index.mjs';
-import {FrameRate} from '/fx-core/frame-rate.mjs';
-import {inspectorView} from '/fx-core/inspector.mjs';
+// Keep ?stamp= in sync with index.html ?v= — Safari iOS caches module graphs aggressively.
+import {createVideoEffects, videoEffectsSupport, listModels, CAPTURES, createLogger, setLogLevel, getLogLevel, addLogSink, LOG_LEVELS, buildInfo, versionLine, OVERLAY_DEFAULTS, OVERLAY_ANCHORS, PROP_PRESETS, PROP_ANCHOR_LANDMARKS, CLOWN_PARTS, ANGINE_SETS, loadPropPack} from '/fx-video/index.mjs?stamp=20261201-angine4';
+import {FrameRate} from '/fx-core/frame-rate.mjs?stamp=20261201-angine4';
+import {inspectorView} from '/fx-core/inspector.mjs?stamp=20261201-angine4';
 import {setModelState} from './model-state.js';
 import {pageLink, exposeTestHooks} from './page-bridge.mjs';
 
@@ -164,7 +165,7 @@ let refineTouched = false;   // the page passes refine to the SDK only when the 
 function showModelOptions() {
   const m = entryOf($('model').value); if (!m) return;
   const f = m.features;
-  $('f16').closest('label').hidden = f.fp16 !== 'optional'; $('f16').checked = false;
+  $('f16').closest('label').hidden = f.fp16 !== 'optional';
   $('shared').checked = f.sharedDevice === 'on';
   $('holdRow').hidden = f.holdUncertain === 'unsupported';
   $('refineRow').hidden = f.maskRefinement === 'unsupported';
@@ -360,26 +361,63 @@ const packReady = loadPropPack(PACK_URL).then(pack => {
   if (PACK_PROPS[`pack:${params.get('props')}`]) { $('prOn').checked = true; $('prPick').value = `pack:${params.get('props')}`; applyProps(); }
   return pack;
 }).catch(error => { $('prPackGroup').label = 'NEON-ABSTRACT PACK (not loaded)'; $('prPackNote').textContent = `Pack not loaded: ${error.message}`; });
-const presetOf = id => PROP_PRESETS[id] ?? PACK_PROPS[id];
+// Clown batch: 'clown' in the picker is three built-in props (CLOWN_PARTS: makeup = face paint, nose, hair = wig), each
+// switched by its row; Scale applies to the nose and the wig, Offset moves the wig, Behind the person applies to 3D props.
+const CLOWN = {type: 'mesh', label: 'Clown'};
+const presetOf = id => (id === 'clown' || ANGINE_SETS[id] ? CLOWN : PROP_PRESETS[id] ?? PACK_PROPS[id]);
+// Angine batch: 'angine-white' / 'angine-black' are lists of built-in props (ANGINE_SETS) switched on together. Scale applies to
+// every 3D part, Offset moves the parts on the forehead anchor (hat, braids, hood, black nose); Behind the person applies only
+// to parts built 'behind' (none at present: the hat sits above the head ellipse, braids and hood hang over the shoulders).
+const angineSpecs = set => {
+  const k = Number($('prScale').value) / 100, dy = Number($('prOffY').value);
+  return ANGINE_SETS[set].map(id => {
+    const p = PROP_PRESETS[id], off = p.offset ?? {x: 0, y: 0, z: 0};
+    if (p.type === 'facepaint') return {id, enabled: true};
+    const fh = p.anchor === 'forehead';
+    return {id, scale: +(p.scale * k).toFixed(3), offset: fh ? {x: off.x * k, y: off.y * k + dy / 10, z: (off.z ?? 0) * k} : off, enabled: true,
+      ...(p.occludeByMask === 'behind' ? behindOpt('mesh') : {})};
+  });
+};
+const behindOpt = type => (type === 'mesh' ? {occludeByMask: $('prBehind').checked ? 'behind' : 'none'} : {});
+// ?wigShells=N (2..48): fur shells for the clown wig (fewer = cheaper on the GPU, sparser hair); default from props.mjs FUR_DEFAULTS.
+const WIG_SHELLS = (n => (Number.isInteger(n) && n >= 2 && n <= 48 ? n : null))(Number(new URLSearchParams(location.search).get('wigShells')));
+const clownSpecs = () => {
+  const k = Number($('prScale').value) / 100, dy = Number($('prOffY').value), on = {makeup: $('clMakeup').checked, nose: $('clNose').checked, hair: $('clHair').checked};
+  return Object.entries(CLOWN_PARTS).map(([part, id]) => {
+    const p = PROP_PRESETS[id], off = p.offset ?? {x: 0, y: 0, z: 0};
+    if (p.type === 'facepaint') return {id, enabled: on[part]};
+    return {id, scale: +(p.scale * k).toFixed(3), offset: part === 'hair' ? {...off, y: off.y + dy / 10} : off, enabled: on[part], ...(part === 'hair' ? {...behindOpt('mesh'), ...(WIG_SHELLS ? {fur: {shells: WIG_SHELLS}} : {})} : {})};
+  });
+};
 const propOpts = id => {
   if (PACK_PROPS[id]) {
     const spec = PACK_PROPS[id], k = Number($('prScale').value) / 100, dy = Number($('prOffY').value), off = spec.offset ?? {x: 0, y: 0, z: 0};
     const audio = spec.render === 'flame' ? {audioReactive: {...(spec.audioReactive ?? {}), enabled: $('prAudio').checked, sensitivity: Number($('prSens').value) / 100}} : {};
-    return {...spec, id, scale: +(spec.scale * k).toFixed(3), offset: {...off, y: off.y + (spec.type === 'mesh' ? dy / 10 : -dy / 100)}, enabled: true, ...audio};
+    return {...spec, id, scale: +(spec.scale * k).toFixed(3), offset: {...off, y: off.y + (spec.type === 'mesh' ? dy / 10 : -dy / 100)}, enabled: true, ...audio, ...behindOpt(spec.type)};
   }
   const preset = PROP_PRESETS[id], k = Number($('prScale').value) / 100, dy = Number($('prOffY').value);
   const off = preset.offset ?? {x: 0, y: 0, z: 0};
-  return {id, scale: +(preset.scale * k).toFixed(3), offset: {...off, y: off.y + (preset.type === 'mesh' ? dy / 10 : -dy / 100)}, enabled: true};   // slider + = up for both (canonical y is up, sticker y is down)
+  return {id, scale: +(preset.scale * k).toFixed(3), offset: {...off, y: off.y + (preset.type === 'mesh' ? dy / 10 : -dy / 100)}, enabled: true, ...behindOpt(preset.type)};   // slider + = up for both (canonical y is up, sticker y is down)
 };
 async function applyProps() {
   $('prScaleVal').textContent = `${$('prScale').value}%`;
   const dy = Number($('prOffY').value), mesh = presetOf($('prPick').value)?.type === 'mesh';
   $('prOffYVal').textContent = mesh ? `${(dy / 10).toFixed(1)} cm` : `${(dy / 100).toFixed(2)} fw`;
   $('prBody').classList.toggle('disabled', !$('prOn').checked);
+  $('clownBox').classList.toggle('disabled', $('prPick').value !== 'clown');
+  $('prBehindRow').classList.toggle('disabled', !mesh);
   if (!fx) { syncAudioFlame(); return; }
   if (!$('prOn').checked) { if (propLoaded) await fx.setEnabled('props', false); syncAudioFlame(); return; }
   const id = $('prPick').value;
-  if (propLoaded !== id) { await fx.clearProp(); propLoaded = null; await fx.setProp(propOpts(id)); propLoaded = id; }
+  if (id === 'clown') {
+    if (propLoaded !== id) { await fx.clearProp(); propLoaded = null; }
+    await Promise.all(clownSpecs().map(spec => fx.setProp(spec)));   // load-time pass: the parts download / decode in parallel
+    propLoaded = id;
+  } else if (ANGINE_SETS[id]) {
+    if (propLoaded !== id) { await fx.clearProp(); propLoaded = null; }
+    await Promise.all(angineSpecs(id).map(spec => fx.setProp(spec)));
+    propLoaded = id;
+  } else if (propLoaded !== id) { await fx.clearProp(); propLoaded = null; await fx.setProp(propOpts(id)); propLoaded = id; }
   else await fx.setProp(propOpts(id));
   await fx.setEnabled('props', true);
   W.__fx.props = fx.props;
@@ -431,13 +469,16 @@ function drawFaceDebug() {
 W.__fx.faceDebugDraw = face => { dbgFace = face; drawFaceDebug(); };   // test hook
 new ResizeObserver(drawFaceDebug).observe($('outView'));
 $('prDebug').addEventListener('change', () => { fx?.setFaceDebug($('prDebug').checked); if (!$('prDebug').checked) dbgFace = null; drawFaceDebug(); });
-for (const id of ['prOn', 'prPick', 'prScale', 'prOffY', 'prAudio', 'prSens']) $(id).addEventListener(['prScale', 'prOffY', 'prSens'].includes(id) ? 'input' : 'change', () => guard(applyProps()));
+for (const id of ['prOn', 'prPick', 'prScale', 'prOffY', 'prAudio', 'prSens', 'prBehind', 'clMakeup', 'clNose', 'clHair']) $(id).addEventListener(['prScale', 'prOffY', 'prSens'].includes(id) ? 'input' : 'change', () => guard(applyProps()));
 if (params.get('audioFlame')) $('prAudio').checked = true;
 if (Number(params.get('sens')) >= 25 && Number(params.get('sens')) <= 400) $('prSens').value = params.get('sens');
 $('prModel')?.addEventListener('change', () => guard(fx ? fx.setFaceModel($('prModel').value) : Promise.resolve()));   // props speed: live landmarker switch
 if ($('prModel') && ['accurate', 'fast'].includes(params.get('landmarker'))) $('prModel').value = params.get('landmarker');
 if (params.get('faceDebug')) $('prDebug').checked = true;
-if (params.get('props')) { $('prOn').checked = true; if (PROP_PRESETS[params.get('props')]) $('prPick').value = params.get('props'); }   // pack ids: set once props.json loads (packReady)
+if (params.get('props')) { $('prOn').checked = true; if (PROP_PRESETS[params.get('props')] || params.get('props') === 'clown' || ANGINE_SETS[params.get('props')]) $('prPick').value = params.get('props'); }
+// Clown batch: ?clown=makeup,nose,hair picks the parts (default all three); ?behind=0 turns Behind the person off.
+if (params.get('clown') !== null) { const want = params.get('clown').split(','); for (const [part, el] of [['makeup', 'clMakeup'], ['nose', 'clNose'], ['hair', 'clHair']]) $(el).checked = want.includes(part); }
+if (params.get('behind') === '0') $('prBehind').checked = false;   // pack ids: set once props.json loads (packReady)
 applyProps();
 
 async function start() {
@@ -510,6 +551,7 @@ async function start() {
     if (g !== gen) { fx?.stop(); return; }
     if (b.mode === 'image' || b.mode === 'video') await applyBackground();
     if ($('ovOn').checked) await applyOverlay().catch(() => {});
+    fx.warmProps().catch(() => {});   // load-time pass: shaders + prop pipelines compile now, not on the first prop pick
     if ($('prOn').checked) await applyProps().catch(() => {});
     if ($('prDebug').checked) fx.setFaceDebug(true);
     W.__fx.fx = {track: fx.track.readyState, size: {width: fx.info.width, height: fx.info.height}, ops: fx.info.ops, f16: fx.info.f16, shared: fx.info.sharedDevice, cooperative: fx.info.cooperative, model: fx.modelId};

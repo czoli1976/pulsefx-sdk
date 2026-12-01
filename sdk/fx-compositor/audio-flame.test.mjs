@@ -106,7 +106,7 @@ test('sheet fallback (flame.wgsl 404): grows about the flame base and plays fast
 test('video-effects wiring: followAudioLevel / setPropLevel send the level on the existing props message (worker.js unchanged)', () => {
   const ve = readFileSync(new URL('../fx-video/video-effects.mjs', import.meta.url), 'utf8');
   assert.match(ve, /followAudioLevel\(track, opts = \{\}\)/); assert.match(ve, /setPropLevel\(level\)/);
-  assert.match(ve, /request\('props', \{op: 'set', prop: \{level\}\}\)/);
+  assert.match(ve, /propsRequest\(p, \{op: 'set', prop: \{level\}\}\)/);
   assert.match(ve, /createAudioLevel\(track/);
   const worker = readFileSync(new URL('../fx-video/worker.js', import.meta.url), 'utf8');
   assert.doesNotMatch(worker, /setLevel|audioLevel|op === 'level'|prop\.level/, 'no level handling added to PixelLab worker.js');
