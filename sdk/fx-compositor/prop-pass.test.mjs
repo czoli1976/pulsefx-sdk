@@ -31,10 +31,19 @@ const head = {tracked: true, frame: {anchors: {forehead: [640, 200], eyes: [640,
   pose: {R: [1, 0, 0, 0, -1, 0, 0, 0, -1], t: [0, 0, 60]}, camera: {focal: 1280, cx: 640, cy: 360}};
 const glb = name => readFileSync(new URL(`../public/props/${name}.glb`, import.meta.url));
 
-test('nine pipelines at create (clown batch: behind-the-person x2, face paint, fur; angine: mesh depth); a sticker uploads once; patches and toggles do not re-upload', async () => {
+test('twelve pipelines at create (multiply for face paint, mesh, and behind-the-person mesh); a sticker uploads once; patches and toggles do not re-upload', async () => {
   const d = device();
   const pass = await PropPass.create(d, 'bgra8unorm', 1280, 720);
-  assert.deepEqual(d.log.pipelines, ['props sticker', 'props mesh opaque', 'props mesh blend', 'props face occluder', 'props mesh behind person', 'props mesh behind person blend', 'props face paint', 'props fur', 'props mesh depth']);
+  assert.deepEqual(d.log.pipelines, ['props sticker', 'props mesh opaque', 'props mesh blend', 'props mesh multiply', 'props face occluder', 'props mesh behind person', 'props mesh behind person blend', 'props mesh behind multiply', 'props face paint', 'props face paint multiply', 'props fur', 'props mesh depth']);
+  for (const label of ['props face paint multiply', 'props mesh multiply', 'props mesh behind multiply']) {
+    const pipe = Object.values(pass.pipes).find(p => p.label === label);
+    assert.equal(pipe.desc.fragment.targets[0].blend.color.srcFactor, 'dst', label);
+    assert.equal(pipe.desc.fragment.targets[0].blend.color.dstFactor, 'zero', label);
+    assert.equal(pipe.desc.fragment.targets[0].blend.color.operation, 'add', label);
+    assert.equal(pipe.desc.fragment.targets[0].blend.alpha.dstFactor, 'one', label);
+  }
+  assert.equal(pass.pipes.paintMultiply.desc.fragment.entryPoint, 'fs_multiply');
+  assert.equal(pass.pipes.meshBehindMultiply.desc.fragment.entryPoint, 'fs_behind_multiply');
   const st = pass.set({id: 'party-hat', bitmap: {width: 256, height: 320}});
   assert.equal(d.log.uploads, 1); assert.equal(st.props[0].resident, true);
   pass.set({id: 'party-hat', scale: 1.5});
@@ -83,4 +92,26 @@ test('mesh props wait for the canonical mesh (anchors and occluder) before drawi
   assert.ok(d.log.writes > writes, 'placement uniforms written once the canonical mesh arrives');
   pass.encode(d.encoder(), {createView: () => ({})});
   assert.deepEqual(d.log.passes[1].draws, ['props face occluder', 'props mesh opaque']);
+});
+
+test('multiply: face paint swaps pipeline without a re-upload; Angine back yarn uses the behind multiply pipeline', async () => {
+  globalThis.createImageBitmap = async (src, o) => ({width: o?.resizeWidth ?? src?.width ?? 8, height: o?.resizeHeight ?? src?.height ?? 8, close() {}});
+  const d = device();
+  const pass = await PropPass.create(d, 'bgra8unorm', 1280, 720, canonical);
+  await pass.set({id: 'clown-face', blend: 'multiply', bitmap: {width: 64, height: 64}});
+  const paintHead = {...head, landmarks: new Float32Array(468 * 2)};
+  pass.setHead(paintHead);
+  pass.encode(d.encoder(), {createView: () => ({})});
+  assert.deepEqual(d.log.passes.at(-1).draws, ['props face paint multiply']);
+  const uploads = d.log.uploads;
+  await pass.set({id: 'clown-face', blend: 'alpha'});
+  assert.equal(d.log.uploads, uploads, 'a blend patch does not re-upload the texture');
+  pass.encode(d.encoder(), {createView: () => ({})});
+  assert.deepEqual(d.log.passes.at(-1).draws, ['props face paint']);
+  await pass.set({id: 'angine-white-braids-back', glb: readFileSync(new URL('../public/props/angine/angine-white-braids-back.glb', import.meta.url))});
+  pass.encode(d.encoder(), {createView: () => ({})});
+  const draws = d.log.passes.at(-1).draws;
+  assert.ok(draws.includes('props mesh behind multiply'), draws.join(', '));
+  assert.ok(draws.includes('props mesh depth'), draws.join(', '));
+  assert.equal(pass.props.get('angine-white-braids-back').opts.blend, 'multiply');
 });

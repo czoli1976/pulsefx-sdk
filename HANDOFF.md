@@ -299,4 +299,6 @@ See `AGENTS.md` (same list): tract only (Earshot v2 the one approved exception);
 
 17. **Playground stubs removed (3 Dec 2026)**: the greyed "Props on the palm (hand tracking)" row, the Provider backlog select, and the one-line `prototype/PATCHES.md` placeholder. Working controls and owner defaults are unchanged.
 
+18. **Prop blend multiply (3 Dec)**: face paint and 3D mesh (not stickers, not fur). Fixed-function `src * dst` with shader factor `mix(1, colour, alpha)` (same as the logo overlay's multiply; no scene copy). Angine yarn hair (`angine-white-braids`, `angine-white-braids-back`) uses it; the white dotted mask stays alpha. Page control "Face paint blend", default alpha. `./test.sh` here (Node v22.23.5): 341 pass, 10 skip, 1 fail (missing `dfn3_enc.onnx`, not this change).
+
 Patch folders `props-fix/` and `props-speed/` in `~/fx-demo3` were already applied and are not copied.

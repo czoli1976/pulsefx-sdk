@@ -48,6 +48,15 @@ struct PropU {
   let alpha = tex.a * prop_u.color.a * prop_u.misc.z;
   return vec4f(lit, alpha);
 }
+// Multiply (prop blend 'multiply'): pipeline blend is src*dst. The factor is the albedo (texture × material colour),
+// not the Lambert term: the picture under the mesh already has shading, and a lit factor would darken a white texel.
+// Angine yarn hair uses this so a strand tints and darkens instead of covering the face.
+@fragment fn fs_multiply(in: PropOut) -> @location(0) vec4f {
+  let tex = textureSample(albedo, samp, in.uv);
+  let base = tex.rgb * prop_u.color.rgb;
+  let alpha = tex.a * prop_u.color.a * prop_u.misc.z;
+  return vec4f(mix(vec3f(1.0), base, alpha), 1.0);
+}
 @fragment fn fs_outline(in: PropOut) -> @location(0) vec4f {
   return vec4f(0.04, 0.04, 0.06, 1.0);
 }
