@@ -10,7 +10,7 @@
 //     hairline and the nape (no hard wig edge).
 // Smooth noise is evaluated per vertex (cheap); the fragment shader does two 2x2x2 cell searches.
 // Wig v3 (1 Dec 2026): the shell height used for the cut-outs is dithered per small root cell (no terraces / stripes).
-struct FurU { a: vec4f, b: vec4f };   // a: shells, curl cell cm, coil radius cm, turns; b: fibre width, droop, rim, 0
+struct FurU { a: vec4f, b: vec4f, c: vec4f };   // a: shells, curl cell cm, coil radius cm, turns; b: fibre width, droop, rim, strand length scale; c: sway lag rotation (radians, model space), 0
 @group(0) @binding(3) var<uniform> fur: FurU;
 struct FurOut {
   @builtin(position) position: vec4f,
@@ -38,10 +38,17 @@ fn vnoise(p: vec3f) -> f32 {
   var o: FurOut;
   let shells = max(fur.a.x, 2.0);
   let h = 1.0 - f32(inst) / (shells - 1.0);
-  let len = max(length(v.nrm), 1e-6);
-  let n = v.nrm / len;
-  var p = v.pos + v.nrm * h;
+  let len0 = max(length(v.nrm), 1e-6);
+  let stretch = max(fur.b.w, 0.05);            // strand length scale (clown wig 1.35). 1 = the length authored in the glb
+  let hair = v.nrm * stretch;
+  let len = len0 * stretch;
+  let n = v.nrm / len0;
+  var p = v.pos + hair * h;                    // base vertex v.pos is never rotated: the wig body stays on the head pose
   p.y -= fur.b.y * len * h * h;               // a little droop at the tips (model y is up)
+  // Hair sway (keep in sync with swayOffset in props.mjs). Only the strand vector moves, and only the outer shells:
+  // smoothstep(0.5, 1.0, h) is 0 from the scalp through the inner half. The mesh model matrix is not swayed.
+  let w = smoothstep(0.5, 1.0, h);
+  p += cross(fur.c.xyz, hair) * w;
   o.position = prop_u.mvp * vec4f(p, 1.0);
   o.world = (prop_u.model * vec4f(p, 1.0)).xyz;
   o.nrm = (prop_u.model * vec4f(n, 0.0)).xyz;

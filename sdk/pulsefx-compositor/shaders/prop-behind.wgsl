@@ -29,3 +29,12 @@ fn behindKeep(px: vec2f) -> f32 {
   if (alpha < 0.004) { discard; }
   return vec4f(lit, alpha);
 }
+// Same multiply factor as prop.wgsl fs_multiply, hidden where the person mask covers the prop (behindKeep).
+// Discard keeps a fully hidden strand from writing depth.
+@fragment fn fs_behind_multiply(in: PropOut) -> @location(0) vec4f {
+  let tex = textureSample(albedo, samp, in.uv);
+  let base = tex.rgb * prop_u.color.rgb;
+  let alpha = tex.a * prop_u.color.a * prop_u.misc.z * behindKeep(in.position.xy);
+  if (alpha < 0.004) { discard; }
+  return vec4f(mix(vec3f(1.0), base, alpha), 1.0);
+}

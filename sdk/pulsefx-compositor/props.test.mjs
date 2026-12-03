@@ -14,7 +14,11 @@ test('normaliseProp: built-in defaults, patches keep earlier values, clear error
   assert.equal(custom.type, PROP_DEFAULTS.type); assert.equal(custom.scale, 1); assert.deepEqual({...custom.offset}, {x: 0, y: 0, z: 0});
   assert.throws(() => normaliseProp({}), TypeError);
   assert.throws(() => normaliseProp({id: 'x', anchor: 'ear'}), RangeError);
-  assert.throws(() => normaliseProp({id: 'x', blend: 'multiply'}), /not built yet/);
+  assert.throws(() => normaliseProp({id: 'x', blend: 'soft-light'}), /not built yet/);
+  assert.throws(() => normaliseProp({id: 'x', blend: 'multiply'}), /not built yet/);   // stickers: not built
+  assert.equal(normaliseProp({id: 'clown-face', blend: 'multiply'}).blend, 'multiply');
+  assert.equal(normaliseProp({id: 'crown', blend: 'multiply'}).blend, 'multiply');
+  assert.throws(() => normaliseProp({id: 'clown-wig', blend: 'multiply'}), /fur/);
   assert.throws(() => normaliseProp({id: 'x', occludeByMask: 'behind'}), /3D \(mesh\) props only/);   // built for 3D props (clown batch)
   assert.throws(() => normaliseProp({id: 'x', occludeByMask: 'front'}), /not built yet/);
   assert.throws(() => normaliseProp({id: 'x', opacity: 2}), RangeError);
@@ -79,4 +83,21 @@ test('parseGlb reads the fx-sdk placeholders (crown: 1 opaque part; glasses: fra
   const g = parseGlb(readFileSync(new URL('../public/props/glasses.glb', import.meta.url)));
   assert.deepEqual(g.parts.map(p => [p.name, p.blend]), [['frame', false], ['lens', true]]);
   assert.throws(() => parseGlb(new Uint8Array(16)), /magic/);
+});
+
+test('multiply shaders write mix(1, colour, alpha) for a src*dst pipeline (white and zero alpha leave the picture unchanged)', () => {
+  const read = name => readFileSync(new URL(`./shaders/${name}`, import.meta.url), 'utf8');
+  const paint = read('face-paint.wgsl');
+  assert.match(paint, /fn fs_multiply[\s\S]*mix\(vec3f\(1\.0\), t\.rgb, a\)/);
+  assert.match(paint, /let a = t\.a \* paint\.opacity/);
+  const mesh = read('prop.wgsl');
+  assert.match(mesh, /fn fs_multiply[\s\S]*mix\(vec3f\(1\.0\), base, alpha\)/);
+  assert.match(mesh, /let base = tex\.rgb \* prop_u\.color\.rgb/);
+  const behind = read('prop-behind.wgsl');
+  assert.match(behind, /fn fs_behind_multiply[\s\S]*behindKeep\(in\.position\.xy\)/);
+  assert.match(behind, /mix\(vec3f\(1\.0\), base, alpha\)/);
+  assert.equal(normaliseProp({id: 'angine-white-face'}).blend, 'alpha');
+  assert.equal(normaliseProp({id: 'angine-white-braids'}).blend, 'multiply');
+  assert.equal(normaliseProp({id: 'angine-white-braids-back'}).blend, 'multiply');
+  assert.equal(normaliseProp({id: 'angine-white-hat'}).blend, 'alpha');
 });

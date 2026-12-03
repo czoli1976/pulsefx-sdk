@@ -2,7 +2,7 @@
 // draw() only binds, uploads into those textures, and submits one encoding.
 import {createResourcePool, createVideoUploadGate, planGpuFrame, pooledBlurScale} from '/pulsefx-compositor/gpu-plan.mjs';
 import {blurPlan} from '/pulsefx-compositor/blur-plan.mjs';
-// PROTOTYPE PATCH of fx-sdk main demo/gpu-session.js (bdb8cf8). See PATCHES.md. Page-side, not SDK.
+// Page-side copy of the demo session. Not loaded by the current page.
 // Ports of PixelLab's compositor.js (vendor/pixellab/compositor.js) to GLSL ES 3.00:
 //   COMPOSITE.refinedAlpha, DOWNSAMPLE, separableBlur ping-pong. Orientation fix for FBO passes.
 

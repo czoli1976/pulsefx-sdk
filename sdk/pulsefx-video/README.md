@@ -84,7 +84,7 @@ straight to the worker) and `setModel` throws. The copy cost has not been measur
   * The pass copies the rectangle under the flame (for the heat shimmer) and draws one quad. It runs after the props pass and before the logo: `compositor.js` already calls `props.encode()` right before `encodeOverlay`, so no PixelLab file changed.
   * The pipeline builds on first use. If it fails, the prop's sprite sheet is drawn instead: `getStats().props.flame = {render: 'shader' | 'sheet' | 'building', error, drawn, quadPx}`.
   * Only one shader flame is drawn per frame; any other flame props draw their sheet.
-* **Not built:** props on the hand (hand tracking was dropped on 29 Nov 2026; the pack's `palm/HAND-TRACKING.md` is a proposal only).
+* **Not built:** props on the hand (hand tracking was dropped on 29 Nov 2026; the pack's `palm/HAND-TRACKING.md` is a proposal only). The playground does not show a control for it.
 
 ### Audio-reactive flame (audio flame batch, 29 Nov 2026)
 

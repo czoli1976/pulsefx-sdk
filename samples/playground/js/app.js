@@ -2,9 +2,9 @@
 // negotiation stay page-side. The model list, per-model defaults and supported options come only from the SDK's models API
 // (fx-inference/models.json); this file names no model and has no model rules.
 // Keep ?stamp= in sync with index.html ?v= — Safari iOS caches module graphs aggressively.
-import {createVideoEffects, videoEffectsSupport, listModels, CAPTURES, createLogger, setLogLevel, getLogLevel, addLogSink, LOG_LEVELS, buildInfo, versionLine, OVERLAY_DEFAULTS, OVERLAY_ANCHORS, PROP_PRESETS, PROP_ANCHOR_LANDMARKS, CLOWN_PARTS, ANGINE_SETS, loadPropPack} from '/pulsefx-video/index.mjs?stamp=20261201-angine4';
-import {FrameRate} from '/pulsefx-core/frame-rate.mjs?stamp=20261201-angine4';
-import {inspectorView} from '/pulsefx-core/inspector.mjs?stamp=20261201-angine4';
+import {createVideoEffects, videoEffectsSupport, listModels, CAPTURES, createLogger, setLogLevel, getLogLevel, addLogSink, LOG_LEVELS, buildInfo, versionLine, OVERLAY_DEFAULTS, OVERLAY_ANCHORS, PROP_PRESETS, PROP_ANCHOR_LANDMARKS, CLOWN_PARTS, ANGINE_SETS, loadPropPack} from '/pulsefx-video/index.mjs?stamp=20261203-main3';
+import {FrameRate} from '/pulsefx-core/frame-rate.mjs?stamp=20261203-main3';
+import {inspectorView} from '/pulsefx-core/inspector.mjs?stamp=20261203-main3';
 import {setModelState} from './model-state.js';
 import {pageLink, exposeTestHooks} from './page-bridge.mjs';
 
@@ -372,21 +372,23 @@ const angineSpecs = set => {
   const k = Number($('prScale').value) / 100, dy = Number($('prOffY').value);
   return ANGINE_SETS[set].map(id => {
     const p = PROP_PRESETS[id], off = p.offset ?? {x: 0, y: 0, z: 0};
-    if (p.type === 'facepaint') return {id, enabled: true};
+    if (p.type === 'facepaint') return {id, enabled: true, blend: paintBlend()};
     const fh = p.anchor === 'forehead';
     return {id, scale: +(p.scale * k).toFixed(3), offset: fh ? {x: off.x * k, y: off.y * k + dy / 10, z: (off.z ?? 0) * k} : off, enabled: true,
       ...(p.occludeByMask === 'behind' ? behindOpt('mesh') : {})};
   });
 };
 const behindOpt = type => (type === 'mesh' ? {occludeByMask: $('prBehind').checked ? 'behind' : 'none'} : {});
+const paintBlend = () => $('prPaintBlend').querySelector('.on')?.dataset.v || 'alpha';
+const facePaintPick = () => $('prPick').value === 'clown' || $('prPick').value === 'angine-white';
 // ?wigShells=N (2..48): fur shells for the clown wig (fewer = cheaper on the GPU, sparser hair); default from props.mjs FUR_DEFAULTS.
 const WIG_SHELLS = (n => (Number.isInteger(n) && n >= 2 && n <= 48 ? n : null))(Number(new URLSearchParams(location.search).get('wigShells')));
 const clownSpecs = () => {
   const k = Number($('prScale').value) / 100, dy = Number($('prOffY').value), on = {makeup: $('clMakeup').checked, nose: $('clNose').checked, hair: $('clHair').checked};
   return Object.entries(CLOWN_PARTS).map(([part, id]) => {
     const p = PROP_PRESETS[id], off = p.offset ?? {x: 0, y: 0, z: 0};
-    if (p.type === 'facepaint') return {id, enabled: on[part]};
-    return {id, scale: +(p.scale * k).toFixed(3), offset: part === 'hair' ? {...off, y: off.y + dy / 10} : off, enabled: on[part], ...(part === 'hair' ? {...behindOpt('mesh'), ...(WIG_SHELLS ? {fur: {shells: WIG_SHELLS}} : {})} : {})};
+    if (p.type === 'facepaint') return {id, enabled: on[part], blend: paintBlend()};
+    return {id, scale: +(p.scale * k).toFixed(3), offset: part === 'hair' ? {...off, y: off.y + dy / 10} : off, enabled: on[part], ...(part === 'hair' ? {...behindOpt('mesh'), ...(WIG_SHELLS ? {fur: {shells: WIG_SHELLS}} : {}), sway: $('clSway').checked ? {enabled: true} : null} : {})};
   });
 };
 const propOpts = id => {
@@ -405,6 +407,7 @@ async function applyProps() {
   $('prOffYVal').textContent = mesh ? `${(dy / 10).toFixed(1)} cm` : `${(dy / 100).toFixed(2)} fw`;
   $('prBody').classList.toggle('disabled', !$('prOn').checked);
   $('clownBox').classList.toggle('disabled', $('prPick').value !== 'clown');
+  $('prPaintBlendRow').classList.toggle('disabled', !facePaintPick());
   $('prBehindRow').classList.toggle('disabled', !mesh);
   if (!fx) { syncAudioFlame(); return; }
   if (!$('prOn').checked) { if (propLoaded) await fx.setEnabled('props', false); syncAudioFlame(); return; }
@@ -469,7 +472,13 @@ function drawFaceDebug() {
 W.__fx.faceDebugDraw = face => { dbgFace = face; drawFaceDebug(); };   // test hook
 new ResizeObserver(drawFaceDebug).observe($('outView'));
 $('prDebug').addEventListener('change', () => { fx?.setFaceDebug($('prDebug').checked); if (!$('prDebug').checked) dbgFace = null; drawFaceDebug(); });
-for (const id of ['prOn', 'prPick', 'prScale', 'prOffY', 'prAudio', 'prSens', 'prBehind', 'clMakeup', 'clNose', 'clHair']) $(id).addEventListener(['prScale', 'prOffY', 'prSens'].includes(id) ? 'input' : 'change', () => guard(applyProps()));
+for (const id of ['prOn', 'prPick', 'prScale', 'prOffY', 'prAudio', 'prSens', 'prBehind', 'clMakeup', 'clNose', 'clHair', 'clSway']) $(id).addEventListener(['prScale', 'prOffY', 'prSens'].includes(id) ? 'input' : 'change', () => guard(applyProps()));
+$('prPaintBlend').addEventListener('click', e => {
+  if ($('prPaintBlendRow').classList.contains('disabled') || $('prBody').classList.contains('disabled')) return;
+  const v = e.target.dataset?.v; if (!v) return;
+  for (const b of $('prPaintBlend').children) b.classList.toggle('on', b === e.target);
+  guard(applyProps());
+});
 if (params.get('audioFlame')) $('prAudio').checked = true;
 if (Number(params.get('sens')) >= 25 && Number(params.get('sens')) <= 400) $('prSens').value = params.get('sens');
 $('prModel')?.addEventListener('change', () => guard(fx ? fx.setFaceModel($('prModel').value) : Promise.resolve()));   // props speed: live landmarker switch
@@ -478,7 +487,9 @@ if (params.get('faceDebug')) $('prDebug').checked = true;
 if (params.get('props')) { $('prOn').checked = true; if (PROP_PRESETS[params.get('props')] || params.get('props') === 'clown' || ANGINE_SETS[params.get('props')]) $('prPick').value = params.get('props'); }
 // Clown batch: ?clown=makeup,nose,hair picks the parts (default all three); ?behind=0 turns Behind the person off.
 if (params.get('clown') !== null) { const want = params.get('clown').split(','); for (const [part, el] of [['makeup', 'clMakeup'], ['nose', 'clNose'], ['hair', 'clHair']]) $(el).checked = want.includes(part); }
+if (params.get('sway') === '0') $('clSway').checked = false;
 if (params.get('behind') === '0') $('prBehind').checked = false;   // pack ids: set once props.json loads (packReady)
+if (params.get('paintBlend') === 'multiply' || params.get('paintBlend') === 'alpha') { const want = params.get('paintBlend'); for (const b of $('prPaintBlend').children) b.classList.toggle('on', b.dataset.v === want); }
 applyProps();
 
 async function start() {
@@ -627,7 +638,7 @@ setInterval(() => {
   $('pInf').innerHTML = `<b>mask</b>${v.inference.value}`;
   const pr = s?.props, fc = pr?.face;
   const ms = v => (v == null ? '—' : `${v.toFixed(1)} ms`);
-  $('prStats').textContent = pr && (pr.count || fc) ? `props: ${pr.enabled ? 'on' : 'off'} · ${pr.count} set · ${pr.drawCalls ?? 0} draws · encode ${ms(pr.encodeMs)}${pr.flame ? ` · flame: ${pr.flame.render === 'shader' ? 'WGSL shader' : pr.flame.render === 'sheet' ? `sprite sheet fallback (${pr.flame.error})` : 'shader building, sheet meanwhile'}${pr.flame.quadPx ? ` ${pr.flame.quadPx}` : ''}${pr.flame.audio ? ` · audio level ${(pr.flame.level ?? 0).toFixed(2)}` : ''}` : ''}${pr.audio?.following ? ` · audio ${pr.audio.db ?? '—'} dBFS → ${pr.audio.level.toFixed(2)} (${pr.audio.sends} sent)` : ''} · face ${fc ? (fc.error ? `error: ${fc.error}` : `${fc.tracked ? 'tracked' : 'not found'} · ${pr.faceLandmarker ?? '?'} landmarker, ${fc.moving ? 'moving' : 'still'}, every ${fc.every ?? '?'} frame(s) · run ${ms(fc.lastMs)} (landmarker ${ms(fc.landmarkerMs)}, detector ${ms(fc.detectorMs)}, pose ${ms(fc.poseMs)}) · ${fc.runs} runs, skipped ${fc.skippedRate} by rate / ${fc.skippedBusy} busy`) : 'loading'}` : 'props: —';
+  $('prStats').textContent = pr && (pr.count || fc) ? `props: ${pr.enabled ? 'on' : 'off'} · ${pr.count} set · ${pr.drawCalls ?? 0} draws · encode ${ms(pr.encodeMs)}${pr.sways?.length ? ` · sway ${pr.sways.map(s => `${s.deg.toFixed(1)}°`).join(', ')}` : ''}${pr.flame ? ` · flame: ${pr.flame.render === 'shader' ? 'WGSL shader' : pr.flame.render === 'sheet' ? `sprite sheet fallback (${pr.flame.error})` : 'shader building, sheet meanwhile'}${pr.flame.quadPx ? ` ${pr.flame.quadPx}` : ''}${pr.flame.audio ? ` · audio level ${(pr.flame.level ?? 0).toFixed(2)}` : ''}` : ''}${pr.audio?.following ? ` · audio ${pr.audio.db ?? '—'} dBFS → ${pr.audio.level.toFixed(2)} (${pr.audio.sends} sent)` : ''} · face ${fc ? (fc.error ? `error: ${fc.error}` : `${fc.tracked ? 'tracked' : 'not found'} · ${pr.faceLandmarker ?? '?'} landmarker, ${fc.moving ? 'moving' : 'still'}, every ${fc.every ?? '?'} frame(s) · run ${ms(fc.lastMs)} (landmarker ${ms(fc.landmarkerMs)}, detector ${ms(fc.detectorMs)}, pose ${ms(fc.poseMs)}) · ${fc.runs} runs, skipped ${fc.skippedRate} by rate / ${fc.skippedBusy} busy`) : 'loading'}` : 'props: —';
   W.__fx.stats = {props: pr, camFps, outFps, inference: v.inference.value, composite: v.composite.value, budget: v.budget.text, sent: s?.sent, drops: s?.drops, masks: maskCount, outputs, gpuBusy: busy, overlay: s?.overlay, backgroundFrames: s?.backgroundFrames, backgroundDrops: s?.backgroundDrops};
 }, 500);
 
