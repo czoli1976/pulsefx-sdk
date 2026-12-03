@@ -258,6 +258,7 @@
           <label class="row" title="One UV texture (white base, red smile, blue eye diamonds, magenta cheeks) on the live face landmark mesh: it deforms with the face and the smile follows the mouth.">Clown makeup <span class="tag">face paint</span> <span class="switch"><input type="checkbox" id="clMakeup" checked><span></span></span></label>
           <label class="row" title="Glossy red 3D ball on the nose tip (landmark 1); turns and scales with the head.">Clown nose <span class="tag">3D</span> <span class="switch"><input type="checkbox" id="clNose" checked><span></span></span></label>
           <label class="row" title="Rainbow curly 3D wig (clown-wig.glb) on the head; hidden by the face, and behind the person when that switch is on.">Clown hair <span class="tag">3D wig</span> <span class="switch"><input type="checkbox" id="clHair" checked><span></span></span></label>
+          <label class="row" id="clSwayRow" title="Curls lag a head turn or tilt, then settle back onto the head. Off keeps the wig rigid with the head.">Hair sway <span class="tag">wig</span> <span class="switch"><input type="checkbox" id="clSway" checked><span></span></span></label>
         </div>
         <label class="row" id="prAudioRow" title="The flame's height, brightness, core and embers follow the level of the processed call audio (fx-audio output track, read with an AnalyserNode that is not routed anywhere: the audio is unchanged). Quiet = the normal idle flame. The sprite-sheet fallback grows and plays faster instead.">Flame follows audio level <span class="switch"><input type="checkbox" id="prAudio"><span></span></span></label>
         <label class="row" id="prSensRow" title="Multiplies the measured level (−50…−12 dBFS mapped to 0…1, 40 ms attack, 350 ms release) before it drives the flame.">Audio sensitivity <input type="range" id="prSens" min="25" max="400" step="5" value="100" style="width:50%"><span id="prSensVal" style="font:12px ui-monospace,monospace;width:46px;text-align:right">1.00×</span></label>
@@ -307,7 +308,7 @@
 })();
 </script>
 <!-- Bump ?v= when Safari on iPhone sticks to an old module/worker (Website Data clear not needed). -->
-<script type="module" src="./js/app.js?v=20261201-angine4"></script>
+<script type="module" src="./js/app.js?v=20261203-wigsway"></script>
 <script>
 /* Mask device indicator: tract-wgpu requires every op on the GPU (worker throws on CPU fallback),
    so it reads CPU only when the WebGPU adapter itself is a software/CPU fallback (e.g. SwiftShader, llvmpipe). */

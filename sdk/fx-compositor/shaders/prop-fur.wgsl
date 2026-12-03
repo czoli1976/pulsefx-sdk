@@ -10,7 +10,7 @@
 //     hairline and the nape (no hard wig edge).
 // Smooth noise is evaluated per vertex (cheap); the fragment shader does two 2x2x2 cell searches.
 // Wig v3 (1 Dec 2026): the shell height used for the cut-outs is dithered per small root cell (no terraces / stripes).
-struct FurU { a: vec4f, b: vec4f };   // a: shells, curl cell cm, coil radius cm, turns; b: fibre width, droop, rim, 0
+struct FurU { a: vec4f, b: vec4f, c: vec4f };   // a: shells, curl cell cm, coil radius cm, turns; b: fibre width, droop, rim, 0; c: sway lag rotation (radians, model space), 0
 @group(0) @binding(3) var<uniform> fur: FurU;
 struct FurOut {
   @builtin(position) position: vec4f,
@@ -42,6 +42,10 @@ fn vnoise(p: vec3f) -> f32 {
   let n = v.nrm / len;
   var p = v.pos + v.nrm * h;
   p.y -= fur.b.y * len * h * h;               // a little droop at the tips (model y is up)
+  // Hair sway (keep in sync with swayOffset in props.mjs): lag rotation fur.c.xyz, weight h (0 at the scalp, 1 at the tips)
+  // so the root shell stays on the head. cross(angle, pos) swings the volume about the forehead anchor; cross(angle, nrm) bends the strand.
+  let w = h;
+  p += cross(fur.c.xyz, v.pos) * w + cross(fur.c.xyz, v.nrm) * w;
   o.position = prop_u.mvp * vec4f(p, 1.0);
   o.world = (prop_u.model * vec4f(p, 1.0)).xyz;
   o.nrm = (prop_u.model * vec4f(n, 0.0)).xyz;

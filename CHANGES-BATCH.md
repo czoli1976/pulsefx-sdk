@@ -413,3 +413,13 @@ Items 1 and 2 of `TRACT_IMPROVEMENTS.md` are merged upstream and now used. Nothi
 
 **f16 accumulation (on the phone, not yet measured):** the fp16 RVM file was prepared with f32 conv/matmul accumulators. Local wasm from 7585828, built on this Mac in 2m 01s (68 crates), sets `TRACT_WGPU_ALLOW_F16_ACCUMULATION` while that fp16 graph is prepared. fp32 RVM is unchanged. Ratio stays auto. `pixel_lab_web_bg.wasm` 27747363 bytes, sha256 `9ab8d46cc7ea28d60057eb6faf64de70129f37acb45ea4b3e7cb042678ff41ed`.
 
+## Clown wig hair sway (3 Dec 2026)
+
+Fur on `clown-wig` lags a head turn or tilt, then springs back to rest. The rigid Angine nose spring is not used: that rotates the whole mesh. Sway is one lag rotation (model space) stepped on the CPU (`swayStep`) and applied in the existing fur vertex shader, weighted by shell height so the root shell stays on the scalp. Behind-the-person occlusion and the fur shells are unchanged (same instanced draw).
+
+- **Default:** on, for `clown-wig` only. `sway: null` or `sway: false` turns it off. `SWAY_DEFAULTS`: strength 1, stiffness 42, damping 9, maxDeg 18, deadzoneDeg 0.08. Design settings, not tuned on a camera.
+- **Page:** Clown section, "Hair sway" (on). `?sway=0` turns it off. The props line shows the lag in degrees.
+- **Measured (Node v22.23.5, this agent VM, 3 Dec 2026):** `swayStep` 0.0039 ms per call (1000 steps). A 30° yaw over 0.4 s peaks at 15.4° of lag. The widest wig vertex is 23.8 cm from the forehead anchor; at a 12° lag its outer shell moves 4.1 cm and its root shell does not move. GPU time not measured (no extra draw; a few extra vertex ALU ops). Not walked in a browser.
+- **Files:** `sdk/fx-compositor/props.mjs`, `prop-pass.mjs`, `shaders/prop-fur.wgsl`, `sway.test.mjs`; `sdk/fx-video/gpu-client.js` (`WORKER_BUST` `20261203-wigsway`) and `adaptations/gpu-client.js.diff`; `prototype/index.html`, `prototype/js/app.js`.
+- **Tests:** `sdk/fx-compositor/sway.test.mjs` (7). `./test.sh` here: 357 tests, 346 pass, 10 skipped, 1 fail. The fail is `warmed pulsed hop allocates no JS heap buffers` (`prototype/weights/audio/dfn3_enc.onnx` missing); that path was not changed.
+
