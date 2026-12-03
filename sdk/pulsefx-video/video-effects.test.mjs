@@ -117,6 +117,7 @@ test('createVideoEffects rejects an unknown view up front', async () => {
 
 test('no internals leak: no canvas, no raw model entry, no mutable stats; read-only info', async () => {
   const {fx} = await make();
+  await tick();
   for (const key of ["canvas", "model", "stats", "ops", "size"]) assert.equal(key in fx, false, `${key} must not be exposed`);
   assert.equal(fx.modelId, 'mediapipe-landscape');
   assert.ok(Object.isFrozen(fx.info));
@@ -136,12 +137,17 @@ test('getStats returns a frozen snapshot, not the live object', async () => {
   fx.stop();
 });
 
-test('an init failure cleans the listeners up', async () => {
+test('an init failure keeps passthrough until stop() cleans the listeners', async () => {
   const baseline = visibility(); const track = fakeTrack();
   const original = FakeWorker.prototype.postMessage;
   FakeWorker.prototype.postMessage = function (msg) { queueMicrotask(() => this.onmessage({data: {id: msg.id, error: 'Error: no adapter'}})); };
-  try { await assert.rejects(createVideoEffects({track, model: 'mediapipe-landscape'}), /no adapter/); }
+  let fx;
+  try { fx = await createVideoEffects({track, model: 'mediapipe-landscape'}); await assert.rejects(fx.ready, /no adapter/); }
   finally { FakeWorker.prototype.postMessage = original; }
+  assert.equal(fx.status, 'error');
+  assert.equal(fx.running, true);
+  assert.equal(visibility(), baseline + 1);
+  fx.stop();
   assert.equal(visibility(), baseline); assert.equal(track.count('ended'), 0);
 });
 
@@ -471,7 +477,7 @@ test('the output canvas shows the active model only (composites from the loading
 test('switchable: false keeps PixelLab\'s zero-copy path and refuses setModel', async () => {
   fakeCanvas.made.length = 0;
   const {fx} = await make({switchable: false});
-  assert.equal(fakeCanvas.made.length, 1, 'only the output canvas, transferred straight to the worker');
+  assert.ok(fakeCanvas.made.length >= 2, 'the output canvas stays on the page for passthrough; the worker gets its own canvas');
   await assert.rejects(fx.setModel('modnet'), /switchable/);
   fx.stop();
 });
@@ -566,6 +572,7 @@ const captureLog = () => { removeLogSink(consoleSink); const got = []; const off
 test('createVideoEffects({logLevel}) sets the SDK level; a failed switch is a warn while the old model keeps running', async () => {
   const cap = captureLog();
   const {fx} = await make({logLevel: 'info'});
+  await tick();
   assert.equal(getLogLevel(), 'info');
   assert.ok(cap.got.some(e => e.level === 'info' && /^Loaded MediaPipe 256 × 144 \(mediapipe-landscape\)/.test(e.message) && /PulseFX SDK 1\.0\.0/.test(e.message)));
   FakeWorker.failNextInit = true;
@@ -627,6 +634,7 @@ test('video background at createVideoEffects starts the pump without setBackgrou
   globalThis.HTMLVideoElement = FakeVideo;
   const v = new FakeVideo();
   const {fx} = await make({background: {mode: 'video', video: v}});
+  await tick();
   const w = FakeWorker.last;
   assert.ok(w.log.some(m => m.type === 'background' && m.payload.mode === 'image' && m.payload.bitmap), 'init sends the current frame through the image path');
   assert.ok(v.cbs.length >= 1, 'the rVFC pump is armed at init');
@@ -654,14 +662,13 @@ test('video background at init waits for loadeddata before sending frames', asyn
   globalThis.HTMLVideoElement = FakeVideo;
   const v = new FakeVideo();
   const pending = make({background: {mode: 'video', video: v}});
-  let settled = false;
-  pending.then(() => { settled = true; }, () => { settled = true; });
-  await tick(20);
-  assert.equal(settled, false, 'createVideoEffects waits until the video has a decoded frame');
+  const {fx} = await pending;
+  assert.equal(fx.status, 'passthrough', 'the output track is live before the background video decodes');
+  const w = FakeWorker.last;
+  assert.equal(w.log.some(m => m.type === 'background'), false);
   v.readyState = 4;
   v.fire('loadeddata');
-  const {fx} = await pending;
-  const w = FakeWorker.last;
+  await tick();
   assert.ok(w.log.some(m => m.type === 'background' && m.payload.mode === 'image'), 'the first frame is sent after loadeddata');
   assert.ok(v.cbs.length >= 1, 'the pump starts once the video is ready');
   v.cbs.at(-1)(); await tick(); await tick();
@@ -709,5 +716,45 @@ test('getStats().delay: capture -> output age per composited frame, from capture
   fakeSize.cb(performance.now(), {presentedFrames: 2}); await settle();                 // browser gives no captureTime
   FakeWorker.last.onmessage({data: {compositeMs: 3, advanced: true}});
   d = fx.getStats().delay; assert.equal(d.basis, 'frame-callback'); assert.equal(d.n, 2); assert.ok(d.last >= 0 && d.last < 400);
+  fx.stop();
+});
+
+test('create returns a live track in passthrough, then ready after the first composited frame', async () => {
+  const events = [];
+  const {fx} = await make({onEvent: e => events.push(e)});
+  assert.equal(fx.status, 'passthrough');
+  assert.equal(fx.track.kind, 'video');
+  assert.equal(fx.running, true);
+  let settled = false;
+  fx.ready.then(() => { settled = true; });
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(settled, false);
+  FakeWorker.last.onmessage({data: {mask: 4}});
+  FakeWorker.last.onmessage({data: {compositeMs: 6, advanced: true}});
+  await fx.ready;
+  assert.equal(fx.status, 'ready');
+  assert.ok(events.some(e => e.type === 'status' && e.status === 'passthrough'));
+  assert.ok(events.some(e => e.type === 'status' && e.status === 'ready'));
+  const stats = fx.getStats();
+  assert.equal(stats.status, 'ready');
+  assert.equal(stats.modelId, 'mediapipe-landscape');
+  assert.equal(stats.fps, 2);
+  assert.equal(stats.modelFps, 1);
+  assert.equal(stats.modelMs, 4);
+  assert.equal(stats.compositeMs, 6);
+  assert.equal(stats.compositeMsMean, 6);
+  assert.equal(stats.outputFrames, 1);
+  fx.stop();
+});
+
+test('a failed segmenter start keeps the passthrough track and rejects ready', async () => {
+  FakeWorker.failNextInit = true;
+  const events = [];
+  const {fx} = await make({onEvent: e => events.push(e)});
+  await assert.rejects(fx.ready, /failed to load/);
+  assert.equal(fx.status, 'error');
+  assert.equal(fx.running, true);
+  assert.equal(fx.track.stopped.value, false);
+  assert.ok(events.some(e => e.type === 'error' && e.phase === 'init'));
   fx.stop();
 });

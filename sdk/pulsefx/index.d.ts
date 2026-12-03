@@ -1,0 +1,77 @@
+/** One MediaStream in, one MediaStream out. Models come from JSON, not from runtime registration. */
+
+export const PACK_SCHEMA: 'fx-props/1';
+
+/** Empty string when video can start. Otherwise the reason it cannot. */
+export function support(win?: typeof globalThis): string;
+
+export function defaultNsModel(): string;
+
+export interface PulseFXPlan {
+  model: string;
+  /** null means the video track is passed through. */
+  background: {mode: 'blur' | 'colour' | 'image' | 'video'; [key: string]: unknown} | null;
+  audio: {enabled: boolean; model: string | null};
+  prop: {id: string; [key: string]: unknown} | null;
+  /** Workgroup cooperative matrices. Off unless requested. */
+  cooperative: boolean;
+  video: boolean;
+}
+
+export function resolvePlan(options?: PulseFXOptions): PulseFXPlan;
+
+export interface PulseFXOptions {
+  /** 'blur', 'none', or {blur:{strength}} | {colour} | {image} | {video}. Omitted is 'none'. */
+  background?: 'blur' | 'none' | {blur?: {strength?: number} | true; colour?: string; color?: string; image?: ImageBitmap; video?: HTMLVideoElement};
+  /** 'denoise' uses the default noise-suppression entry (DeepFilterNet3). false skips pulsefx_audio.wasm. */
+  audio?: 'denoise' | false | {model: string};
+  /**
+   * Workgroup cooperative matrices (WebGPU subgroups and chromium-experimental-subgroup-matrix).
+   * Off by default. When the adapter cannot do it, the normal kernels run and nothing is thrown.
+   */
+  cooperative?: boolean;
+  /** Same flag as cooperative. */
+  subgroupMatrices?: boolean;
+  /** Built-in prop id, a pack spec, or null. */
+  props?: string | {id: string; [key: string]: unknown} | null;
+  /** Video model id or family from sdk/fx-inference/models.json. Default 'rvm'. */
+  model?: string;
+  logLevel?: 'debug' | 'info' | 'warn' | 'error' | 'silent';
+  audioWasmUrl?: string;
+  weightsUrl?: string;
+}
+
+export interface PulseFXHandle {
+  stream: MediaStream;
+  /** Resolves when the first composited video frame is showing. Rejects if the segmenter fails to start; the output track keeps the camera. */
+  readonly ready: Promise<void>;
+  /** 'passthrough' until the first masked composite, then 'ready', or 'error' if startup failed. Null when this stream has no video effect. */
+  readonly status: 'passthrough' | 'ready' | 'error' | null;
+  setBackground(next: PulseFXOptions['background']): Promise<void>;
+  setAudio(next: PulseFXOptions['audio']): Promise<void>;
+  setProp(next: PulseFXOptions['props']): Promise<void>;
+  setModel(model: string): Promise<void>;
+  setEnabled(on: boolean): void;
+  getStats(): {
+    enabled: boolean;
+    model: string | null;
+    audioModel: string | null;
+    cooperative: {requested: boolean; supported: boolean; active: boolean};
+    video: {
+      fps: number; modelFps: number; modelMs: number | null; compositeMs: number | null; compositeMsMean: number | null;
+      inputFps: number | null; status: 'passthrough' | 'ready' | 'error'; modelId: string; outputFrames: number;
+    } | null;
+    audio: unknown;
+  };
+  destroy(): Promise<void>;
+}
+
+export function create(stream: MediaStream, options?: PulseFXOptions): Promise<PulseFXHandle>;
+
+export const PulseFX: {
+  create: typeof create;
+  support: typeof support;
+  resolvePlan: typeof resolvePlan;
+  defaultNsModel: typeof defaultNsModel;
+  PACK_SCHEMA: typeof PACK_SCHEMA;
+};

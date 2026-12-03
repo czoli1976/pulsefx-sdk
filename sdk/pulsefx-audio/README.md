@@ -8,7 +8,7 @@ Noise suppression with a Silero VAD gate, track in / track out, on **Tract wasm 
 import {createAudioEffects} from '/pulsefx-audio/index.mjs';
 const ctx = new AudioContext({sampleRate: 48000});
 const fx = await createAudioEffects({audioContext: ctx, wasmUrl: '/pulsefx-video/fx_tract_wasm.wasm', weightsUrl: '/samples/playground/weights/audio/',
-  model: 'fastenhancer-t-48k', vad: {mode: 'passthrough'}});          // getUserMedia stays page-side. VAD gate default is off; pass vad: {enabled: true} to turn it on.
+  model: 'dfn3-48k'});          // getUserMedia stays page-side. DeepFilterNet3 is the default. The voice gate is not in this release.
 const out = await fx.process(micTrack);                               // MediaStreamTrack in -> MediaStreamTrack out
 fx.setModel('gtcrn-16k'); fx.set({attenLimDb: 12, vad: {mode: 'attenuate', attenuateDb: -12}}); fx.setBypass(true);
 fx.getStats().audio;   // model / vad / levels / latency / worklet
@@ -48,14 +48,14 @@ still accepts the earlier `{suppression, vad}` shape (`normalizeManifest`).
 
 | id | type | rate, frame/hop | notes | licence |
 |---|---|---|---|---|
-| `fastenhancer-t-48k` (default) | ns | 48 kHz, 1024/512 | full band; auto default (worklet on the box: p95 0.83 ms per hop < 1.33 ms; load stall 49-60 ms) | code MIT, **weights licence not stated** (owner accepted) |
+| `fastenhancer-t-48k` | ns | 48 kHz, 1024/512 | full band; auto default (worklet on the box: p95 0.83 ms per hop < 1.33 ms; load stall 49-60 ms) | code MIT, **weights licence not stated** (owner accepted) |
 | `fastenhancer-b-48k` | ns | 48 kHz | larger; auto default (worker hop 1.35-1.48 ms of 10.67 ms in an earlier Chrome worker measurement, above the 1.33 ms auto budget, so auto stays on the worker on the box) | as above |
 | `gtcrn-16k` | ns | 16 kHz | heavy (worker): worklet load stall 225 ms and a forced-worklet fallback from a 14 ms quantum (headless Chrome, box); like the other 16 kHz models, output stays 48 kHz but content above 8 kHz is removed | MIT |
 | `dtln-16k` | ns | 16 kHz | auto default | MIT |
 | `dpdfnet-baseline-16k`, `dpdfnet2-16k`, `dpdfnet4-16k`, `dpdfnet8-16k` | ns | 16 kHz, 320/160 | lazy; parity vs the official StreamEnhancer 1.8e-7 to 4.7e-7; 8 is heavy | Apache-2.0 |
 | `dpdfnet2-48k-hr`, `dpdfnet8-48k-hr` | ns | 48 kHz, 960/480 | lazy, heavy (worker) | Apache-2.0 |
 | `ulunas-16k` | ns | 16 kHz, 512/256 | lazy; parity vs the repo's shipped PyTorch outputs 1.3e-4 | MIT |
-| `dfn3-48k` | ns | 48 kHz, 960/480 | DeepFilterNet3, official 3-graph ONNX on the pulsed Tract build (`pulsefx_audio.wasm`, second wasm, ≈19 MB); lazy, heavy (worker); 40.0 ms own latency; parity vs deep-filter 0.5.6 worst 1.73 LSB (PCM16) / -69.4 dB over 2 clips x 6 control settings; native controls (below) | MIT OR Apache-2.0 |
+| `dfn3-48k` (default) | ns | 48 kHz, 960/480 | DeepFilterNet3, official 3-graph ONNX on the pulsed Tract build (`pulsefx_audio.wasm`); lazy, heavy (worker); 40.0 ms own latency; parity vs deep-filter 0.5.6 worst 1.73 LSB (PCM16) / -69.4 dB over 2 clips x 6 control settings; native controls (below) | MIT OR Apache-2.0 |
 | `dpdfnet2-8k`, `dpdfnet8-8k` | ns | 8 kHz, 160/80 | lazy; output stays 48 kHz; 48 → 16 → 8 kHz (2:1 stage, 65-tap, ≈3.7 kHz cut: narrowband, content above 4 kHz is removed); 70.0 ms own latency; parity vs the official StreamEnhancer 1.5e-7 / 2.1e-7; 8 is heavy | Apache-2.0 |
 | `silero-v6.3-16k` (default) | vad | 16 kHz, 512 + 64 context, 32 ms | label "Silero v6.3 (fixed threshold)"; Tract wasm | MIT |
 | `silero-v6.3-16k-adaptive` | vad | same | label "Silero v6.3 (adaptive)": `instanceOf` the entry above (same model and state, no second copy), gate `gateMode: 'adaptive'` | MIT; gate logic ours |

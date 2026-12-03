@@ -60,7 +60,7 @@ async function decodeLogo(source) {
 // Defaults resolve next to this file (pulsefx-video/models/face/...); the test page passes its own wasm URL.
 const faceUrl = file => new URL(`./models/face/${file}`, import.meta.url).href;
 export const FACE_ASSETS = Object.freeze({
-  wasmUrl: new URL('./fx_tract_wasm.wasm', import.meta.url).href,
+  wasmUrl: new URL('./pulsefx_video_face.wasm', import.meta.url).href,
   detectorUrl: faceUrl('blaze_face_short_range.onnx'), landmarkerUrl: faceUrl('face_landmarks.onnx'), canonicalUrl: faceUrl('canonical_face_model.obj'),
 });
 /** Landmarker variants (both float32, tract wasm CPU). 'fast': MediaPipe face_landmark, 192 px input, 468 points; 'accurate':
@@ -154,6 +154,12 @@ export async function createVideoEffects({
   let bgPump = null, overlay = null;   // overlay: {bitmap (kept for a model switch), opts, enabled}
   const fresh = () => ({sent: 0, drops: 0, mask: null, compositeMs: null, outputFrames: 0, gpuFrames: 0, liveSince: performance.now(), backgroundFrames: 0, backgroundDrops: 0, dbg: null});
   const stats = {...fresh(), overlay: {enabled: false, blend: null, width: null, height: null, encodeMs: null, gpuMs: null}, props: null};
+  // One-second observation window. Counts divided by 1s are the rates. Means use only the samples still inside the window.
+  const WINDOW_MS = 1000;
+  const roll = {output: [], mask: [], composite: [], input: []};
+  const prune = (arr, now) => { while (arr.length && now - arr[0].t > WINDOW_MS) arr.shift(); };
+  const pushRoll = (arr, sample) => { const now = performance.now(); sample.t = now; arr.push(sample); prune(arr, now); };
+  const meanOf = arr => { const now = performance.now(); prune(arr, now); if (!arr.length) return null; let sum = 0; for (const sample of arr) sum += sample.ms; return sum / arr.length; };
   // Head-locked props: {id -> {opts, bitmap | glb}}; the face tracker starts on the first setProp.
   const props = new Map();
   if (face.landmarker !== undefined && !FACE_LANDMARKERS[face.landmarker]) throw new Error(`face.landmarker must be one of ${Object.keys(FACE_LANDMARKERS).join(', ')}`);
@@ -190,7 +196,7 @@ export async function createVideoEffects({
   // One PixelLab worker (pulsefx-video/worker.js, unchanged) running one model, drawing into its own canvas when switchable.
   async function openPipeline(sel, holder = {}) {
     const entry = modelEntry(sel.id);
-    const surface = switchable ? document.createElement('canvas') : output;
+    const surface = document.createElement('canvas');
     if (switchable) { surface.width = size.width; surface.height = size.height; }
     const offscreen = surface.transferControlToOffscreen();
     const p = {entry, selection: sel, surface, prepared: null, client: null, busy: false, masks: 0, composites: 0, firstFrame: null};
@@ -201,7 +207,16 @@ export async function createVideoEffects({
       else if (typeof message.status === 'string' && message.status.startsWith('Preparing')) reportState('preparing', {fraction: 0, modelId: entry.id});
       if (message.log) { const {level, message: text, data} = message.log; log.log(level, p === active || !active ? text : `(loading ${entry.id}) ${text}`, data); return; }
       if (message.fatal) {
-        if (p === active) { onEvent({type: 'fatal', message: message.fatal}); stop(); }
+        if (p === active) {
+          if (status !== 'ready') {
+            const message = message.fatal;
+            emitStatus('error', {message});
+            onEvent({type: 'error', phase: 'init', message});
+            rejectReady(new Error(message));
+            return;
+          }
+          onEvent({type: 'fatal', message: message.fatal}); stop();
+        }
         else p.fail?.(new Error(message.fatal));
         return;
       }
@@ -214,10 +229,16 @@ export async function createVideoEffects({
       else if (message.status) onEvent({type: 'status', status: message.status});
       if (message.overlay) stats.overlay = {...stats.overlay, ...(message.overlay.enabled ? message.overlay : {enabled: false, encodeMs: 0})};
       if (message.props) stats.props = {...stats.props, ...message.props};
-      if (message.compositeMs !== undefined) { stats.compositeMs = message.compositeMs; if (message.advanced) { stats.outputFrames++; present(p); noteOutputDelay(); reportState('live', {modelId: entry.id}); } onEvent({type: 'composite', ...message}); }
-      if (message.mask !== undefined) { stats.mask = message.mask; onEvent({type: 'mask', ms: message.mask}); }
+      if (message.compositeMs !== undefined) {
+        stats.compositeMs = message.compositeMs;
+        pushRoll(roll.composite, {ms: message.compositeMs});
+        if (message.advanced) { stats.outputFrames++; pushRoll(roll.output, {}); present(p); noteOutputDelay(); markReady(entry.id); reportState('live', {modelId: entry.id}); }
+        onEvent({type: 'composite', ...message});
+      }
+      if (message.mask !== undefined) { stats.mask = message.mask; pushRoll(roll.mask, {ms: message.mask}); onEvent({type: 'mask', ms: message.mask}); }
     });
     holder.client = p.client;   // lets a newer setModel or stop() cancel this load mid-init
+    if (holder.initial) active = p;
     if (f16 && !offersF16(entry)) log.warn(`${entry.name}: fp16 is ${entry.manifest?.features?.fp16 ?? 'unsupported'} for this model (models.json); the f16 request is ignored`);
     p.prepared = await p.client.request('init', {canvas: offscreen, model: entry.id, ratio: 'auto', f16: offersF16(entry) && f16, cooperative, sharedDevice: sharedDevice ?? sharesDeviceByDefault(entry)}, [offscreen], 180000);
     await backgroundTo(p);
@@ -350,9 +371,33 @@ export async function createVideoEffects({
   }
   const sendFrame = async (p, bitmap) => p.client.request('frame', {bitmap, refine: refineFor(p.entry), hold: holdsUncertainMask(p.entry) && opts.hold, view: opts.view, motion: opts.motion}, [bitmap], 15000);
 
-  try { active = await openPipeline(selection); }
-  catch (error) { stop(); throw error; }
-  opts.refine = refineFor(active.entry);
+  let status = 'passthrough';
+  let resolveReady, rejectReady;
+  const ready = new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; });
+  ready.catch(() => {});
+  const emitStatus = (next, extra = {}) => { status = next; onEvent({type: 'status', status: next, ...extra}); };
+  const markReady = modelId => {
+    if (status === 'ready') return;
+    emitStatus('ready', {modelId});
+    resolveReady();
+  };
+  const outputCtx = output.getContext('2d');
+  const drawCamera = () => { if (status !== 'passthrough' || !live || !outputCtx) return; try { outputCtx.drawImage(video, 0, 0, output.width, output.height); pushRoll(roll.output, {}); } catch { /* a frame that is not drawable yet stays on the previous picture */ } };
+  emitStatus('passthrough', {modelId: selection.id});
+  const opening = openPipeline(selection, {initial: true});
+  opening.then(pipeline => {
+    if (!live) { pipeline.client.close(new Error('stopped')); return; }
+    active = pipeline;
+    opts.refine = refineFor(pipeline.entry);
+    info = infoFor(pipeline);
+  }).catch(error => {
+    if (!live) return;
+    const message = error?.message || String(error);
+    log.warn(`Segmenter failed to start; the camera stays on the output track: ${message}`);
+    emitStatus('error', {message});
+    onEvent({type: 'error', phase: 'init', message});
+    rejectReady(error);
+  });
 
   // The loading model gets camera frames too (one at a time), so it can produce its first mask and frame before the swap.
   // A briefly unusable source (for example the 50 fps sample looping) must not abort the switch.
@@ -382,6 +427,7 @@ export async function createVideoEffects({
     finally { p.busy = false; }
   };
   const launch = () => {
+    if (!active?.prepared) return;
     (async () => {
       const p = active, stamp = lastMeta;
       try {
@@ -401,11 +447,14 @@ export async function createVideoEffects({
     if (!live) return;
     cb = video.requestVideoFrameCallback(onFrame);
     lastMeta = Number.isFinite(metadata.captureTime) ? {t: metadata.captureTime, basis: 'captureTime'} : {t: _now, basis: 'frame-callback'};
+    pushRoll(roll.input, {presented: Number.isFinite(metadata?.presentedFrames) ? metadata.presentedFrames : null});
+    drawCamera();
     pump = rememberFrame(pump, metadata.presentedFrames).pump;
     if (document.hidden) return;
     const step = startSend(pump); pump = step.pump; if (step.start) launch();
   };
   cb = video.requestVideoFrameCallback(onFrame);
+  drawCamera();
   // Start the background pump at init too: setBackground is not required to get the first frames flowing.
   if (bg.mode === 'video') startVideoPump(bg.video);
 
@@ -435,7 +484,12 @@ export async function createVideoEffects({
     width: size.width, height: size.height,
     defaults: Object.freeze(optionDefaults(p.entry)), supportsHold: holdsUncertainMask(p.entry),
   });
-  let info = infoFor(active);
+  let info = Object.freeze({
+    modelId: selection.id, modelName: modelEntry(selection.id).name, family: selection.family,
+    families: Object.freeze(selection.families.map(f => Object.freeze({family: f.family, ids: Object.freeze([...f.ids])}))),
+    ops: null, f16: null, sharedDevice: null, cooperative: false, width: size.width, height: size.height,
+    defaults: Object.freeze(optionDefaults(modelEntry(selection.id))), supportsHold: holdsUncertainMask(modelEntry(selection.id)),
+  });
 
   /** Load another model (id or family, resolved like createVideoEffects) in a second PixelLab worker while the current one keeps
    * producing frames into the same output track; swap once the new one has composited its first masked frame, then free the old one.
@@ -443,6 +497,8 @@ export async function createVideoEffects({
   async function setModel(request) {
     if (!switchable) throw new Error('setModel needs createVideoEffects({switchable: true}) (the default)');
     if (!live) throw new Error('setModel: effects are stopped');
+    await opening;
+    if (!active?.prepared) throw new Error('setModel: the first model failed to start');
     const sel = selectModel({width: size.width, height: size.height, model: request, shaderF16: gpuF16});
     const mine = ++generation;
     if (pending) { pending.client?.close(abortError('superseded')); pending.fail?.(abortError('superseded by a newer setModel')); pending = null; }
@@ -488,15 +544,35 @@ export async function createVideoEffects({
   }
 
   return {
-    track: outTrack, stop, setModel,
-    get modelId() { return active.entry.id; },
-    get family() { return active.selection.family; },
+    track: outTrack, stop, setModel, ready,
+    get modelId() { return active?.entry.id ?? selection.id; },
+    get family() { return active?.selection.family ?? selection.family; },
     get info() { return info; },
     /** The model id being loaded by setModel, or null. */
     get switching() { return pending?.entry?.id ?? (pending ? 'loading' : null); },
     /** A frozen copy: {sent, drops, mask, compositeMs, outputFrames, gpuFrames, liveSince, delay}. delay = {n, last, mean, min, max (ms), basis}:
      *  age of the camera frame when its composite reached the output canvas (basis 'captureTime' or 'frame-callback', see above). */
-    getStats() { return Object.freeze({...stats, props: propStats(), delay: {...delayStat.summary(), basis: delayStat.basis}}); },
+    get status() { return status; },
+    getStats() {
+      const now = performance.now();
+      for (const arr of Object.values(roll)) prune(arr, now);
+      const inputSamples = roll.input.filter(sample => sample.presented != null);
+      let inputFps = null;
+      if (inputSamples.length >= 2) {
+        const elapsed = (inputSamples.at(-1).t - inputSamples[0].t) / 1000;
+        const frames = inputSamples.at(-1).presented - inputSamples[0].presented;
+        if (elapsed > 0 && frames >= 0) inputFps = frames / elapsed;
+      }
+      if (inputFps == null) {
+        const setting = track.getSettings?.().frameRate;
+        if (typeof setting === 'number' && setting > 0) inputFps = setting;
+      }
+      return Object.freeze({
+        ...stats, status, modelId: active?.entry.id ?? selection.id, props: propStats(),
+        delay: {...delayStat.summary(), basis: delayStat.basis},
+        fps: roll.output.length, modelFps: roll.mask.length, modelMs: meanOf(roll.mask), compositeMsMean: meanOf(roll.composite), inputFps,
+      });
+    },
     get running() { return live; },
     /** The models API for this source size: {camera, recommended, models: [...]} from models.json (see listModels). */
     models: () => listModels({width: size.width, height: size.height, shaderF16: gpuF16}),
@@ -505,6 +581,7 @@ export async function createVideoEffects({
     /** {mode: 'blur', blur: 'low'|'high'|'custom', strength: 0..100} | {mode: 'colour', colour} | {mode: 'image', bitmap}
      *  | {mode: 'video', video: HTMLVideoElement} (the page plays it, looping and muted; frames are pumped drop-if-busy). */
     setBackground: async next => {
+      await opening;
       if (next?.mode === 'video' && !isBackgroundVideo(next.video)) throw new TypeError(VIDEO_ELEMENT_ERROR);
       if (next?.mode === 'blur' && next.blur !== undefined && !BLUR_LEVELS.includes(next.blur)) throw new RangeError(`blur must be one of ${BLUR_LEVELS.join(', ')}`);
       if (next?.mode && next.mode !== 'video') stopVideoPump();
@@ -550,6 +627,7 @@ export async function createVideoEffects({
      *  The first call starts face tracking (tract wasm CPU worker). A failed load emits {type: 'properror'}, logs, rejects,
      *  and the video keeps running. Resolves to the normalised options. */
     async setProp(spec = {}) {
+      await opening;
       let opts, bitmap, glb;
       try {
         const prev = props.get(spec?.id);
@@ -634,6 +712,7 @@ export async function createVideoEffects({
      *  Safe to call any time, any number of times; resolves when ready, never rejects (a failure surfaces on the first setProp). */
     async warmProps({face: withFace = false} = {}) {
       try {
+        await opening;
         await Promise.all([active, pending].filter(p => p?.prepared).map(p => ensureProps(p, false).promise));
         if (withFace) await startFace();
       } catch { /* the first setProp reports it */ }

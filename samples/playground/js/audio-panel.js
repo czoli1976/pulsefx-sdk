@@ -1,7 +1,7 @@
 // pulsefx-audio test-page panel (page-side). Builds the Audio section in the side panel, the live before/after scope and
 // the Audio budget readout. Owns the source (sample clip or getUserMedia) and the monitor; pulsefx-audio gets a track in
 // and gives a track out. Self-contained: no edits to app.js; index.html only hosts #fxAudioSection and loads this file.
-import {createAudioEffects, loadAudioManifest, listAudioModels, VAD_MODES} from '/pulsefx-audio/index.mjs';
+import {createAudioEffects, loadAudioManifest, listAudioModels} from '/pulsefx-audio/index.mjs';
 import {createLogger} from '/pulsefx-core/logger.mjs';
 import {AudioScope} from './audio-scope.js';
 import {AV_WINDOW, avSkew, matchExtraDelay} from '/pulsefx-core/av-sync.mjs';
@@ -48,19 +48,6 @@ const html = `
   <div class="fxa-info" id="fxaExecInfo"></div>
   <div id="fxaModelCtl" class="fxa-ctlgrp" hidden></div>
   <label class="row" title="SDK-side limit: enhanced*(1-a) + input*a with a = 10^(-limit/20). None of these models has a native strength input. 100 dB = no limit.">Attenuation limit <input type="range" id="fxaLim" min="0" max="100" value="100"><span class="fxa-val" id="fxaLimVal">none</span></label>
-  <label class="row">Voice gate (VAD) <span class="switch"><input type="checkbox" id="fxaVad"><span></span></span></label>
-  <label class="row" title="Which voice-activity detector drives the gate. Built from the type 'vad' entries of sdk/pulsefx-audio/models.json.">VAD <select id="fxaVadEngine"></select></label>
-  <div class="fxa-info" id="fxaVadInfo"></div>
-  <label class="row" title="Runs a second VAD next to the gate VAD, for its probability only (it never gates). Shown in the strip under the VAD gate strip."><span>Compare with <select id="fxaVadCmpEngine"></select></span> <span class="switch"><input type="checkbox" id="fxaVadCmp"><span></span></span></label>
-  <label class="row">Gate mode <select id="fxaMode"></select></label>
-  <label class="row">Gate threshold <input type="range" id="fxaThr" min="10" max="90" value="50"><span class="fxa-val" id="fxaThrVal">0.50</span></label>
-  <div id="fxaAdaptive" hidden>
-    <label class="row">Min speech <input type="range" id="fxaMinSp" min="0" max="500" step="16" value="0"><span class="fxa-val" id="fxaMinSpVal">0 ms</span></label>
-    <label class="row">Min silence <input type="range" id="fxaMinSil" min="0" max="500" step="16" value="100"><span class="fxa-val" id="fxaMinSilVal">100 ms</span></label>
-    <label class="row">Speech pad <input type="range" id="fxaPad" min="0" max="200" step="10" value="30"><span class="fxa-val" id="fxaPadVal">30 ms</span></label>
-    <div class="fxa-info">Adaptive gate (shown for the adaptive entries) is our own logic (design after go-mediatoolkit vad, MIT, see NOTICE-THIRD-PARTY.md). Threshold = base + shift: up with the noise floor, down for a quiet talker; the limits below are design settings, not measurements.</div>
-  </div>
-  <div id="fxaVadCtl" class="fxa-ctlgrp"></div>
   <label class="row" title="Jitter buffer between the audio worker and the speakers. Adaptive: starts at one render quantum above the worker's turnaround (5.3 ms), grows on late frames, shrinks slowly when stable. Off: fixed at its current size.">Adaptive buffer <span class="switch"><input type="checkbox" id="fxaAdapt" checked><span></span></span></label>
   <label class="row" title="Delays the audio (never the video) so it is not more than 45 ms ahead of the picture (ITU-R BT.1359 detectability limit). Uses the video delay measured by pulsefx-video, so the camera effects must be running. Off by default; adds latency only when the audio is ahead by more than 45 ms.">Match A/V <span class="switch"><input type="checkbox" id="fxaMatch"><span></span></span></label>
   <label class="row" title="Mic only: plays the output on this device. Use headphones to avoid feedback.">Monitor output <span class="switch"><input type="checkbox" id="fxaMon" checked><span></span></span></label>
@@ -68,7 +55,7 @@ const html = `
 <div id="fxaScopeHome"><div id="fxaScope"></div></div>
 <div id="fxaStats">audio: stopped</div>
 <div id="fxaAV">A/V: audio stopped</div>
-<p class="note" id="fxaNote">Track in, track out: the page owns the source; pulsefx-audio (sdk/pulsefx-audio) runs Tract wasm in a worker behind an AudioWorklet at 48 kHz. With an NS model the model always runs; the VAD only gates its output (hangover, pre-roll, crossfade, attenuate the denoised signal — it never passes the raw input through). Fails open. Mic capture has the browser's own echo cancellation, noise suppression and auto gain turned off.</p>`;
+<p class="note" id="fxaNote">Track in, track out: the page owns the source; pulsefx-audio (sdk/pulsefx-audio) runs Tract wasm in a worker behind an AudioWorklet at 48 kHz. The noise-suppression model runs on every hop. Mic capture has the browser's own echo cancellation, noise suppression and auto gain turned off.</p>`;
 
 const S = {fx: null, ctx: null, src: null, inTrack: null, outTrack: null, scope: null, monitor: null, manifest: null, vadHist: [], shadowHist: [], last: null, ab: 'B', starting: false, modelError: null, modelErrorId: null, loadNote: null};
 pageLink.audio = S;
@@ -449,7 +436,7 @@ function wireFx() {
   S.fx.addEventListener('modelparams', e => modelControls(e.detail.params));
   S.fx.addEventListener('execution', () => execInfo());
   S.fx.addEventListener('stats', () => { S.last = S.fx.getStats().audio; const h = S.last.vad?.history || []; for (const e of h) if (!S.vadHist.length || e.i > S.vadHist[S.vadHist.length - 1].i) S.vadHist.push(e); if (S.vadHist.length > 400) S.vadHist.splice(0, S.vadHist.length - 400); const hs = S.last.vad?.shadow?.history || []; for (const e of hs) if (!S.shadowHist.length || e.i > S.shadowHist[S.shadowHist.length - 1].i) S.shadowHist.push(e); if (S.shadowHist.length > 400) S.shadowHist.splice(0, S.shadowHist.length - 400); updateNsPill(); });
-  S.fx.addEventListener('vadchange', e => { S.vadHist = []; S.shadowHist = []; applyGateUi(e.detail.gate, vadById(e.detail.id)); vadControls(e.detail.gate); vadInfo(); fillCmp(); if ($('fxaVadCmp').checked) S.fx.setVadShadow(otherVad()); setProbLabel(); });
+  S.fx.addEventListener('vadchange', () => {});
   S.fx.addEventListener('state', e => applySdkState(e.detail));
   // Worker logs are recorded by createAudioEffects through pulsefx-core/logger.mjs.
   S.fx.addEventListener('error', e => { log.error(e.detail.message); S.modelError = e.detail.message; S.modelErrorId = e.detail.id || $('fxaModel').value || null; modelInfo(); $('fxaStats').textContent = ( $('fxaStats').textContent || '') + '\nerror: ' + e.detail.message; });
@@ -462,7 +449,7 @@ function hookOutput() {
   const outNode = S.ctx.createMediaStreamSource(new MediaStream([S.outTrack])), inNode = S.ctx.createMediaStreamSource(new MediaStream([S.inTrack]));
   S.monitor = S.ctx.createGain(); S.monitor.gain.value = $('fxaMon').checked ? 1 : 0; outNode.connect(S.monitor).connect(S.ctx.destination);
   S.outNode = outNode; S.inNode = inNode;
-  S.scope.attach(S.ctx, inNode, outNode, S.fx.latencySamples / 48000); S.scope.vadAt = vadAt; S.scope.probAt = probAt; setProbLabel(); S.scope.start();
+  S.scope.attach(S.ctx, inNode, outNode, S.fx.latencySamples / 48000); S.scope.start();
   S.timer = setInterval(readout, 250); S.matchTimer = setInterval(matchStep, 500); $('fxaAdapt').checked || S.fx.setAdaptiveBuffer(false);
   $('fxaStart').textContent = 'Stop audio'; $('fxaAB').disabled = false;
   S.running = true;
@@ -479,8 +466,8 @@ async function start() {
   try {
     if (!reuse) {
       S.ctx = new AudioContext({sampleRate: 48000, latencyHint: 'interactive'});
-      S.fx = await createAudioEffects({audioContext: S.ctx, manifest: S.manifest, wasmUrl: WASM, weightsUrl: WEIGHTS, model: picked, vadEngine: $('fxaVadEngine').value, onState: applySdkState,
-        vad: {enabled: $('fxaVad').checked, mode: $('fxaMode').value, threshold: +$('fxaThr').value / 100, ...($('fxaAdaptive').hidden ? {} : {minSpeechMs: +$('fxaMinSp').value, minSilenceMs: +$('fxaMinSil').value, speechPadMs: +$('fxaPad').value}), ...storedVad()}, settings: {enabled: $('fxaNs').checked, attenLimDb: +$('fxaLim').value}});
+      S.fx = await createAudioEffects({audioContext: S.ctx, manifest: S.manifest, wasmUrl: WASM, weightsUrl: WEIGHTS, model: picked, onState: applySdkState,
+        settings: {enabled: $('fxaNs').checked, attenLimDb: +$('fxaLim').value}});
       applyStoredControls(); if ($('fxaExec').value) S.fx.setExecution($('fxaExec').value);
       wireFx();
     } else if (S.ctx.state !== 'running') await S.ctx.resume().catch(() => {});
@@ -523,10 +510,7 @@ async function init() {
   fillModelSelect();
   modelInfo();
   markMissingAudio();
-  $('fxaVadEngine').innerHTML = vadList().map(v => `<option value="${v.id}" ${v.default ? 'selected' : ''} ${!v.enabled ? 'disabled' : ''} title="${(v.licence || '').replace(/"/g, '&quot;')}">${v.label}${!v.enabled ? ' — ' + (v.reason || 'parity pending') : ''} · ${v.frameMs} ms</option>`).join('');
-  vadInfo(); fillCmp(); applyGateUi(vadById($('fxaVadEngine').value)?.gate, vadById($('fxaVadEngine').value));
-  $('fxaMode').innerHTML = VAD_MODES.map(m => `<option value="${m}">${m}</option>`).join('');
-  vadControls(vadById($('fxaVadEngine').value)?.gate); modelControls(); execInfo(); syncVadUi(); modelInfo();
+  modelControls(); execInfo(); modelInfo();
   $('fxaExec').onchange = e => { S.fx?.setExecution(e.target.value || null); execInfo(); };
   S.scope = new AudioScope($('fxaScope'));
   $('fxaStart').onclick = () => (S.running ? stop() : start());
@@ -536,18 +520,6 @@ async function init() {
   $('fxaModel').onchange = e => applyModelPick(e.target.value);
   $('fxaClip').onchange = async () => { sampleInfo(); if (S.running) { await stop(); await start(); } };
   $('fxaLim').oninput = e => { const v = +e.target.value; $('fxaLimVal').textContent = v >= 100 ? 'none' : v + ' dB'; S.fx?.set({attenLimDb: v}); };
-  $('fxaVadEngine').onchange = e => {
-    const d = vadById(e.target.value); vadInfo(); fillCmp();
-    if (S.fx) S.fx.setVad({engine: e.target.value});            // the worker answers with 'vadchange' (gate defaults of the entry, comparison re-pointed)
-    else { applyGateUi(d?.gate, d); vadControls(d?.gate); }
-    setProbLabel();
-  };
-  $('fxaVadCmpEngine').onchange = () => { if ($('fxaVadCmp').checked) { S.fx?.setVadShadow(otherVad()); S.shadowHist = []; } setProbLabel(); };
-  $('fxaVadCmp').onchange = e => { S.fx?.setVadShadow(e.target.checked ? otherVad() : null); S.shadowHist = []; setProbLabel(); };
-  $('fxaVad').onchange = e => { S.fx ? S.fx.setVad({enabled: e.target.checked}) : 0; syncVadUi(); };
-  for (const [id, key] of [['fxaMinSp', 'minSpeechMs'], ['fxaMinSil', 'minSilenceMs'], ['fxaPad', 'speechPadMs']]) $(id).oninput = e => { $(id + 'Val').textContent = e.target.value + ' ms'; S.fx?.set({vad: {[key]: +e.target.value}}); };
-  $('fxaMode').onchange = e => { S.fx?.set({vad: {mode: e.target.value}}); applyShowIf(); };
-  $('fxaThr').oninput = e => { const t = +e.target.value / 100; $('fxaThrVal').textContent = t.toFixed(2); S.fx?.set({vad: {threshold: t}}); };
   $('fxaAdapt').onchange = e => S.fx?.setAdaptiveBuffer(e.target.checked);
   $('fxaMon').onchange = e => { if (S.monitor) S.monitor.gain.value = e.target.checked ? 1 : 0; };
   $('fxaInput').onchange = async e => { sampleInfo(); $('fxaMon').checked = e.target.value !== 'mic'; if (S.running) { await stop(); await start(); } };

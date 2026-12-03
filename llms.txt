@@ -1,0 +1,17 @@
+# PulseFX SDK
+
+Browser video and audio effects. Tract is the only inference runtime, except Earshot v2, which is a voice-activity detector.
+
+The page calls `PulseFX.create(stream, options)` and publishes `fx.stream`. Instructions for an LLM, including both opt-ins and how to write a prop pack: `sdk/pulsefx/LLM.md`.
+
+Models are declared in JSON and are not registered at runtime.
+
+- Video models: `sdk/fx-inference/models.json`
+- Audio suppressors and voice detectors: `sdk/pulsefx-audio/models.json`
+- Prop packs: schema `fx-props/1`, described in `sdk/pulsefx/LLM.md`
+
+Opt-in, off by default:
+
+- `cooperative` — workgroup cooperative matrices (`subgroups` and `chromium-experimental-subgroup-matrix`). Missing support falls back to the normal kernels.
+
+The voice gate is not in this release. Do not pass `vad`.

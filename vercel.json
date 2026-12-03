@@ -6,6 +6,10 @@
       "destination": "/samples/playground/weights/:path*"
     },
     {
+      "source": "/pulsefx/:path*",
+      "destination": "/sdk/pulsefx/:path*"
+    },
+    {
       "source": "/pulsefx-video/:path*",
       "destination": "/sdk/pulsefx-video/:path*"
     },

@@ -138,7 +138,7 @@ test('Energy VAD: 10 ms frames at 16 kHz, binary output, upstream defaults', () 
   const v = new EnergyVad({}); assert.equal(v.chunk, 160); assert.equal(v.chunkMs, 10);
   assert.deepEqual({...ENERGY_DEFAULTS}, {hpHz: 200, lpHz: 4000, frameMs: 10, onDb: 6, offDb: 3, absFloorDb: -55, onsetMs: 30, fallMs: 200, riseMs: 4000, floorMinDb: -90, floorMaxDb: 0});
   const out = frames(v, cat(tone(16000, 1000, 0.002), tone(16000, 1000, 0.2))); assert.ok(out.every(p => p === 0 || p === 1));
-  const m = listAudioModels({type: 'vad'}).find(x => x.id === 'energy-adaptive-16k'); assert.deepEqual({...m.params}, {hpHz: 200, lpHz: 4000, frameMs: 10, onDb: 6, offDb: 3, absFloorDb: -55, onsetMs: 30, fallMs: 200, riseMs: 4000});
+  assert.equal(listAudioModels({type: 'vad'}).length, 0, 'voice gate is not in this release');
 });
 
 test('Energy VAD: a burst 6 dB over the floor fires after the 30 ms onset debounce; quiet steps below the absolute floor do not; speech returns to 0 after the burst', () => {

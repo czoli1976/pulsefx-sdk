@@ -29,7 +29,7 @@
     </nav>
   </header>
   <div class="docs-layout" id="content"><aside class="docs-side" aria-label="Docs"><h2>Documentation</h2><a href="../docs/index.html">Docs home</a><a href="../docs/getting-started.html">Getting started</a><a href="../docs/video.html">Video API</a><a href="../docs/audio.html" aria-current="page">Audio API</a><a href="../docs/prop-packs.html">Prop packs</a><a href="../docs/models.html">Model catalogue</a><a href="../docs/hosting.html">Hosting and CDN</a><a href="../docs/browsers.html">Browser support</a></aside><div class="docs-body"><h1>Audio API</h1>
-<p class="lede"><code>createAudioEffects</code> in <code>pulsefx-audio/index.mjs</code> is track in, track out: 48&nbsp;kHz in and 48&nbsp;kHz out, noise suppression on Tract wasm, with an optional voice gate. Earshot v2 is the one approved exception to “Tract only”: a tiny self-contained Rust detector compiled to its own wasm, used only as a gate.</p>
+<p class="lede"><code>createAudioEffects</code> in <code>pulsefx-audio/index.mjs</code> is track in, track out: 48&nbsp;kHz in and 48&nbsp;kHz out, noise suppression on Tract wasm. The voice gate is not in this release.</p>
 
 <h2>Create and process</h2>
 <pre><code>import {createAudioEffects} from '/pulsefx-audio/index.mjs';
@@ -39,7 +39,7 @@ const fx = await createAudioEffects({
   audioContext: ctx,                         // required to be 48000 Hz; created if omitted
   wasmUrl: '/pulsefx-audio/pulsefx_audio.wasm',
   weightsUrl: '/samples/playground/weights/audio/',
-  model: 'fastenhancer-t-48k',               // default: the manifest default
+  model: 'dfn3-48k',                         // default: the manifest default (DeepFilterNet3)
   vad: {mode: 'passthrough'},                // gate is off unless vad.enabled is true
   bufferMs: 5.33,                            // initial jitter buffer (one render quantum)
   adaptive: true,                            // grow on late frames, shrink slowly
@@ -48,21 +48,16 @@ const fx = await createAudioEffects({
 });
 const out = await fx.process(micTrack);      // one input track per instance
 fx.setModel('gtcrn-16k');
-fx.set({attenLimDb: 12, vad: {mode: 'attenuate', attenuateDb: -12}});
+fx.set({attenLimDb: 12});
 fx.setBypass(true);
-fx.getStats().audio;                         // model / vad / levels / latency / worklet
+fx.getStats().audio;                         // model / levels / latency / worklet
 </code></pre>
-<p><code>process()</code> may be called once per instance. The page owns <code>getUserMedia</code>. Chrome resamples the microphone into the 48&nbsp;kHz context.</p>
+<p><code>process()</code> may be called once per instance. The page owns <code>getUserMedia</code>. Chrome resamples the microphone into the 48&nbsp;kHz context. The voice gate is not in this release.</p>
 
-<h2>Models, VAD and controls</h2>
+<h2>Models and controls</h2>
 <pre><code>fx.models({type: 'ns'});
-fx.models({type: 'vad'});                    // same records as listAudioModels(), plus `loaded`
-fx.setVad({enabled: true, engine: 'silero-v6.3-16k-adaptive'});
-fx.setVadShadow('earshot-v2');               // second VAD, probability only — it never gates
-fx.set({vad: {gateMode: 'adaptive'}});       // 'fixed' (default) or 'adaptive'
-fx.setVadParams({onDb: 8, absFloorDb: -50}); // the current detector’s live parameters
 fx.setModelParams({postFilterBeta: 0.02, attenLimDb: 18});  // DeepFilterNet3, etc.
-fx.setControl('vad.hangoverMs', 300);        // any path of a models.json control
+fx.setControl('model.postFilterBeta', 0.02);               // a models.json control path
 fx.setExecution('auto');                     // 'worklet' | 'worker' | 'auto' | null
 fx.setExecutionOptions({lateFraction: 0.75, lateCount: 3});
 </code></pre>

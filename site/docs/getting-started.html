@@ -65,13 +65,12 @@ const fx = await createAudioEffects({
   audioContext: ctx,
   wasmUrl: '/pulsefx-audio/pulsefx_audio.wasm',
   weightsUrl: '/samples/playground/weights/audio/',
-  model: 'fastenhancer-t-48k',
+  model: 'dfn3-48k',
 });
 const out = await fx.process(micTrack);
 fx.setModel('dtln-16k');
-fx.setVad({enabled: true, engine: 'silero-v6.3-16k'});
 fx.getStats().audio;</code></pre>
-<p>The audio context <strong>must</strong> be 48&nbsp;kHz; the constructor throws otherwise. The voice gate is off until you pass <code>vad: {enabled: true}</code> or call <code>setVad</code>. Fourteen suppression models are listed in the <a href="audio.html">audio API</a>. FastEnhancer-T is the default; its weights licence is not stated.</p>
+<p>The audio context <strong>must</strong> be 48&nbsp;kHz; the constructor throws otherwise. DeepFilterNet3 is the default suppressor. The voice gate is not in this release. Suppression models are listed in the <a href="audio.html">audio API</a>.</p>
 
 <h2>4. Props, in one pack</h2>
 <pre><code>import {createVideoEffects, loadPropPack, listProps} from '/pulsefx-video/index.mjs';

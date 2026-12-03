@@ -2,7 +2,7 @@
 
 Browser track-in / track-out video and audio effects. You pass a `MediaStreamTrack` and publish the track the SDK returns. `getUserMedia`, WebRTC, and the call SDK (Twilio, Vonage, LiveKit, or another) stay in your page.
 
-**Tract** ([sonos/tract](https://github.com/sonos/tract)) is the only inference runtime. ONNX files are a model format Tract loads. They are not a second engine. The one exception is Earshot v2, a small Rust voice detector compiled to its own wasm and used only as an optional gate.
+**Tract** ([sonos/tract](https://github.com/sonos/tract)) is the only inference runtime. ONNX files are a model format Tract loads. They are not a second engine. The voice gate is not in this release.
 
 This repository is a **source release**. It is not published to npm (`package.json` is `"private": true`, so `npm publish` is refused). Version **1.0.0**.
 
@@ -30,10 +30,9 @@ Open http://localhost:8735/samples/playground/ . The GitHub path above is the in
 
 | file | role | bytes | sha256 |
 | --- | --- | ---: | --- |
-| `sdk/pulsefx-audio/pulsefx_audio.wasm` | Tract CPU runtime for audio, including pulsed DeepFilterNet3 | 18031338 | `19eb035cb97729c2966e29ac65eb271ca505412dbd1778cb3f83b58a459712f5` |
-| `sdk/pulsefx-audio/fx_earshot.wasm` | Earshot v2 voice detector (not Tract) | 111911 | `9ed82df2a7862116b1dd619f44a3ec8275980d2a8c6b8755d7455b2f44a5a3a9` |
-| `sdk/pulsefx-video/fx_tract_wasm.wasm` | Tract CPU runtime for face landmarks | 18025050 | `71f7fb519473e1d37e8187bc991116e79dd7b1ba5d38f9649ec9c2efce1b3484` |
-| `sdk/pulsefx-video/pkg/pixel_lab_web_bg.wasm` | GPU person segmenter (joined from two parts by `scripts/reassemble-wasm.sh`) | 27747363 | `9ab8d46cc7ea28d60057eb6faf64de70129f37acb45ea4b3e7cb042678ff41ed` |
+| `sdk/pulsefx-audio/pulsefx_audio.wasm` | Tract CPU runtime for audio, including pulsed DeepFilterNet3 | 15794143 | `6ef54cc3c9025062eae88138abddada484adddafe9b3940cd8c1e6141869cdf9` |
+| `sdk/pulsefx-video/pulsefx_video_face.wasm` | Tract CPU runtime for face landmarks | 15788348 | `955ac0d263976af298ced2a95858b9650987d215f92df119625e21b02988fec7` |
+| `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm` | GPU person segmenter (`pulsefx_video.js` loads it) | 16236830 | `6e5bfbd04ae196375e641c73d55b6da3e89889e092c6adf959735897eb9c15f1` |
 
 Those figures are `wc -c` and `sha256sum` of the files in this tree (the segmenter hash is the one `scripts/reassemble-wasm.sh` checks).
 
@@ -41,35 +40,31 @@ Those figures are `wc -c` and `sha256sum` of the files in this tree (the segment
 
 | module | what it is | when it loads |
 | --- | --- | --- |
-| `pulsefx_audio.wasm` | Tract CPU for noise suppression and the Silero gate, including `fx_load_pulsed` | Audio effects |
-| `fx_earshot.wasm` | Earshot v2 | Only if that detector is selected |
-| `fx_tract_wasm.wasm` | Tract CPU for BlazeFace and the face landmarker | Video props |
-| `pixel_lab_web_bg.wasm` | Tract wgpu person segmenter. The mask stays on the GPU. | Every video session, including default RVM |
+| `pulsefx_audio.wasm` | Tract CPU for noise suppression, including `fx_load_pulsed` | Audio effects |
+| `pulsefx_video_face.wasm` | Tract CPU for BlazeFace and the face landmarker | Video props |
+| `pulsefx_video_bg.wasm` | Tract wgpu person segmenter. The mask stays on the GPU. Loaded through `pulsefx_video.js`. | Every video session, including default RVM |
 
 The segmenter and the face engine are not one module. The segmenter is wasm-bindgen, links Tract with wgpu, and uses the `getrandom` `wasm_js` backend. The face and audio engines are a C ABI with a custom `getrandom` backend, and the audio build also links tract-pulse. Those feature sets and loaders conflict, and a single module would pull WebGPU glue into the face worker. `pulsefx-video` is the package name (`sdk/pulsefx-video`), not a merged binary.
 
 ## Quick start in a page
 
 ```js
-import {createVideoEffects} from '/pulsefx-video/index.mjs';
-import {createAudioEffects} from '/pulsefx-audio/index.mjs';
+import {PulseFX} from '/pulsefx/index.mjs';
 
 const stream = await navigator.mediaDevices.getUserMedia({video: true, audio: true});
-const video = await createVideoEffects({
-  track: stream.getVideoTracks()[0],
-  model: 'rvm',
-});
-const ctx = new AudioContext({sampleRate: 48000});
-const audio = await createAudioEffects({
-  audioContext: ctx,
-  wasmUrl: '/pulsefx-audio/pulsefx_audio.wasm',
-  weightsUrl: '/samples/playground/weights/audio/',
-  model: 'fastenhancer-t-48k',
-});
-await audio.process(stream.getAudioTracks()[0]);
+const fx = await PulseFX.create(stream, {background: 'blur', audio: 'denoise', model: 'rvm'});
+preview.srcObject = fx.stream;
 ```
 
-Defaults for 1.0.0: video model `rvm` (fp16), refine off, hold hidden for RVM, voice gate off, noise suppression `fastenhancer-t-48k`, light models `auto`, heavy models `worker`.
+`create` returns as soon as the output track exists. Until the segmenter has composited its first frame, that track shows the camera (`fx.status === 'passthrough'`). `await fx.ready` resolves when the effected picture is showing. If the segmenter fails to start, the camera stays on the track, `fx.status` is `'error'`, and `fx.ready` rejects. There is no WebGPU-free video path: `PulseFX.support()` still reports why video cannot start, and a video effect throws that string.
+
+`getStats().video` keeps the existing counters and adds a 1 second window: `fps` (output frames), `modelFps`, `modelMs` (mean mask time), `compositeMsMean`, `inputFps` (camera `presentedFrames` over the window, or `track.getSettings().frameRate` when that delta is not available), plus `status` and `modelId`. Nothing in those figures switches a model.
+
+The only opt-in is `cooperative: true` (workgroup cooperative matrices: WebGPU `subgroups` and `chromium-experimental-subgroup-matrix`). It stays off unless set. If the adapter cannot do it, the normal kernels run and create does not throw. `audio: 'denoise'` selects the default noise-suppression entry, DeepFilterNet3 (`dfn3-48k`). The voice gate is not in this release; passing `vad` throws.
+
+Models are the JSON files `sdk/fx-inference/models.json` and `sdk/pulsefx-audio/models.json`. There is no runtime add or remove. How to write a prop pack is in `sdk/pulsefx/LLM.md`.
+
+Defaults for 1.0.0: video model `rvm` (fp16), refine off, hold hidden for RVM, noise suppression `dfn3-48k` (DeepFilterNet3). Light models use execution `auto`. Heavy models use `worker`.
 
 `setLogLevel('warn')` is the playground default. The log panel still has an INFO control, and `?log=info` overrides the default. `setLogLevel('silent')` silences SDK logs. The audio worklet does not log on the per-quantum path.
 
@@ -77,17 +72,27 @@ Defaults for 1.0.0: video model `rvm` (fp16), refine off, hold hidden for RVM, v
 
 `scripts/build-wasm.sh` clones [sonos/tract](https://github.com/sonos/tract) read-only into `third_party/tract` (or `$TRACT_DIR`) and checks out `$TRACT_REF`.
 
-The default ref is `b6734741fe97c4277a86a4b9451d8688867dc031` (30 Nov 2026), the commit the shipped CPU wasm was built from. `TRACT_REF=main` is for experiments. The script does not push.
+The default ref is `b8b67bf1da22ae92dbdd20b3faf3ad8a81717305` (3 Dec 2026, `0.23.12-pre`). The script does not push. crates.io 0.23.11 (published 2026-11-27) does not have Istft or OpState. This tree was built with rustc 1.100.1 and wasm-bindgen 0.2.130.
 
-It builds `pulsefx_audio.wasm`, `fx_tract_wasm.wasm`, `fx_earshot.wasm`, and the segmenter (`pixel-lab-web`, `wasm-bindgen` 0.2.130). Release profile for the CPU crates: `lto = true`, `codegen-units = 1`, `opt-level = 3`, `panic = "abort"`, `strip = true`, `+simd128`. If `wasm-opt` is on `PATH` it runs `-O3 --enable-simd --strip-debug --strip-producers` and replaces the file.
+Release profile for the CPU crates: `lto = true`, `codegen-units = 1`, `opt-level = 3`, `panic = "abort"`, `strip = true`, `+simd128`. `wasm-opt` 108 then runs `-O3` and `-Oz` with `--enable-simd --enable-bulk-memory --enable-multivalue --enable-nontrapping-float-to-int --enable-sign-ext --enable-reference-types --enable-mutable-globals --strip-debug --strip-producers`, and the smaller output is kept. Measured on this build (`wc -c`):
 
-Latest crates.io release checked on 3 Dec 2026: **tract 0.23.11**, published **2026-11-27**. That release is older than Istft (#3576, merged 29 Nov 2026) and OpState export/import (#3584, merged 30 Nov 2026). `pixel-lab-web` lives only in the git tree. Latest `main` that day was `b8b67bf1da22ae92dbdd20b3faf3ad8a81717305` (`0.23.12-pre`, `rust-version` 1.91). The shipped binaries were not rebuilt onto that commit. rustc here was 1.83.0, below that MSRV, and Cargo.toml was left on `b6734741f` so the bytes in the tree match the dependency spec.
-
-No `wasm-opt` before/after sizes were measured for this release. The table above is the shipped files.
+| module | cargo bytes | wasm-opt -O3 | wasm-opt -Oz (kept) |
+| --- | ---: | ---: | ---: |
+| `pulsefx_audio.wasm` | 18640779 | 16389702 | 15794143 |
+| `pulsefx_video_face.wasm` | 18634489 | 16383868 | 15788348 |
+| `pulsefx_video_bg.wasm` | 28663134 cargo, 20048338 after wasm-bindgen | 17316276 | 16236830 |
 
 ### SIMD
 
-Shipped wasm is SIMD128 only. Tract linalg on current main has relaxed-simd kernels (`f32x4_relaxed_madd` and an int8 dot), selected at compile time. A binary that contains those opcodes does not instantiate where relaxed-simd is missing. No second build was made and no speed was measured here, so 1.0.0 does not add a relaxed-simd file.
+Shipped wasm is SIMD128 only. A second audio build with `+relaxed-simd` was timed on GTCRN (`gtcrn_simple.onnx`, 8 warmup hops then 40 hops, Node on this machine, `performance.now`):
+
+| build | bytes | median ms | p95 ms |
+| --- | ---: | ---: | ---: |
+| simd128, cargo | 18640779 | 1.3 | 5.543 |
+| relaxed-simd, cargo | 18663426 | 1.247 | 1.367 |
+| simd128, wasm-opt -Oz (shipped) | 15794143 | 1.225 | 5.486 |
+
+`wasm-opt` 108 cannot parse the relaxed module (`invalid code after SIMD prefix: 261`), including with `--enable-relaxed-simd` and `--all-features`. The relaxed median is not faster than the shipped simd128 module, so 1.0.0 does not ship a relaxed-simd file. Node did validate the relaxed module (`WebAssembly.validate` returned true).
 
 ## Weights
 

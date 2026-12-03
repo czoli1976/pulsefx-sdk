@@ -9,6 +9,7 @@
     "vercel.json",
     "prototype",
     "sdk",
+    "pulsefx",
     "pulsefx-video",
     "pulsefx-core",
     "pulsefx-audio",

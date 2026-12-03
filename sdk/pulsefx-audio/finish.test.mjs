@@ -12,7 +12,8 @@ import {readWav} from './tools/wav.mjs';
 const PROTO = new URL('../../samples/playground/', import.meta.url);
 const have = f => fs.existsSync(new URL(f, PROTO));
 const haveDfn = fs.existsSync(new URL('./pulsefx_audio.wasm', import.meta.url)) && have('weights/audio/dfn3_enc.onnx');
-const haveGt = fs.existsSync(new URL('../pulsefx-video/fx_tract_wasm.wasm', import.meta.url)) && have('weights/audio/gtcrn_simple.onnx') && have('weights/audio/silero_vad_16k_op15_sr16k.onnx');
+const haveDfnFixture = fs.existsSync(new URL('./test-fixtures/dfn3-short-in.wav', import.meta.url));
+const haveGt = fs.existsSync(new URL('../pulsefx-video/pulsefx_video_face.wasm', import.meta.url)) && have('weights/audio/gtcrn_simple.onnx') && have('weights/audio/silero_vad_16k_op15_sr16k.onnx');
 const man = () => normalizeManifest(JSON.parse(fs.readFileSync(new URL('./models.json', import.meta.url))));
 
 test('DFN3 ERB filterbank: 32 bands covering 481 bins, at least 2 bins per band (libDF erb_fb)', () => {
@@ -29,7 +30,7 @@ test('DFN3 post-filter: beta 0 leaves the spectrum alone, beta > 0 only attenuat
   assert.equal(b[16], enh[16]);
 });
 
-test('DFN3 glue + Tract pulse wasm equals the official deep-filter 0.5.6 CLI (fixture: 1.5 s, silence + clean + silence + noisy; defaults and mixed controls)', {skip: !haveDfn && 'weights / pulse wasm not present'}, async () => {
+test('DFN3 glue + Tract pulse wasm equals the official deep-filter 0.5.6 CLI (fixture: 1.5 s, silence + clean + silence + noisy; defaults and mixed controls)', {skip: !(haveDfn && haveDfnFixture) && 'weights, pulse wasm, or the dfn3-short fixture wav is not present'}, async () => {
   const {engine} = await import('./tools/node-loader.mjs');
   const x = readWav(new URL('./test-fixtures/dfn3-short-in.wav', import.meta.url).pathname).data;
   for (const [name, params] of [['default', {}], ['mix', {postFilterBeta: 0.02, attenLimDb: 18, minDbThresh: -10, maxDbErbThresh: 30, maxDbDfThresh: 20}]]) {
@@ -63,14 +64,7 @@ test('controls: every entry resolves its manifest groups; defaults come from the
   const list = listAudioModels();
   const byId = Object.fromEntries(list.map(m => [m.id, m]));
   const keys = id => byId[id].controls.map(c => c.path);
-  for (const id of ['silero-v6.3-16k', 'earshot-v2']) for (const k of ['vad.negativeThreshold', 'vad.hangoverMs', 'vad.preRollMs', 'vad.attenuateDb']) assert.ok(keys(id).includes(k), `${id} ${k}`);
-  for (const k of ['vad.adaptive.fallMs', 'vad.adaptive.riseMs', 'vad.adaptive.minThreshold', 'vad.adaptive.maxThreshold']) assert.ok(keys('silero-v6.3-16k-adaptive').includes(k), k);
-  for (const k of ['detector.onDb', 'detector.offDb', 'detector.absFloorDb', 'detector.onsetMs', 'detector.fallMs', 'detector.riseMs']) assert.ok(keys('energy-adaptive-16k').includes(k), k);
-  assert.ok(!keys('energy-adaptive-16k').includes('vad.negativeThreshold'), 'binary detector: no stay threshold');
   for (const k of ['model.attenLimDb', 'model.postFilterBeta', 'model.minDbThresh', 'model.maxDbErbThresh', 'model.maxDbDfThresh']) assert.ok(keys('dfn3-48k').includes(k), k);
-  const c = byId['silero-v6.3-16k'].controls.find(x => x.path === 'vad.hangoverMs'); assert.equal(c.default, 200); assert.equal(c.target, 'vad');
-  assert.equal(byId['energy-adaptive-16k'].controls.find(x => x.path === 'detector.onDb').default, 6);
-  assert.equal(byId['silero-v6.3-16k'].controls.find(x => x.path === 'vad.attenuateDb').showIf['vad.mode'], 'attenuate');
   for (const m of list) for (const x of m.controls) { assert.ok(x.min < x.max && x.step > 0, x.path); if (typeof x.default === 'number') assert.ok(x.default >= x.min && x.default <= x.max, `${m.id} ${x.path} default ${x.default}`); }
   assert.throws(() => resolveControls({id: 'x', controls: ['nope']}, {}), /unknown controls group/);
 });
@@ -110,8 +104,9 @@ test('worklet execution: inline pipeline warms, crossfades in, drops the jitter 
   globalThis.registerProcessor = (n, c) => { Proc = c; }; globalThis.currentTime = 0;
   await import('./pulsefx-audio-worklet.js?inline=' + Date.now());
   const {loadTractHost} = await import('./tract-host.mjs');
-  const M = man(), def = M.suppression.find(m => m.id === 'gtcrn-16k'), vdef = M.vads.find(v => v.id === 'silero-v6.3-16k');
-  const wbytes = fs.readFileSync(new URL('../pulsefx-video/fx_tract_wasm.wasm', import.meta.url)), mod = await WebAssembly.compile(wbytes);
+  const M = man(), def = M.suppression.find(m => m.id === 'gtcrn-16k');
+  const vdef = {id: 'silero-v6.3-16k', type: 'vad', engine: 'tract', rate: 16000, chunk: 512, context: 64, files: ['silero_vad_16k_op15_sr16k.onnx'], shapes: [[1, 576], [2, 1, 128]], gate: {gateMode: 'fixed', threshold: 0.5, negativeThreshold: 0.35, hangoverMs: 200, preRollMs: 64, crossfadeMs: 16}};
+  const wbytes = fs.readFileSync(new URL('../pulsefx-video/pulsefx_video_face.wasm', import.meta.url)), mod = await WebAssembly.compile(wbytes);
   const files = def.files.map(f => fs.readFileSync(new URL('weights/audio/' + f, PROTO))), vfile = fs.readFileSync(new URL('weights/audio/' + vdef.files[0], PROTO));
   const tract = await loadTractHost(mod);
   const weng = createEngine(def, tract, files), wvad = new SileroVad(tract, vfile, vdef);

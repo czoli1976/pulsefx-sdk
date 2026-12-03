@@ -32,25 +32,20 @@ Loaded only when props are on. Google MediaPipe, Apache-2.0, Copyright Google LL
 
 ## Audio noise suppression
 
-`licence` text below is the field in `sdk/pulsefx-audio/models.json`. Default is `fastenhancer-t-48k`. Light models use execution `auto`. Heavy models use `worker`.
+`licence` text below is the field in `sdk/pulsefx-audio/models.json`. Default is `dfn3-48k` (DeepFilterNet3). Light models use execution `auto`. Heavy models use `worker`. The voice gate is not in this release, so Silero, Energy VAD, and Earshot are not shipped as models.
 
 | id | licence | notes |
 | --- | --- | --- |
-| `fastenhancer-t-48k` (default), `fastenhancer-b-48k` | Code MIT (aask1357/fastenhancer). **Weights licence not stated.** 48 kHz training data includes CC BY-NC material. Owner accepted this on 28 Nov 2026. | ONNX from the upstream release. See `FETCH.json`. |
+| `fastenhancer-t-48k`, `fastenhancer-b-48k` | Code MIT (aask1357/fastenhancer). **Weights licence not stated.** 48 kHz training data includes CC BY-NC material. Owner accepted this on 28 Nov 2026. | ONNX from the upstream release. See `FETCH.json`. |
 | `gtcrn-16k` | MIT (Xiaobin-Rong/gtcrn, code and weights in that repo) | |
 | `dtln-16k` | MIT (breizhn/DTLN) | Two ONNX files. |
 | `dpdfnet-baseline-16k`, `dpdfnet2-16k`, `dpdfnet4-16k`, `dpdfnet8-16k`, `dpdfnet2-48k-hr`, `dpdfnet8-48k-hr`, `dpdfnet2-8k`, `dpdfnet8-8k` | Apache-2.0 (Ceva-IP/DPDFNet, code and weights; Hub tag `license: apache-2.0`) | **Training-data provenance (DNS4, MLS, DPCRN-cleaned speech) is not stated on the model card and has not been legally reviewed.** The paper is CC BY-NC-ND and covers the text only. |
 | `ulunas-16k` | MIT (Xiaobin-Rong/ul-unas, code and the ONNX export in the repo) | |
-| `dfn3-48k` | MIT OR Apache-2.0 (Rikorose/DeepFilterNet, code and weights) | Three ONNX graphs inside `DeepFilterNet3_onnx.tar.gz`. Runs on `pulsefx_audio.wasm` (`fx_load_pulsed`). |
+| `dfn3-48k` (default) | MIT OR Apache-2.0 (Rikorose/DeepFilterNet, code and weights) | Three ONNX graphs inside `DeepFilterNet3_onnx.tar.gz`. Runs on `pulsefx_audio.wasm` (`fx_load_pulsed`). |
 
 ## Voice activity
 
-| id | licence | notes |
-| --- | --- | --- |
-| `silero-v6.3-16k` | MIT (snakers4/silero-vad, Silero Team) | `sr` input folded to 16000. Weights unchanged. |
-| `silero-v6.3-16k-adaptive` | Same MIT weights. Gate logic is this repository's, design after go-mediatoolkit (MIT). | No second copy of the weights. |
-| `energy-adaptive-16k` | No model. Design MIT (go-mediatoolkit). Code is this repository's. | Tones and music can open the gate. |
-| `earshot-v2` | MIT OR Apache-2.0 (pykeio/earshot 2.0.0) | Own wasm: `sdk/pulsefx-audio/fx_earshot.wasm`. Not a Tract model. |
+Not in this release. `models.json` has no `type: "vad"` entry, and `PulseFX.create` rejects a `vad` option. Silero, the energy detector, and Earshot are not selectable.
 
 ## Sample media (not model weights)
 

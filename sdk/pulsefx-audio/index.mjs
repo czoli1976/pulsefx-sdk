@@ -11,6 +11,8 @@ import {ENERGY_DEFAULTS} from './engines.mjs';
 import {DFN3_DEFAULTS} from './dfn3.mjs';
 import {createLogger} from '../pulsefx-core/logger.mjs';
 export {VAD_DEFAULTS, VAD_MODES, VAD_GATE_MODES, ADAPTIVE_DEFAULTS, PIPELINE_DEFAULTS, JITTER_DEFAULTS, ENERGY_DEFAULTS, DFN3_DEFAULTS, listAudioModels, normalizeManifest, resolveControls, MODEL_TYPES, EXECUTION_MODES, CONTROL_TARGETS};
+/** Noise-suppression id used when `model` is omitted. Matches the `default: true` entry in models.json (DeepFilterNet3, pulsed Tract). */
+export const DEFAULT_NS_MODEL = 'dfn3-48k';
 const log = createLogger('pulsefx-audio');
 
 const HERE = new URL('./', import.meta.url);
@@ -22,7 +24,7 @@ export async function loadAudioManifest(url = new URL('models.json', HERE)) { co
  * @param {AudioContext} [o.audioContext]  must run at 48000 Hz; created if omitted
  * @param {string|URL} o.wasmUrl            Tract wasm (the page's fx_tract_wasm.wasm)
  * @param {string|URL} o.weightsUrl         folder holding the files named in models.json
- * @param {string} [o.model]                suppression model id (default: the manifest default)
+ * @param {string} [o.model]                suppression model id (default: manifest `default`, DeepFilterNet3 `dfn3-48k`)
  * @param {object} [o.vad]                  VAD_DEFAULTS overrides
  * @param {number} [o.bufferMs=5.33]        initial jitter buffer (one 128-sample render quantum above a prompt worker); adaptive unless o.adaptive === false
  * @param {boolean} [o.adaptive=true]       grow the buffer on late frames, shrink it slowly when stable (jitter.mjs JITTER_DEFAULTS; o.jitter overrides)
@@ -35,8 +37,9 @@ export async function createAudioEffects(o = {}) {
   onState({state: 'preparing', id: o.model || null});
   const ctx = o.audioContext || new AudioContext({sampleRate: 48000, latencyHint: 'interactive'});
   if (ctx.sampleRate !== 48000) throw new RangeError(`pulsefx-audio needs a 48000 Hz AudioContext (got ${ctx.sampleRate})`);
+  if (o.vad?.enabled) throw new Error('The voice gate is not in this release.');
   const manifest = o.manifest ? normalizeManifest(o.manifest) : await loadAudioManifest();
-  const model = o.model || manifest.suppression.find(m => m.default)?.id || manifest.suppression[0].id;
+  const model = o.model || manifest.suppression.find(m => m.default)?.id || DEFAULT_NS_MODEL;
   const vadEngine = o.vadEngine || manifest.vad?.id || null;
   const events = new EventTarget();
   const emit = (type, detail) => events.dispatchEvent(new CustomEvent(type, {detail}));
@@ -111,14 +114,11 @@ export async function createAudioEffects(o = {}) {
     setModel(id) { worker.postMessage({type: 'model', id: id || null}); },
     /** Switch the voice-activity detector (type 'vad' entry of models.json). Gate thresholds restart from that engine's defaults. */
     /** Run a second VAD next to the gate engine, reporting its probability only (stats.vad.shadow). id = a type 'vad' model, or null to stop. */
-    setVadShadow(id) { worker.postMessage({type: 'vad-shadow', id: id || null}); },
+    setVadShadow() { throw new Error('The voice gate is not in this release.'); },
     /** setVad({enabled, engine}): VAD master on/off and/or the detector (an id of a type 'vad' entry in models.json: listAudioModels({type: 'vad'})).
      *  Choosing an engine also loads that entry's gate defaults (gateMode fixed | adaptive, thresholds, hangover). */
-    setVad({enabled, engine} = {}) {
-      if (typeof enabled === 'boolean') api.set({vad: {enabled}});
-      if (engine != null) worker.postMessage({type: 'vad-engine', id: engine});
-    },
-    setVadEngine(id) { worker.postMessage({type: 'vad-engine', id}); },
+    setVad() { throw new Error('The voice gate is not in this release.'); },
+    setVadEngine() { throw new Error('The voice gate is not in this release.'); },
     set(opts) { if (opts.vad) Object.assign(api._vad, opts.vad); Object.assign(settings, opts); worker.postMessage({type: 'set', opts}); },
     setEnabled(on) { api.set({enabled: !!on}); },
     /** The current suppression model's own runtime controls (listAudioModels() `controls` with target 'model'), e.g. DeepFilterNet3

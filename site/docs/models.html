@@ -46,12 +46,12 @@
 </table></div>
 <p>Face-tracking assets (only loaded when props are on): <code>blaze_face_short_range.onnx</code>, <code>face_landmark_192.onnx</code> (fast, default), <code>face_landmarks.onnx</code> (accurate), <code>canonical_face_model.obj</code> — Google MediaPipe, Apache-2.0. Provenance is in <code>samples/playground/weights/face/PROVENANCE.md</code>.</p>
 
-<h2>Audio: fourteen NS models and four VAD entries</h2>
+<h2>Audio: noise-suppression models</h2>
 <p>One list, <code>models.json</code> schema 2, each entry <code>type: 'ns' | 'vad'</code>. An entry with <code>enabled: false</code> is listed with its <code>reason</code> and cannot be selected. Lazy models are fetched on first use. Licence text below is the <code>license</code> field from the manifest, shortened.</p>
 <div class="table-wrap"><table>
   <thead><tr><th>id</th><th>Type</th><th>Rate</th><th>Execution default</th><th>Licence</th></tr></thead>
   <tbody>
-    <tr><td><code>fastenhancer-t-48k</code> (default)</td><td>ns</td><td>48&nbsp;kHz</td><td>auto</td><td>Code MIT. <span class="badge warn">Weights licence not stated</span> (48&nbsp;kHz training data includes CC BY-NC material). Owner accepted the risk and bundles it.</td></tr>
+    <tr><td><code>fastenhancer-t-48k</code></td><td>ns</td><td>48&nbsp;kHz</td><td>auto</td><td>Code MIT. <span class="badge warn">Weights licence not stated</span> (48&nbsp;kHz training data includes CC BY-NC material). Owner accepted the risk and bundles it.</td></tr>
     <tr><td><code>fastenhancer-b-48k</code></td><td>ns</td><td>48&nbsp;kHz</td><td>auto</td><td>Same as Tiny.</td></tr>
     <tr><td><code>gtcrn-16k</code></td><td>ns</td><td>16&nbsp;kHz</td><td>worker (heavy)</td><td>MIT (Xiaobin-Rong/gtcrn).</td></tr>
     <tr><td><code>dtln-16k</code></td><td>ns</td><td>16&nbsp;kHz</td><td>auto</td><td>MIT (breizhn/DTLN).</td></tr>
@@ -60,11 +60,7 @@
     <tr><td><code>dpdfnet2-48k-hr</code>, <code>dpdfnet8-48k-hr</code></td><td>ns</td><td>48&nbsp;kHz</td><td>worker (heavy)</td><td>Apache-2.0. Full-band; no resampling.</td></tr>
     <tr><td><code>dpdfnet2-8k</code> / <code>dpdfnet8-8k</code></td><td>ns</td><td>8&nbsp;kHz</td><td>auto / worker (heavy)</td><td>Apache-2.0. Telephony bandwidth; content above 4&nbsp;kHz is removed.</td></tr>
     <tr><td><code>ulunas-16k</code></td><td>ns</td><td>16&nbsp;kHz</td><td>auto</td><td>MIT (Xiaobin-Rong/ul-unas).</td></tr>
-    <tr><td><code>dfn3-48k</code></td><td>ns</td><td>48&nbsp;kHz</td><td>worker (heavy)</td><td>MIT OR Apache-2.0 (Rikorose/DeepFilterNet). Three graphs on pulsed Tract (<code>pulsefx_audio.wasm</code>).</td></tr>
-    <tr><td><code>silero-v6.3-16k</code> (default detector)</td><td>vad</td><td>16&nbsp;kHz</td><td>—</td><td>MIT (snakers4/silero-vad). Fixed threshold.</td></tr>
-    <tr><td><code>silero-v6.3-16k-adaptive</code></td><td>vad</td><td>16&nbsp;kHz</td><td>—</td><td>Same weights (no second copy). Gate logic is ours; design after go-mediatoolkit (MIT).</td></tr>
-    <tr><td><code>energy-adaptive-16k</code></td><td>vad</td><td>16&nbsp;kHz</td><td>—</td><td>Pure DSP, no model. Design MIT (go-mediatoolkit). Tones and music fire it.</td></tr>
-    <tr><td><code>earshot-v2</code></td><td>vad</td><td>16&nbsp;kHz</td><td>—</td><td>MIT OR Apache-2.0 (pykeio/earshot 2.0.0). Approved Tract exception; own 112&nbsp;KB wasm.</td></tr>
+    <tr><td><code>dfn3-48k</code> (default)</td><td>ns</td><td>48&nbsp;kHz</td><td>worker (heavy)</td><td>MIT OR Apache-2.0 (Rikorose/DeepFilterNet). Three graphs on pulsed Tract (<code>pulsefx_audio.wasm</code>).</td></tr>
   </tbody>
 </table></div>
 <p><strong>Mezon-NS weights are never shipped, committed or served.</strong> The local server returns 404 for any path containing <code>mezon</code> and for <code>weights/local-only/</code>.</p>
@@ -85,15 +81,14 @@
     <tr><td><code>dpdfnet8-48khz-hr</code></td><td>48&nbsp;kHz</td><td>high-end, tight margin</td><td>9.01–9.70 (90–97%); p95 over budget on the test box</td></tr>
   </tbody>
 </table></div>
-<p class="faint">Manifest ids on the page add a rate suffix, for example <code>dpdfnet2-16k</code> and <code>dpdfnet8-48k-hr</code>. The 8&nbsp;kHz and 48&nbsp;kHz graphs fail on tract-wgpu and are forced to wasm. <code>sdk/README.md</code> is partly stale on FastEnhancer (it is supported and is the default); this DPDFNet table is the one the handoff still points at.</p>
+<p class="faint">Manifest ids on the page add a rate suffix, for example <code>dpdfnet2-16k</code> and <code>dpdfnet8-48k-hr</code>. The 8&nbsp;kHz and 48&nbsp;kHz graphs fail on tract-wgpu and are forced to wasm. DeepFilterNet3 (<code>dfn3-48k</code>) is the default noise-suppression model. The voice gate is not in this release.</p>
 
 <h2>Wasm binaries (SHA-256 prefixes)</h2>
 <p>After any wasm rebuild, put the new SHA-256 in the manifests. <code>load-wasm.mjs</code> refuses a file whose hash does not match, and the hash is also the cache key.</p>
 <ul class="compact">
-  <li>Video <code>pixel_lab_web_bg.wasm</code> — 9ab8d46c…41ed (27.7&nbsp;MB)</li>
-  <li><code>fx_tract_wasm.wasm</code> (audio and face, Tract CPU) — deef2450…60f2 (15.9&nbsp;MB)</li>
-  <li><code>pulsefx_audio.wasm</code> (DeepFilterNet3) — 7ecc5c3e…a211 (19.3&nbsp;MB in the handoff write-up)</li>
-  <li><code>fx_earshot.wasm</code> — 9ed82df2…a9a9</li>
+  <li>Video <code>pulsefx_video_bg.wasm</code> — 6e5bfbd0…15f1 (16236830 bytes, wasm-opt -Oz)</li>
+  <li><code>pulsefx_video_face.wasm</code> — 955ac0d2…fec7 (15788348 bytes, wasm-opt -Oz)</li>
+  <li><code>pulsefx_audio.wasm</code> — 6ef54cc3…cdf9 (15794143 bytes, wasm-opt -Oz)</li>
 </ul>
 </div></div>
   <footer class="site">

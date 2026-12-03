@@ -1,0 +1,270 @@
+// Single entry for a page that has one MediaStream and wants one MediaStream back.
+// Video models are the entries in fx-inference/models.json. Audio models, including
+// voice-activity detectors, are the entries in pulsefx-audio/models.json. Neither
+// list can be extended at runtime: add or remove a model by editing that JSON.
+//
+// One opt-in, off unless the caller sets it:
+//   cooperative  workgroup cooperative matrices (WebGPU subgroups + chromium-experimental-subgroup-matrix)
+// The voice gate is not in this release.
+import videoManifest from '../fx-inference/models.json' with { type: 'json' };
+import audioManifest from '../pulsefx-audio/models.json' with { type: 'json' };
+import { cooperativeSupport } from '../pulsefx-core/cooperative.mjs';
+import { BUILTIN_PROPS } from '../pulsefx-compositor/props.mjs';
+import { PACK_SCHEMA } from '../pulsefx-compositor/prop-pack.mjs';
+
+const AUDIO_WASM = '/pulsefx-audio/pulsefx_audio.wasm';
+const AUDIO_WEIGHTS = '/samples/playground/weights/audio/';
+
+function familyOf(entry) {
+  return entry.family ?? entry.id.split('-')[0];
+}
+function nsModels() {
+  return audioManifest.models.filter(entry => entry.type === 'ns' && entry.enabled !== false);
+}
+export function defaultNsModel() {
+  return nsModels().find(entry => entry.default)?.id ?? nsModels()[0]?.id ?? null;
+}
+
+/** '' when video can start. A string is the reason it cannot. Audio-only calls do not need this. */
+export function support(win = globalThis) {
+  if (!win.navigator?.gpu) return 'This browser has no WebGPU, which the compositor and tract-wgpu need.';
+  if (!win.Worker || !win.HTMLCanvasElement?.prototype.transferControlToOffscreen) return 'This browser lacks OffscreenCanvas in workers.';
+  if (!win.HTMLVideoElement?.prototype.requestVideoFrameCallback) return 'This browser lacks requestVideoFrameCallback.';
+  return '';
+}
+
+function assertVideoModel(model) {
+  const id = model ?? 'rvm';
+  const known = videoManifest.models.some(entry => entry.id === id || familyOf(entry) === id);
+  if (!known) throw new Error(`Unknown video model "${id}". Video models are the entries in sdk/fx-inference/models.json. Edit that file to add or remove one. PulseFX has no runtime model registry.`);
+  return id;
+}
+function resolveAudio(audio) {
+  if (audio == null || audio === false) return {enabled: false, model: null};
+  if (audio === 'denoise') return {enabled: true, model: defaultNsModel()};
+  if (typeof audio === 'object' && typeof audio.model === 'string') {
+    if (!nsModels().some(entry => entry.id === audio.model)) {
+      throw new Error(`Unknown noise-suppression model "${audio.model}". Models are the type "ns" entries in sdk/pulsefx-audio/models.json. Edit that file to add or remove one.`);
+    }
+    return {enabled: true, model: audio.model};
+  }
+  throw new TypeError('audio must be "denoise", false, or { model } using an id from pulsefx-audio/models.json');
+}
+function resolveBackground(background) {
+  if (background == null || background === 'none') return null;
+  if (background === 'blur') return {mode: 'blur', blur: 'high'};
+  if (typeof background !== 'object') throw new TypeError('background must be "blur", "none", or an object');
+  if (background.blur) {
+    const blur = background.blur;
+    const strength = typeof blur === 'object' ? blur.strength : background.strength;
+    return {mode: 'blur', blur: strength == null ? 'high' : 'custom', ...(strength == null ? {} : {strength})};
+  }
+  if (background.colour != null || background.color != null) return {mode: 'colour', colour: background.colour ?? background.color};
+  if (background.image != null) return {mode: 'image', image: background.image};
+  if (background.video != null) return {mode: 'video', video: background.video};
+  throw new TypeError('background object needs blur, colour, image, or video');
+}
+function resolveProp(props) {
+  if (props == null) return null;
+  if (typeof props === 'string') {
+    if (!BUILTIN_PROPS[props]) {
+      throw new Error(`Unknown built-in prop "${props}". Built-ins: ${Object.keys(BUILTIN_PROPS).join(', ')}. A new prop is a ${PACK_SCHEMA} props.json pack, loaded with loadPropPack, then setProp(pack.spec(id)).`);
+    }
+    return {id: props};
+  }
+  if (typeof props === 'object' && typeof props.id === 'string') return props;
+  throw new TypeError('props must be null, a built-in id, or a prop spec');
+}
+
+/** Pure reading of create() options. Throws when a model, detector, or prop id is not already in the JSON. */
+export function resolvePlan(options = {}) {
+  if (options.vad != null && options.vad !== false) throw new Error('The voice gate is not in this release.');
+  const audio = resolveAudio(options.audio);
+  const background = resolveBackground(options.background);
+  const prop = resolveProp(options.props);
+  const cooperative = options.cooperative === true || options.subgroupMatrices === true;
+  return {
+    model: assertVideoModel(options.model),
+    background,
+    audio,
+    prop,
+    cooperative,
+    logLevel: options.logLevel,
+    audioWasmUrl: options.audioWasmUrl ?? AUDIO_WASM,
+    weightsUrl: options.weightsUrl ?? AUDIO_WEIGHTS,
+    video: Boolean(background || prop),
+  };
+}
+
+function outputStream(tracks) {
+  const list = tracks.filter(Boolean);
+  if (typeof MediaStream === 'function') return new MediaStream(list);
+  return {
+    getTracks: () => list.slice(),
+    getVideoTracks: () => list.filter(track => track.kind === 'video'),
+    getAudioTracks: () => list.filter(track => track.kind === 'audio'),
+    addTrack(track) { list.push(track); },
+    removeTrack(track) { const index = list.indexOf(track); if (index >= 0) list.splice(index, 1); },
+  };
+}
+function replaceTrack(stream, previous, next) {
+  if (!next || previous === next) return next ?? previous ?? null;
+  try { if (previous) stream.removeTrack(previous); } catch { /* a clone that was never added */ }
+  try { stream.addTrack(next); } catch { /* test double */ }
+  return next;
+}
+
+async function adapterCooperative(requested) {
+  if (!requested) return {requested: false, supported: false, pass: false};
+  let supported = false;
+  try {
+    const adapter = await globalThis.navigator?.gpu?.requestAdapter?.();
+    supported = cooperativeSupport(adapter);
+  } catch { supported = false; }
+  return {requested: true, supported, pass: supported};
+}
+
+/**
+ * @param {MediaStream} stream
+ * @param {object} [options]
+ * @param {'blur'|'none'|object} [options.background]  omitted or 'none' leaves the video track untouched
+ * @param {'denoise'|false|object} [options.audio]     'denoise' is the models.json default (DeepFilterNet3)
+ * @param {boolean} [options.cooperative]              workgroup cooperative matrices, off unless true
+ * @param {string|null} [options.props]                built-in prop id, or a pack spec object
+ * @param {string} [options.model]                     video model id or family from models.json, default rvm
+ */
+export async function create(stream, options = {}) {
+  if (!stream || typeof stream.getVideoTracks !== 'function' || typeof stream.getAudioTracks !== 'function') {
+    throw new TypeError('PulseFX.create needs a MediaStream');
+  }
+  const plan = resolvePlan(options);
+  const inputVideo = stream.getVideoTracks()[0] ?? null;
+  const inputAudio = stream.getAudioTracks()[0] ?? null;
+  if (plan.video && !inputVideo) throw new Error('background and props need a video track');
+  if (plan.audio.enabled && !inputAudio) throw new Error('audio denoise needs an audio track');
+  if (plan.video) {
+    const reason = support();
+    if (reason) throw new Error(reason);
+  }
+  if (plan.logLevel) {
+    const {setLogLevel} = await import('../pulsefx-core/logger.mjs');
+    setLogLevel(plan.logLevel);
+  }
+
+  let videoFx = null;
+  let audioFx = null;
+  let videoTrack = inputVideo;
+  let audioTrack = inputAudio;
+  let enabled = true;
+  let coop = {requested: plan.cooperative, supported: false, pass: false};
+
+  async function startVideo() {
+    if (videoFx || !inputVideo) return videoFx;
+    const reason = support();
+    if (reason) throw new Error(reason);
+    coop = await adapterCooperative(plan.cooperative);
+    const {createVideoEffects} = await import('../pulsefx-video/video-effects.mjs');
+    const background = plan.background ?? {mode: 'blur', blur: 'high'};
+    videoFx = await createVideoEffects({
+      track: inputVideo,
+      model: plan.model,
+      background: background.image ? {mode: 'blur', blur: 'high'} : background,
+      cooperative: coop.pass,
+      logLevel: plan.logLevel,
+    });
+    if (background.image) await videoFx.setBackground({mode: 'image', bitmap: background.image.bitmap ?? background.image});
+    if (plan.prop) await videoFx.setProp(plan.prop);
+    videoTrack = replaceTrack(out, videoTrack, videoFx.track);
+    return videoFx;
+  }
+  async function startAudio() {
+    if (audioFx || !plan.audio.enabled || !inputAudio) return audioFx;
+    const {createAudioEffects} = await import('../pulsefx-audio/index.mjs');
+    audioFx = await createAudioEffects({
+      wasmUrl: plan.audioWasmUrl,
+      weightsUrl: plan.weightsUrl,
+      model: plan.audio.model,
+      vad: {enabled: false},
+    });
+    audioTrack = replaceTrack(out, audioTrack, await audioFx.process(inputAudio));
+    return audioFx;
+  }
+
+  const out = outputStream([inputVideo, inputAudio]);
+  if (plan.video) await startVideo();
+  if (plan.audio.enabled) await startAudio();
+
+  const api = {
+    stream: out,
+    get ready() { return videoFx?.ready ?? Promise.resolve(); },
+    get status() { return videoFx?.status ?? null; },
+    async setBackground(next) {
+      const background = resolveBackground(next);
+      if (!background) return;
+      plan.background = background;
+      if (!videoFx) await startVideo();
+      if (background.image) await videoFx.setBackground({mode: 'image', bitmap: background.image.bitmap ?? background.image});
+      else await videoFx.setBackground(background);
+    },
+    async setAudio(next) {
+      const audio = resolveAudio(next);
+      if (!audio.enabled) {
+        audioFx?.setEnabled(false);
+        plan.audio = audio;
+        return;
+      }
+      plan.audio = audio;
+      if (!audioFx) await startAudio();
+      else {
+        audioFx.setEnabled(true);
+        audioFx.setModel(audio.model);
+      }
+    },
+    async setProp(next) {
+      const prop = resolveProp(next);
+      plan.prop = prop;
+      if (!prop) { if (videoFx) await videoFx.clearProp(); return; }
+      if (!videoFx) await startVideo();
+      await videoFx.setProp(prop);
+    },
+    async setModel(model) {
+      plan.model = assertVideoModel(model);
+      if (!videoFx) await startVideo();
+      else await videoFx.setModel(plan.model);
+    },
+    setEnabled(on) {
+      enabled = Boolean(on);
+      audioFx?.setEnabled(enabled);
+      if (!videoFx) return;
+      const processed = videoFx.track;
+      const shown = enabled ? processed : inputVideo;
+      videoTrack = replaceTrack(out, videoTrack, shown);
+    },
+    getStats() {
+      const video = videoFx?.getStats?.() ?? null;
+      const audio = audioFx?.getStats?.().audio ?? null;
+      return {
+        enabled,
+        model: videoFx?.modelId ?? (plan.video ? plan.model : null),
+        audioModel: plan.audio.enabled ? plan.audio.model : null,
+        cooperative: {
+          requested: plan.cooperative,
+          supported: coop.supported,
+          active: Boolean(videoFx?.info?.cooperative),
+        },
+        video,
+        audio,
+      };
+    },
+    async destroy() {
+      videoFx?.stop?.();
+      await audioFx?.dispose?.();
+      videoFx = null;
+      audioFx = null;
+      for (const track of out.getTracks()) { if (track !== inputVideo && track !== inputAudio) track.stop?.(); }
+    },
+  };
+  return api;
+}
+
+export const PulseFX = {create, support, resolvePlan, defaultNsModel, PACK_SCHEMA};

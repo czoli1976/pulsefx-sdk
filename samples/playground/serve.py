@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))  # repo root (samples/playground -
 SITE = os.path.realpath(os.path.join(ROOT, 'site'))  # local docs/demo draft; not published
 DENY = ('/samples/playground/weights/local-only', '/samples/playground/rust', '/samples/playground/test/node_modules')
 # URL prefixes this server will map. Anything else (repo docs, scripts, tests) is refused.
-ALLOWED = ('/samples', '/pulsefx-video', '/pulsefx-core', '/pulsefx-audio', '/pulsefx-compositor', '/fx-inference', '/public', '/site')
+ALLOWED = ('/samples', '/pulsefx', '/pulsefx-video', '/pulsefx-core', '/pulsefx-audio', '/pulsefx-compositor', '/fx-inference', '/public', '/site')
 def _under(root, path):
     root = os.path.realpath(root)
     path = os.path.realpath(path)
@@ -55,7 +55,7 @@ class H(http.server.SimpleHTTPRequestHandler):
             return _jail(SITE, p[len('/site'):].lstrip('/'))
         if p == '/public' or p.startswith('/public/'):
             return _jail(os.path.join(SDK, 'public'), p[len('/public'):].lstrip('/'))
-        for prefix in ('/pulsefx-video', '/pulsefx-core', '/pulsefx-audio', '/pulsefx-compositor', '/fx-inference'):
+        for prefix in ('/pulsefx', '/pulsefx-video', '/pulsefx-core', '/pulsefx-audio', '/pulsefx-compositor', '/fx-inference'):
             if p == prefix or p.startswith(prefix + '/'):
                 return _jail(SDK, p.lstrip('/'))
         return None

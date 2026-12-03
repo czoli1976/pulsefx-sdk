@@ -158,6 +158,7 @@ test('manifest: every served weight matches its sha256, has an official URL and 
     });
   }
   assert.equal(man.suppression.filter(m => m.default).length, 1);
+  assert.equal(man.suppression.find(m => m.default).id, 'dfn3-48k');
 });
 
 test('real models on the page Tract wasm: engine output matches native tract (research references)', {skip: !haveResearch && 'research references not on this machine'}, async () => {
@@ -361,13 +362,11 @@ test('DPDFNet-2 engine on the page Tract wasm equals the official StreamEnhancer
 test('manifest: one `models` list with type ns|vad; listAudioModels({type}) filters; defaults and disabled entries are reported', () => {
   const raw = JSON.parse(fs.readFileSync(new URL('./models.json', import.meta.url)));
   assert.ok(Array.isArray(raw.models) && !raw.suppression && !raw.vad, 'models.json uses the single list');
-  assert.deepEqual([...new Set(raw.models.map(m => m.type))].sort(), ['ns', 'vad']);
+  assert.deepEqual([...new Set(raw.models.map(m => m.type))].sort(), ['ns']);
   const ns = listAudioModels({type: 'ns'}), vads = listAudioModels({type: 'vad'}), all = listAudioModels();
-  assert.equal(ns.length + vads.length, all.length); assert.ok(ns.every(m => m.type === 'ns') && vads.every(m => m.type === 'vad'));
-  assert.deepEqual(vads.map(m => m.id), ['silero-v6.3-16k', 'silero-v6.3-16k-adaptive', 'energy-adaptive-16k', 'earshot-v2']); assert.deepEqual(vads.map(m => m.label), ['Silero v6.3 (fixed threshold)', 'Silero v6.3 (adaptive)', 'Energy VAD (adaptive noise floor, go-mediatoolkit-based)', 'Earshot v2 (Rust → wasm)']); assert.equal(vads.filter(m => m.default).length, 1); assert.equal(vads.find(m => m.default).id, 'silero-v6.3-16k');
-  assert.equal(vads.find(m => m.id === 'earshot-v2').engine, 'earshot-wasm'); assert.equal(vads.find(m => m.id === 'silero-v6.3-16k').engine, 'tract');
-  assert.ok(vads.every(m => m.gate && m.frameMs > 0 && m.licence && m.sources.length)); assert.deepEqual(vads.map(m => m.frameMs), [32, 32, 10, 16]); assert.deepEqual(vads.map(m => m.gate.gateMode), ['fixed', 'adaptive', 'fixed', 'fixed']); assert.deepEqual(vads.map(m => m.engine), ['tract', 'tract', 'dsp-energy', 'earshot-wasm']);
-  assert.equal(vads.find(m => m.id === 'silero-v6.3-16k-adaptive').instanceOf, 'silero-v6.3-16k'); assert.equal(vads.find(m => m.id === 'energy-adaptive-16k').model, false); assert.deepEqual(vads.map(m => m.files.length), [1, 0, 0, 1]);
+  assert.equal(ns.length + vads.length, all.length); assert.ok(ns.every(m => m.type === 'ns'));
+  assert.equal(vads.length, 0, 'voice gate is not in this release');
+  assert.equal(ns.filter(m => m.default).length, 1); assert.equal(ns.find(m => m.default).id, 'dfn3-48k');
   assert.ok(listAudioModels({type: 'suppression'}).length === ns.length, "'suppression' is accepted as an alias of 'ns'");
   assert.throws(() => listAudioModels({type: 'nope'}), TypeError);
   assert.ok(listAudioModels({includeDisabled: false}).every(m => m.enabled)); assert.ok(all.every(m => m.enabled || m.reason), 'a disabled entry carries its reason');
@@ -528,8 +527,10 @@ test('warmed Tract hop allocates no JS heap buffers', async () => {
   const {loadTractHost} = await import('./tract-host.mjs');
   const {normalizeManifest} = await import('./manifest.mjs');
   const proto = new URL('../../samples/playground/', import.meta.url);
-  const host = await loadTractHost(fs.readFileSync(new URL('../pulsefx-video/fx_tract_wasm.wasm', import.meta.url)));
-  assert.equal(typeof host.exports.fx_bind_input, 'function', 'fx_tract_wasm.wasm is missing the bound-slot ABI (rebuild it)');
+  const faceWasm = new URL('../pulsefx-video/pulsefx_video_face.wasm', import.meta.url);
+  if (!fs.existsSync(faceWasm)) return; // clean clone: run scripts/fetch-release-wasm.sh or scripts/build-wasm.sh
+  const host = await loadTractHost(fs.readFileSync(faceWasm));
+  assert.equal(typeof host.exports.fx_bind_input, 'function', 'pulsefx_video_face.wasm is missing the bound-slot ABI (rebuild it)');
   const man = normalizeManifest(JSON.parse(fs.readFileSync(new URL('./models.json', import.meta.url))));
   const def = man.suppression.find(m => m.id === 'gtcrn-16k');
   const s = host.load(fs.readFileSync(new URL('weights/audio/' + def.files[0], proto)), def.shapes);

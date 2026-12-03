@@ -7,7 +7,7 @@ import {readWav} from './tools/wav.mjs';
 
 const PROTO = new URL('../../samples/playground/', import.meta.url);
 const have = p => fs.existsSync(new URL(p, PROTO));
-const haveWasm = fs.existsSync(new URL('../pulsefx-video/fx_tract_wasm.wasm', import.meta.url)) && fs.existsSync(new URL('./pulsefx_audio.wasm', import.meta.url));
+const haveWasm = fs.existsSync(new URL('../pulsefx-video/pulsefx_video_face.wasm', import.meta.url)) && fs.existsSync(new URL('./pulsefx_audio.wasm', import.meta.url));
 const L = () => import('./tools/node-loader.mjs');
 
 const W = {hann: n => i => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n), 'sqrt-hann': n => i => Math.sqrt(0.5 - 0.5 * Math.cos(2 * Math.PI * i / n)),
