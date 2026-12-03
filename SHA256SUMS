@@ -1,0 +1,5 @@
+# sha256  path  tract=b8b67bf1da22ae92dbdd20b3faf3ad8a81717305 rustc=1.100.1 wasm-opt=108 -Oz
+6ef54cc3c9025062eae88138abddada484adddafe9b3940cd8c1e6141869cdf9  sdk/pulsefx-audio/pulsefx_audio.wasm
+9ed82df2a7862116b1dd619f44a3ec8275980d2a8c6b8755d7455b2f44a5a3a9  sdk/pulsefx-audio/fx_earshot.wasm
+955ac0d263976af298ced2a95858b9650987d215f92df119625e21b02988fec7  sdk/pulsefx-video/pulsefx_video_face.wasm
+6e5bfbd04ae196375e641c73d55b6da3e89889e092c6adf959735897eb9c15f1  sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm

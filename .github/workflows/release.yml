@@ -13,6 +13,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+      - name: install wasm-opt 108 and wasm-bindgen 0.2.130
+        run: |
+          curl -fsSL -o /tmp/binaryen.tgz https://github.com/WebAssembly/binaryen/releases/download/version_108/binaryen-version_108-x86_64-linux.tar.gz
+          tar -xzf /tmp/binaryen.tgz -C /tmp
+          sudo cp /tmp/binaryen-version_108/bin/wasm-opt /usr/local/bin/wasm-opt
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked
       - name: build wasm
         run: ./scripts/build-wasm.sh
       - uses: actions/setup-node@v4
@@ -28,8 +34,8 @@ jobs:
           files: |
             sdk/pulsefx-audio/pulsefx_audio.wasm
             sdk/pulsefx-audio/fx_earshot.wasm
-            sdk/pulsefx-video/fx_tract_wasm.wasm
-            sdk/pulsefx-video/pkg/pixel_lab_web_bg.wasm
-            sdk/pulsefx-video/pkg/pixel_lab_web.js
+            sdk/pulsefx-video/pulsefx_video_face.wasm
+            sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm
+            sdk/pulsefx-video/pkg/pulsefx_video.js
             SHA256SUMS
             pulsefx-sdk-source.tar.gz

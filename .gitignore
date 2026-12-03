@@ -32,8 +32,12 @@ sdk/public/samples/*.mp4
 reference/**/*.mp4
 reference/**/*.gif
 
-# Reassembled PixelLab wasm (committed as 20 MiB parts)
-sdk/fx-video/pkg/pixel_lab_web_bg.wasm
+# Large wasm is produced by scripts/build-wasm.sh or scripts/fetch-release-wasm.sh.
+sdk/pulsefx-audio/pulsefx_audio.wasm
+sdk/pulsefx-video/pulsefx_video_face.wasm
+sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm
+sdk/pulsefx-video/pkg/pixel_lab_web_bg.wasm
+sdk/pulsefx-video/pkg/*.wasm.part.*
 
 # Local Tract checkout used by scripts/build-wasm.sh (never commit upstream)
 third_party/

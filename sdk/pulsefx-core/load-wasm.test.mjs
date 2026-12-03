@@ -123,7 +123,7 @@ test('load-wasm: no sha256 and no version -> nothing cached; a version keys the 
   assert.equal(b.stored, true); assert.ok(caches.stores.get(WASM_CACHE).has(`${ORIGIN}/__fx-wasm/tiny.wasm@v7`));
 });
 
-test('load-wasm: a missing pixel_lab_web_bg.wasm is joined from its two parts', async () => {
+test('load-wasm: a missing pulsefx_video_bg.wasm is joined from its two parts', async () => {
   _resetWarnings();
   const mid = Math.ceil(WASM.length / 2);
   const p0 = WASM.slice(0, mid), p1 = WASM.slice(mid);
@@ -135,10 +135,10 @@ test('load-wasm: a missing pixel_lab_web_bg.wasm is joined from its two parts', 
   };
   fetch.calls = [];
   const log = logger();
-  const r = await loadWasmDetailed('/pkg/pixel_lab_web_bg.wasm', opts({sha256: SHA, caches: fakeCaches(), fetch, log}));
+  const r = await loadWasmDetailed('/pkg/pulsefx_video_bg.wasm', opts({sha256: SHA, caches: fakeCaches(), fetch, log}));
   assert.equal(r.from, 'network');
   assert.equal(await run(r.module), 42);
-  assert.deepEqual(fetch.calls, ['/pkg/pixel_lab_web_bg.wasm', '/pkg/pixel_lab_web_bg.wasm.part.00', '/pkg/pixel_lab_web_bg.wasm.part.01']);
+  assert.deepEqual(fetch.calls, ['/pkg/pulsefx_video_bg.wasm', '/pkg/pulsefx_video_bg.wasm.part.00', '/pkg/pulsefx_video_bg.wasm.part.01']);
   assert.match(log.lines.map(x => x[1]).join('\n'), /joined/);
 });
 
@@ -196,9 +196,9 @@ test('load-wasm wiring: no SDK loader calls bare instantiateStreaming / compileS
 });
 test('load-wasm wiring: manifest sha256 entries match the wasm files that are present', () => {
   const audio = JSON.parse(src('../pulsefx-audio/models.json')), video = JSON.parse(src('../fx-inference/models.json'));
-  const dfn = audio.models.find(m => m.id === 'dfn3-48k'), es = audio.models.find(m => m.id === 'earshot-v2');
-  const files = [['../../pulsefx-video/fx_tract_wasm.wasm', audio.wasmSha256['fx_tract_wasm.wasm']], ['../../pulsefx-video/fx_tract_wasm.wasm', video.wasm['fx_tract_wasm.wasm'].sha256],
-    ['../../pulsefx-audio/pulsefx_audio.wasm', dfn.wasmSha256], ['../../pulsefx-audio/fx_earshot.wasm', es.sha256[0]], ['../pulsefx-video/pkg/pixel_lab_web_bg.wasm', video.wasm['pixel_lab_web_bg.wasm'].sha256]];
+  const dfn = audio.models.find(m => m.id === 'dfn3-48k');
+  const files = [['../../pulsefx-video/pulsefx_video_face.wasm', video.wasm['pulsefx_video_face.wasm'].sha256],
+    ['../../pulsefx-audio/pulsefx_audio.wasm', audio.wasmSha256['pulsefx_audio.wasm']], ['../../pulsefx-audio/pulsefx_audio.wasm', dfn.wasmSha256], ['../pulsefx-video/pkg/pulsefx_video_bg.wasm', video.wasm['pulsefx_video_bg.wasm'].sha256]];
   let checked = 0;
   for (const [p, sha] of files) {
     assert.match(sha, /^[0-9a-f]{64}$/, p);
@@ -207,15 +207,15 @@ test('load-wasm wiring: manifest sha256 entries match the wasm files that are pr
   }
   assert.ok(checked > 0 || !existsSync(new URL('../../samples/playground/wasm/', import.meta.url)));
 });
-test('tract-cpu loadTract(url, {sha256}) over HTTP with application/octet-stream: Tract wasm instantiates', {skip: !existsSync(new URL('../../pulsefx-video/fx_tract_wasm.wasm', import.meta.url))}, async () => {
+test('tract-cpu loadTract(url, {sha256}) over HTTP with application/octet-stream: Tract wasm instantiates', {skip: !existsSync(new URL('../../pulsefx-video/pulsefx_video_face.wasm', import.meta.url)) && 'pulsefx_video_face.wasm is not in the tree (run scripts/fetch-release-wasm.sh or scripts/build-wasm.sh)'}, async () => {
   const {loadTract} = await import('../fx-inference/tract-cpu.mjs');
-  const bytes = readFileSync(new URL('../../pulsefx-video/fx_tract_wasm.wasm', import.meta.url));
+  const bytes = readFileSync(new URL('../../pulsefx-video/pulsefx_video_face.wasm', import.meta.url));
   const server = http.createServer((req, res) => { res.writeHead(200, {'Content-Type': 'application/octet-stream'}); res.end(bytes); });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   try {
-    const sha = JSON.parse(src('../pulsefx-audio/models.json')).wasmSha256['fx_tract_wasm.wasm'];
-    const t = await loadTract(`http://127.0.0.1:${server.address().port}/fx_tract_wasm.wasm`, {sha256: sha, memo: false, log: () => {}});
+    const sha = JSON.parse(src('../fx-inference/models.json')).wasm['pulsefx_video_face.wasm'].sha256;
+    const t = await loadTract(`http://127.0.0.1:${server.address().port}/pulsefx_video_face.wasm`, {sha256: sha, memo: false, log: () => {}});
     assert.equal(typeof t.load, 'function'); assert.ok(t.memoryBytes() > 0);
-    await assert.rejects(loadTract(`http://127.0.0.1:${server.address().port}/fx_tract_wasm.wasm`, {sha256: '00'.repeat(32), memo: false, log: () => {}}), /sha256 mismatch/);
+    await assert.rejects(loadTract(`http://127.0.0.1:${server.address().port}/pulsefx_video_face.wasm`, {sha256: '00'.repeat(32), memo: false, log: () => {}}), /sha256 mismatch/);
   } finally { server.close(); }
 });

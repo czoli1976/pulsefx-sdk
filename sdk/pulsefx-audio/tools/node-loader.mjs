@@ -7,7 +7,7 @@ export const PROTO = new URL('../../../samples/playground/', import.meta.url);
 export const manifest = normalizeManifest(JSON.parse(fs.readFileSync(new URL('../models.json', import.meta.url))));
 let _t = null;
 // The audio worker's own host (tract-host.mjs), so engines get istft / state snapshots as in the page.
-export async function tract() { return (_t ??= await loadTractHost(fs.readFileSync(new URL('../../pulsefx-video/fx_tract_wasm.wasm', import.meta.url)))); }
+export async function tract() { return (_t ??= await loadTractHost(fs.readFileSync(new URL('../../pulsefx-video/pulsefx_video_face.wasm', import.meta.url)))); }
 export const weight = f => fs.readFileSync(new URL('weights/audio/' + f, PROTO));
 let _p = null;
 export async function pulse() { return (_p ??= await loadTractHost(fs.readFileSync(new URL('../pulsefx_audio.wasm', import.meta.url)))); }

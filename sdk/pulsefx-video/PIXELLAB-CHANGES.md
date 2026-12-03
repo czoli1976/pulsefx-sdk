@@ -25,7 +25,7 @@ and `pulsefx-video.test.mjs` fails when a working copy drifts from its recorded 
 | `pulsefx-video/worker.js` | props: new `props` command (ops `set`/`clear`/`enabled`/`state`, optional `canonical` mesh payload; creates `PropPass` lazily) and `propHead` command (`composer.props?.setHead`) |
 | `pulsefx-video/worker.js` | props: `present()` also posts `props: drawn.props` |
 | `pulsefx-video/compositor.js` | props: one new line between the composite and the overlay pass (`const props = view === 'mask' \|\| !this.props ? {enabled: false} : this.props.encode(encoder, this.context.getCurrentTexture());`); the `render()` return also carries `props`. All prop drawing lives in `pulsefx-compositor/prop-pass.mjs` |
-| `pulsefx-video/worker.js` | wasm cache: `wasm()` compiles `pkg/pixel_lab_web_bg.wasm` with `pulsefx-core/load-wasm.mjs` (Cache Storage `fx-wasm`, key = `models.json` `wasm["pixel_lab_web_bg.wasm"].sha256`, MIME-resilient streaming compile) and passes the `WebAssembly.Module` to the unchanged wasm-bindgen glue (`module_or_path` accepts a Module). The glue (`pkg/`) is untouched |
+| `pulsefx-video/worker.js` | wasm cache: `wasm()` compiles `pkg/pulsefx_video_bg.wasm` with `pulsefx-core/load-wasm.mjs` (Cache Storage `fx-wasm`, key = `models.json` `wasm["pulsefx_video_bg.wasm"].sha256`, MIME-resilient streaming compile) and passes the `WebAssembly.Module` to the glue (`module_or_path` accepts a Module). The published glue is `pkg/pulsefx_video.js` |
 | `pulsefx-video/motion.js` | none |
 | `fx-inference/models.mjs` | the `MODELS` literal is built from `models.json` (`entryFromManifest`, deep-equal to PixelLab's table); adds `MANIFEST`, `MANIFEST_DEFAULT_ID`, `cacheKey`, `validateManifest`; every PixelLab function unchanged |
 

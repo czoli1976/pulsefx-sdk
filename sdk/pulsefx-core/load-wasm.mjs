@@ -56,9 +56,9 @@ function withSuffix(url, suffix) {
 }
 function isSplitWasm(url) {
   const path = String(url).split(/[?#]/)[0];
-  return path.endsWith('/pixel_lab_web_bg.wasm') || path === 'pixel_lab_web_bg.wasm';
+  return path.endsWith('/pulsefx_video_bg.wasm') || path === 'pulsefx_video_bg.wasm';
 }
-/** Join pixel_lab_web_bg.wasm.part.00 and .part.01 when the whole file is not on the host. */
+/** Join pulsefx_video_bg.wasm.part.00 and .part.01 when the whole file is not on the host. */
 async function fetchMaybeSplit(doFetch, url, log, label) {
   const res = await doFetch(String(url));
   if (res.ok || !isSplitWasm(url)) return res;
@@ -158,7 +158,7 @@ export async function loadWasmDetailed(url, o = {}) {
     }
   }
 
-  // 2. network. pixel_lab_web_bg.wasm is stored as two parts (a static host has no joined file);
+  // 2. network. pulsefx_video_bg.wasm may be stored as two parts (a static host has no joined file);
   // the worker fetches this URL itself, so the page's fetch wrapper never sees it.
   const res = await fetchMaybeSplit(doFetch, url, log, label);
   if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);

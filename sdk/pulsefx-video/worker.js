@@ -45,8 +45,8 @@ async function wasm() {
     post({status: 'Loading Rust / Wasm…'});
     // fx-sdk adaptation: the wasm is compiled by pulsefx-core/load-wasm.mjs (Cache Storage 'fx-wasm' keyed by models.json wasm sha256,
     // MIME-resilient streaming compile) and handed to the unchanged glue as a WebAssembly.Module.
-    const [loaded, {loadWasm}, {MANIFEST}] = await Promise.all([import('./pkg/pixel_lab_web.js'), import('../pulsefx-core/load-wasm.mjs'), stamped('models.mjs')]);
-    await loaded.default({module_or_path: await loadWasm(new URL('./pkg/pixel_lab_web_bg.wasm', import.meta.url), {sha256: MANIFEST.wasm?.['pixel_lab_web_bg.wasm']?.sha256, log})});
+    const [loaded, {loadWasm}, {MANIFEST}] = await Promise.all([import('./pkg/pulsefx_video.js'), import('../pulsefx-core/load-wasm.mjs'), stamped('models.mjs')]);
+    await loaded.default({module_or_path: await loadWasm(new URL('./pkg/pulsefx_video_bg.wasm', import.meta.url), {sha256: MANIFEST.wasm?.['pulsefx_video_bg.wasm']?.sha256, log})});
     return loaded;
   })();
   return modulePromise;

@@ -874,7 +874,7 @@ dependencies = [
 [[package]]
 name = "tract-core"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=b6734741fe97c4277a86a4b9451d8688867dc031#b6734741fe97c4277a86a4b9451d8688867dc031"
+source = "git+https://github.com/sonos/tract?rev=b8b67bf1da22ae92dbdd20b3faf3ad8a81717305#b8b67bf1da22ae92dbdd20b3faf3ad8a81717305"
 dependencies = [
  "anyhow",
  "anymap3",
@@ -903,7 +903,7 @@ dependencies = [
 [[package]]
 name = "tract-data"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=b6734741fe97c4277a86a4b9451d8688867dc031#b6734741fe97c4277a86a4b9451d8688867dc031"
+source = "git+https://github.com/sonos/tract?rev=b8b67bf1da22ae92dbdd20b3faf3ad8a81717305#b8b67bf1da22ae92dbdd20b3faf3ad8a81717305"
 dependencies = [
  "anyhow",
  "downcast-rs",
@@ -928,7 +928,7 @@ dependencies = [
 [[package]]
 name = "tract-extra"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=b6734741fe97c4277a86a4b9451d8688867dc031#b6734741fe97c4277a86a4b9451d8688867dc031"
+source = "git+https://github.com/sonos/tract?rev=b8b67bf1da22ae92dbdd20b3faf3ad8a81717305#b8b67bf1da22ae92dbdd20b3faf3ad8a81717305"
 dependencies = [
  "tract-nnef",
 ]
@@ -936,7 +936,7 @@ dependencies = [
 [[package]]
 name = "tract-hir"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=b6734741fe97c4277a86a4b9451d8688867dc031#b6734741fe97c4277a86a4b9451d8688867dc031"
+source = "git+https://github.com/sonos/tract?rev=b8b67bf1da22ae92dbdd20b3faf3ad8a81717305#b8b67bf1da22ae92dbdd20b3faf3ad8a81717305"
 dependencies = [
  "derive-new",
  "log",
@@ -946,7 +946,7 @@ dependencies = [
 [[package]]
 name = "tract-linalg"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=b6734741fe97c4277a86a4b9451d8688867dc031#b6734741fe97c4277a86a4b9451d8688867dc031"
+source = "git+https://github.com/sonos/tract?rev=b8b67bf1da22ae92dbdd20b3faf3ad8a81717305#b8b67bf1da22ae92dbdd20b3faf3ad8a81717305"
 dependencies = [
  "byteorder",
  "cc",
@@ -969,7 +969,7 @@ dependencies = [
 [[package]]
 name = "tract-nnef"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=b6734741fe97c4277a86a4b9451d8688867dc031#b6734741fe97c4277a86a4b9451d8688867dc031"
+source = "git+https://github.com/sonos/tract?rev=b8b67bf1da22ae92dbdd20b3faf3ad8a81717305#b8b67bf1da22ae92dbdd20b3faf3ad8a81717305"
 dependencies = [
  "byteorder",
  "erased-serde",
@@ -987,7 +987,7 @@ dependencies = [
 [[package]]
 name = "tract-onnx"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=b6734741fe97c4277a86a4b9451d8688867dc031#b6734741fe97c4277a86a4b9451d8688867dc031"
+source = "git+https://github.com/sonos/tract?rev=b8b67bf1da22ae92dbdd20b3faf3ad8a81717305#b8b67bf1da22ae92dbdd20b3faf3ad8a81717305"
 dependencies = [
  "bytes",
  "derive-new",
@@ -1010,7 +1010,7 @@ dependencies = [
 [[package]]
 name = "tract-onnx-opl"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=b6734741fe97c4277a86a4b9451d8688867dc031#b6734741fe97c4277a86a4b9451d8688867dc031"
+source = "git+https://github.com/sonos/tract?rev=b8b67bf1da22ae92dbdd20b3faf3ad8a81717305#b8b67bf1da22ae92dbdd20b3faf3ad8a81717305"
 dependencies = [
  "getrandom",
  "log",
@@ -1024,7 +1024,7 @@ dependencies = [
 [[package]]
 name = "tract-pulse"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=b6734741fe97c4277a86a4b9451d8688867dc031#b6734741fe97c4277a86a4b9451d8688867dc031"
+source = "git+https://github.com/sonos/tract?rev=b8b67bf1da22ae92dbdd20b3faf3ad8a81717305#b8b67bf1da22ae92dbdd20b3faf3ad8a81717305"
 dependencies = [
  "downcast-rs",
  "erased-serde",
@@ -1040,7 +1040,7 @@ dependencies = [
 [[package]]
 name = "tract-pulse-opl"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=b6734741fe97c4277a86a4b9451d8688867dc031#b6734741fe97c4277a86a4b9451d8688867dc031"
+source = "git+https://github.com/sonos/tract?rev=b8b67bf1da22ae92dbdd20b3faf3ad8a81717305#b8b67bf1da22ae92dbdd20b3faf3ad8a81717305"
 dependencies = [
  "downcast-rs",
  "lazy_static",
@@ -1050,7 +1050,7 @@ dependencies = [
 [[package]]
 name = "tract-transformers"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=b6734741fe97c4277a86a4b9451d8688867dc031#b6734741fe97c4277a86a4b9451d8688867dc031"
+source = "git+https://github.com/sonos/tract?rev=b8b67bf1da22ae92dbdd20b3faf3ad8a81717305#b8b67bf1da22ae92dbdd20b3faf3ad8a81717305"
 dependencies = [
  "float-ord",
  "rayon",

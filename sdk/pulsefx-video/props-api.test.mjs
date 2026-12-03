@@ -56,7 +56,7 @@ test('PASSES has props; PROPS lists the built-ins; face assets default next to p
 test('setProp: sticker uploads once, patch re-sends options only, face worker starts and its head reaches the GPU worker in output pixels', async () => {
   const log = quiet();
   const events = [];
-  const fx = await make({onEvent: e => events.push(e), face: {urls: {wasmUrl: '/pulsefx-video/fx_tract_wasm.wasm'}, options: {adaptive: false}}});   // fixed every-2nd-frame pacing
+  const fx = await make({onEvent: e => events.push(e), face: {urls: {wasmUrl: '/pulsefx-video/pulsefx_video_face.wasm'}, options: {adaptive: false}}});   // fixed every-2nd-frame pacing
   const gpu = FakeWorker.gpus.at(-1);
   const opts = await fx.setProp({id: 'party-hat', bitmap: {width: 256, height: 320, close() {}}});
   assert.equal(opts.anchor, 'forehead'); assert.equal(opts.scale, 0.75, 'built-in defaults fill the options');
@@ -71,7 +71,7 @@ test('setProp: sticker uploads once, patch re-sends options only, face worker st
   await tick();
   const init = face.log.find(x => x.type === 'init');
   assert.match(init.payload.landmarkerUrl, /face_landmark_192\.onnx$/, 'default landmarker: fast, 192 px'); assert.equal(init.payload.options.landmarkerSize, 192);
-  assert.equal(init.payload.wasmUrl, '/pulsefx-video/fx_tract_wasm.wasm'); assert.match(init.payload.detectorUrl, /blaze_face_short_range\.onnx$/);
+  assert.equal(init.payload.wasmUrl, '/pulsefx-video/pulsefx_video_face.wasm'); assert.match(init.payload.detectorUrl, /blaze_face_short_range\.onnx$/);
   assert.ok(gpu.log.some(x => x.type === 'props' && x.payload.canonical?.vertices?.length === 468 * 3), 'the canonical mesh goes to the GPU worker once ready');
   await frame(); await frame(); await frame(); await tick(20);
   const tracks = face.log.filter(x => x.type === 'track');

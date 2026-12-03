@@ -14,17 +14,19 @@ https://github.com/sonos/tract
 Copyright the Tract authors. MIT OR Apache-2.0.
 PulseFX uses Tract as its only inference runtime (the Earshot v2 crate is the
 one approved exception). Nothing in this repository is pushed to sonos/tract.
-The CPU wasm binaries in this tree were built from sonos/tract commit
-b6734741fe97c4277a86a4b9451d8688867dc031 (30 Nov 2026). The GPU segmenter glue
-was built from the pixel-lab-web example at tract 0.23.12-pre, commit 7585828.
+The CPU wasm binaries are built from sonos/tract commit
+b8b67bf1da22ae92dbdd20b3faf3ad8a81717305 (3 Dec 2026, 0.23.12-pre). The GPU
+segmenter is the same commit's pixel-lab-web example. The large wasm files are
+not stored in git; `scripts/build-wasm.sh` or `scripts/fetch-release-wasm.sh`
+produces them.
 
 ## pixel-lab-web (GPU person segmenter)
 
 Vendored, unmodified, at sdk/vendor/pixellab/ (upstream path
 examples/pixel-lab/web in sonos/tract).
 The crate declares license = "MIT OR Apache-2.0".
-The shipped WebAssembly module and its JS glue live under sdk/pulsefx-video/pkg/
-(`pixel_lab_web.js`, `pixel_lab_web_bg.wasm`). The module is a Tract wgpu
+The WebAssembly module and its JS glue live under sdk/pulsefx-video/pkg/
+(`pulsefx_video.js`, `pulsefx_video_bg.wasm`). The module is a Tract wgpu
 person segmenter (`Segmenter`). Blur, background replacement, props and paint
 are JavaScript and WGSL in this repository, not part of that wasm.
 Full upstream licence texts: https://github.com/sonos/tract/blob/main/LICENSE-MIT
