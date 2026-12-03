@@ -436,3 +436,14 @@ The sample page no longer shows controls the code already marked as dropped, bac
 
 **Tests.** `./test.sh` on this machine (Node v22.23.5, 3 Dec 2026): 352 tests, 341 pass, 10 skip, 1 fail. The failure is `warmed pulsed hop allocates no JS heap buffers` (`ENOENT` on `prototype/weights/audio/dfn3_enc.onnx`), a weight that is not in this tree. Prop tests covering multiply (`props.test.mjs`, `prop-pass.test.mjs`, `angine.test.mjs`) passed.
 
+## Clown wig hair sway (3 Dec 2026)
+
+Fur on `clown-wig` lags a head turn or tilt, then springs back to rest. The rigid Angine nose spring is not used: that rotates the whole mesh. Sway is one lag rotation (model space) stepped on the CPU (`swayStep`) and applied in the existing fur vertex shader, weighted by shell height so the root shell stays on the scalp. Behind-the-person occlusion and the fur shells are unchanged (same instanced draw).
+
+- **Default:** on, for `clown-wig` only. `sway: null` or `sway: false` turns it off. `SWAY_DEFAULTS`: strength 1.6, stiffness 36, damping 5.5, maxDeg 40, deadzoneDeg 0.08. The offset is `cross(angle, strand)` times `smoothstep(0.5, 1, shell height)`, so the scalp and the inner shells stay put. The mesh model matrix is the rigid head pose. Strand length scale `fur.length` is 1.35 on the clown wig (1 on a generic fur prop). Design settings, not tuned on a camera.
+- **Page:** Clown section, "Hair sway" (on). `?sway=0` turns it off. The props line shows the lag in degrees.
+- **Measured (Node v22.23.5, this agent VM, 3 Dec 2026):** `swayStep` 0.0039 ms per call (1000 steps). On `clown-wig.glb` the longest authored strand is 3.36 cm, drawn at 4.54 cm (×1.35). At a 40° lag the largest tip move is 2.77 cm; shell height 0 and 0.5 move 0 cm. GPU time not measured (no extra draw). Not walked in a browser.
+- **Files:** `sdk/fx-compositor/props.mjs`, `prop-pass.mjs`, `shaders/prop-fur.wgsl`, `sway.test.mjs`; `sdk/fx-video/gpu-client.js` and `adaptations/gpu-client.js.diff`; `prototype/index.html`, `prototype/js/app.js`, `test.sh`.
+- **Tests:** `sdk/fx-compositor/sway.test.mjs`. `./test.sh` checks `prototype/js/*.js` with `node --input-type=module --check` (stdin; Node refuses `--input-type` on a file path) before the suite, and `sdk/fx-video/page-syntax.test.mjs` does the same. A stray backtick in the props stats line stopped the page from loading; that backtick is removed.
+- **Suite when this was first measured:** 357 tests, 346 pass, 10 skipped, 1 fail. The fail is `warmed pulsed hop allocates no JS heap buffers` (`prototype/weights/audio/dfn3_enc.onnx` missing); that path was not changed.
+

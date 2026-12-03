@@ -301,4 +301,6 @@ See `AGENTS.md` (same list): tract only (Earshot v2 the one approved exception);
 
 18. **Prop blend multiply (3 Dec)**: face paint and 3D mesh (not stickers, not fur). Fixed-function `src * dst` with shader factor `mix(1, colour, alpha)` (same as the logo overlay's multiply; no scene copy). Angine yarn hair (`angine-white-braids`, `angine-white-braids-back`) uses it; the white dotted mask stays alpha. Page control "Face paint blend", default alpha. `./test.sh` here (Node v22.23.5): 341 pass, 10 skip, 1 fail (missing `dfn3_enc.onnx`, not this change).
 
+19. **Clown wig sway (3 Dec)**: outer strand tips lag a head turn or tilt (`props.mjs` `swayStep` / `swayOffset`, `shaders/prop-fur.wgsl`). The base vertex and the inner shells (shell height ≤ 0.5) do not move, and the mesh model stays the rigid head pose. Strands are drawn at 1.35× the glb length. Defaults: strength 1.6, damping 5.5, maxDeg 40. On by default for `clown-wig`; page checkbox "Hair sway", `?sway=0` off. No new model. PixelLab change is only `WORKER_BUST`. Not walked in a browser.
+
 Patch folders `props-fix/` and `props-speed/` in `~/fx-demo3` were already applied and are not copied.

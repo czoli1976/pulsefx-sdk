@@ -16,8 +16,8 @@ export const PROP_RENDERS = Object.freeze(['image', 'flame', 'fur']);   // fur: 
 /** Fur shells (render 'fur', mesh props): the glb's one surface is drawn `shells` times; curlCm = curl spacing, coilCm = how far
  *  a curl swings (helix radius) over `turns`, fibre = fibre width in the fuzzy curl edge (0..0.7). Assumed
  *  defaults, tuned by eye on the sample clip (1 Dec 2026). */
-export const FUR_DEFAULTS = Object.freeze({shells: 18, curlCm: 1.2, coilCm: 0.22, turns: 1.4, fibre: 0.4, droop: 0.05, rim: 0.55});
-const FUR_RANGES = Object.freeze({shells: [2, 48], curlCm: [0.2, 5], coilCm: [0, 3], turns: [0, 8], fibre: [0.05, 0.7], droop: [0, 1], rim: [0, 2]});
+export const FUR_DEFAULTS = Object.freeze({shells: 18, curlCm: 1.2, coilCm: 0.22, turns: 1.4, fibre: 0.4, droop: 0.05, rim: 0.55, length: 1});
+const FUR_RANGES = Object.freeze({shells: [2, 48], curlCm: [0.2, 5], coilCm: [0, 3], turns: [0, 8], fibre: [0.05, 0.7], droop: [0, 1], rim: [0, 2], length: [0.5, 2.5]});
 export function normaliseFur(next, previous) {
   const o = {...FUR_DEFAULTS, ...(previous ?? {}), ...(next ?? {})};
   for (const [k, [lo, hi]] of Object.entries(FUR_RANGES)) if (typeof o[k] !== 'number' || !(o[k] >= lo && o[k] <= hi)) throw new RangeError(`prop fur.${k} must be a number from ${lo} to ${hi}`);
@@ -68,7 +68,9 @@ export const BUILTIN_PROPS = Object.freeze({
   //    behind the person. v1 (718 sphere curls) read as balloons.
   'clown-face': Object.freeze({type: 'facepaint', src: 'public/props/clown/clown-face.png', anchor: 'nose', offset: Object.freeze({x: 0, y: 0}), scale: 1, opacity: 0.94, order: -10, label: 'Clown makeup (face paint on the landmark mesh)'}),
   'clown-nose': Object.freeze({type: 'mesh', src: 'public/props/clown/clown-nose.glb', anchor: 'nose', offset: Object.freeze({x: 0, y: 0, z: 0}), scale: 1.0, tilt: 0, specular: 1.1, order: 2, label: 'Clown nose (3D, clown-nose.glb)'}),
-  'clown-wig': Object.freeze({type: 'mesh', src: 'public/props/clown/clown-wig.glb?v=3', anchor: 'forehead', offset: Object.freeze({x: 0, y: 0, z: 0}), scale: 1.0, tilt: 0, specular: 0.5, occludeByMask: 'behind', render: 'fur', order: 1, label: 'Clown wig (3D curly fur, clown-wig.glb)'}),
+  // sway: fur tips lag a head turn/tilt (props.mjs swayStep), then the spring returns them to rest. Design settings, not a camera tune.
+  // length 1.35: strands 35% longer than the glb (design). The base surface stays on the head; only the outer shells sway.
+  'clown-wig': Object.freeze({type: 'mesh', src: 'public/props/clown/clown-wig.glb?v=3', anchor: 'forehead', offset: Object.freeze({x: 0, y: 0, z: 0}), scale: 1.0, tilt: 0, specular: 0.5, occludeByMask: 'behind', render: 'fur', order: 1, fur: Object.freeze({length: 1.35}), sway: Object.freeze({enabled: true}), label: 'Clown wig (3D curly fur, clown-wig.glb)'}),
   // Angine de Poitrine batch (1 Dec 2026), original fan props after the band's two stage costumes; assets from
   // public/props/angine/src/make_angine_assets.py (CC0). glb textures are embedded PNGs (glb.mjs `image`), parts named
   // 'occluder*' are depth-only.
@@ -99,7 +101,7 @@ export const ANGINE_SETS = Object.freeze({
 /** The Clown prop of the test page: three built-in props, one per part (each can be switched on and off). */
 export const CLOWN_PARTS = Object.freeze({makeup: 'clown-face', nose: 'clown-nose', hair: 'clown-wig'});
 
-export const PROP_DEFAULTS = Object.freeze({type: 'sticker', anchor: 'forehead', offset: Object.freeze({x: 0, y: 0, z: 0}), scale: 1, tilt: 0, rotate: 'roll', opacity: 1, blend: 'alpha', occludeByMask: 'none', order: 0, enabled: true, render: 'image', animation: null, flame: null, audioReactive: null, specular: 0.25, fur: null, spring: null});
+export const PROP_DEFAULTS = Object.freeze({type: 'sticker', anchor: 'forehead', offset: Object.freeze({x: 0, y: 0, z: 0}), scale: 1, tilt: 0, rotate: 'roll', opacity: 1, blend: 'alpha', occludeByMask: 'none', order: 0, enabled: true, render: 'image', animation: null, flame: null, audioReactive: null, specular: 0.25, fur: null, spring: null, sway: null});
 
 const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 /** Sprite-sheet animation: {cols, rows, frames (default cols x rows), fps, loop (default true)} or null (a still image). */
@@ -213,6 +215,80 @@ export function springPoints(model, spring) {
   return {root, rigidTip: [model[4] * h + model[12], model[5] * h + model[13], model[6] * h + model[14]]};
 }
 
+// ---------- wig sway (3 Dec 2026): fur tips lag a head turn / tilt, then spring back. The rigid spring above
+// rotates a whole mesh about a pivot (the droopy nose). A wig cannot use that: the scalp has to stay on the head.
+// This one stores a small rotation (radians, model space) of the hair strands relative to the head. It is not applied
+// to the mesh model matrix. swayOffset is what the fur vertex shader adds (shaders/prop-fur.wgsl vs_fur): the base
+// position is never moved; only the strand vector is, and only on the outer shells. ----------
+/** Design settings, not tuned on a camera. strength scales how much of a turn the tips take up; stiffness / damping
+ *  pull the lag back to rest (damping 5.5 lets the tips swing, then settle); maxDeg clamps the tip rotation;
+ *  deadzoneDeg ignores a per-frame pose change smaller than this (tracker noise). */
+export const SWAY_DEFAULTS = Object.freeze({enabled: true, strength: 1.6, stiffness: 36, damping: 5.5, maxDeg: 40, deadzoneDeg: 0.08});
+/** Shell-height window for the tip sway. Below `start` the offset is 0 (scalp and inner shells). smoothstep to 1 at the tips. */
+export const SWAY_TIP = Object.freeze({start: 0.5, end: 1});
+export function normaliseSway(next, previous) {
+  if (next !== undefined && next !== null && typeof next !== 'object') throw new TypeError('prop sway must be an object');
+  const o = {...SWAY_DEFAULTS, ...(previous ?? {}), ...(next ?? {})};
+  if (!(o.strength >= 0 && o.strength <= 3)) throw new RangeError('sway strength must be in [0, 3]');
+  if (!(o.stiffness > 0 && o.stiffness <= 2000)) throw new RangeError('sway stiffness must be in (0, 2000]');
+  if (!(o.damping >= 0 && o.damping <= 200)) throw new RangeError('sway damping must be in [0, 200]');
+  if (!(o.maxDeg > 0 && o.maxDeg <= 45)) throw new RangeError('sway maxDeg must be in (0, 45]');
+  if (!(o.deadzoneDeg >= 0 && o.deadzoneDeg <= 5)) throw new RangeError('sway deadzoneDeg must be in [0, 5]');
+  return Object.freeze({enabled: o.enabled !== false, strength: o.strength, stiffness: o.stiffness, damping: o.damping, maxDeg: o.maxDeg, deadzoneDeg: o.deadzoneDeg});
+}
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** 0 on the scalp and the inner shells, 1 at the strand tip. smoothstep(SWAY_TIP.start, SWAY_TIP.end, h). */
+export function swayWeight(h) {
+  const t = Math.min(1, Math.max(0, (h - SWAY_TIP.start) / (SWAY_TIP.end - SWAY_TIP.start)));
+  return t * t * (3 - 2 * t);
+}
+/** Tip offset in model metres. `pos` is the base vertex and is not used: the wig body stays on the head pose.
+ *  `nrm` is the authored strand vector (metres); `length` scales it (clown wig 1.35). `angle` is the lag rotation
+ *  in radians (model space). The offset is cross(angle, nrm * length) times swayWeight(h). */
+export function swayOffset(pos, nrm, h, angle, length = 1) {
+  void pos;   // the base vertex is not part of the offset
+  const w = swayWeight(h);
+  if (!(w > 0)) return [0, 0, 0];
+  const s = length > 0 ? length : 1;
+  const c = cross3(angle, [nrm[0] * s, nrm[1] * s, nrm[2] * s]);
+  return [c[0] * w, c[1] * w, c[2] * w];
+}
+const mat3Mul = (a, b) => {
+  const o = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o[r * 3 + c] = a[r * 3] * b[c] + a[r * 3 + 1] * b[3 + c] + a[r * 3 + 2] * b[6 + c];
+  return o;
+};
+const mat3T = a => [a[0], a[3], a[6], a[1], a[4], a[7], a[2], a[5], a[8]];
+/** Rotation vector (radians) of a row-major 3x3. */
+function rotVec(R) {
+  const tr = R[0] + R[4] + R[8], cos = Math.max(-1, Math.min(1, (tr - 1) / 2)), theta = Math.acos(cos);
+  if (!(theta > 1e-8)) return [0, 0, 0];
+  const s = Math.sin(theta);
+  const k = Math.abs(s) < 1e-6 ? 1 : theta / s;
+  return [(R[7] - R[5]) * 0.5 * k, (R[2] - R[6]) * 0.5 * k, (R[3] - R[1]) * 0.5 * k];
+}
+/** One sway step. state {angle, vel, R} or null; R is the head rotation (row-major 3x3, canonical -> camera);
+ *  dt seconds. The hair takes up `-strength` of this frame's rotation, then a damped spring pulls the lag back to 0.
+ *  A gap over 0.25 s, or no previous pose, resets to rest (no pop when the face is reacquired). */
+export function swayStep(state, R, dt, sway) {
+  const Rc = [R[0], R[1], R[2], R[3], R[4], R[5], R[6], R[7], R[8]];
+  const rest = () => ({angle: [0, 0, 0], vel: [0, 0, 0], R: Rc});
+  if (!sway?.enabled) return rest();
+  if (!state?.R || !(dt > 0) || dt > 0.25 || !state.angle.every(Number.isFinite) || !state.vel.every(Number.isFinite)) return rest();
+  let rot = rotVec(mat3Mul(mat3T(state.R), Rc));
+  if (!rot.every(Number.isFinite) || len3(rot) < sway.deadzoneDeg * Math.PI / 180) rot = [0, 0, 0];
+  let angle = state.angle.slice(), vel = state.vel.slice();
+  for (let i = 0; i < 3; i++) angle[i] += -rot[i] * sway.strength;
+  const n = Math.max(1, Math.ceil(Math.min(dt, 0.1) * 120)), h = Math.min(dt, 0.1) / n, max = sway.maxDeg * Math.PI / 180;
+  for (let k = 0; k < n; k++) {
+    for (let i = 0; i < 3; i++) { vel[i] += h * (-sway.stiffness * angle[i] - sway.damping * vel[i]); angle[i] += h * vel[i]; }
+    const mag = len3(angle);
+    if (mag > max) { const s = max / mag; angle = angle.map(v => v * s); vel = vel.map(v => v * s); }
+  }
+  if (len3(rot) === 0 && len3(angle) < 1e-4) return {angle: [0, 0, 0], vel: [0, 0, 0], R: Rc};
+  return {angle, vel, R: Rc};
+}
+
 /** Merge and check one prop's options; throws TypeError / RangeError with a clear message. Built-in ids fill the defaults. */
 export function normaliseProp(next = {}, previous) {
   if (next === null || typeof next !== 'object') throw new TypeError('setProp needs an options object');
@@ -231,6 +307,8 @@ export function normaliseProp(next = {}, previous) {
   o.fur = o.render === 'fur' ? normaliseFur(next.fur, previous?.fur ?? builtin?.fur) : null;
   o.spring = next.spring === null ? null : next.spring !== undefined || o.spring ? normaliseSpring(next.spring, o.spring) : null;
   if (o.spring && o.type !== 'mesh') throw new RangeError('prop spring is for 3D (mesh) props');
+  o.sway = next.sway === null || next.sway === false ? null : next.sway !== undefined || o.sway ? normaliseSway(next.sway === true ? {} : next.sway, o.sway) : null;
+  if (o.sway && o.render !== 'fur') throw new RangeError("prop sway is for render 'fur' props");
   if (next.audioReactive !== undefined && next.audioReactive !== null && o.render !== 'flame') throw new RangeError("prop audioReactive is for render 'flame' props");
   o.audioReactive = o.render === 'flame' && (next.audioReactive || previous?.audioReactive) ? normaliseAudioReactive(next.audioReactive, previous?.audioReactive) : null;
   if (!PROP_TYPES.includes(o.type)) throw new RangeError(`prop type must be one of ${PROP_TYPES.join(', ')}`);

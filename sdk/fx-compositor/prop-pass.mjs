@@ -15,6 +15,8 @@
 // the person mask PixelLab's composite just used (one listed argument in compositor.js); (3) per-prop `specular`.
 // Clown wig v2 (1 Dec 2026): mesh props with render 'fur' (shaders/prop-fur.wgsl appended to prop.wgsl + prop-behind.wgsl): the
 // glb's base surface is drawn fur.shells times in ONE instanced draw; behind-the-person and the face occluder apply as before.
+// Wig sway (3 Dec 2026): fur props with opts.sway (props.mjs swayStep) lag a head turn, then settle. The lag is one
+// vec3 in the fur uniform; the vertex shader bends shells by shell height (root stays put). No extra draw.
 // Angine batch (1 Dec 2026): (1) glb parts with an embedded baseColorTexture (glb.mjs `image`) are decoded with
 // createImageBitmap and bound as the albedo (prop.wgsl already samples binding 1; before this every part got the 1x1 white),
 // so set() returns a promise for such glbs; (2) parts named 'occluder*' draw depth only ('props mesh depth'), e.g. a head shape
@@ -28,7 +30,7 @@
 // framebuffer unchanged and the pass does not copy the scene. Angine yarn hair (front and back) is blend 'multiply'.
 const stamp = new URL(import.meta.url).searchParams.get('stamp') || Date.now();
 const {normaliseProp, stickerPlacement, meshModel, projection, mat4Mul, mat4FromRt, canonicalAnchor, animationFrame, reactiveLevel, MAX_PROPS, MAX_STICKER_SIDE,
-  facePaintTriangles, vertexNormals, facePaintVertices, behindEllipse, PAINT_VERTICES, springStep, springPoints, rotateAbout} = await import(`./props.mjs?stamp=${stamp}`);
+  facePaintTriangles, vertexNormals, facePaintVertices, behindEllipse, PAINT_VERTICES, springStep, springPoints, rotateAbout, swayStep} = await import(`./props.mjs?stamp=${stamp}`);
 const {FlamePass} = await import(`./flame-pass.mjs?stamp=${stamp}`);
 const {parseGlb} = await import(`./glb.mjs?stamp=${stamp}`);
 const shader = name => fetch(new URL(`./shaders/${name}?stamp=${stamp}`, import.meta.url)).then(r => { if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`); return r.text(); });
@@ -211,6 +213,7 @@ export class PropPass {
     }
     if (prev && entry.kind === 'facepaint' && entry.texture && entry.uniform && opts.blend !== prev.opts.blend) this.bindPaint(entry);
     if (!opts.spring) entry.spring = null;
+    if (!opts.sway?.enabled) entry.sway = null;
     if (entry.kind !== opts.type) throw new Error(`prop "${opts.id}" is a ${entry.kind}; clear it before changing its type`);
     this.props.set(opts.id, entry);
     this.place();
@@ -274,11 +277,7 @@ export class PropPass {
       } else if (e.kind === 'mesh' && e.parts && proj && this.canonical) {
         const model = meshModel(e.opts, head.pose, canonicalAnchor(this.canonical.vertices, e.opts.anchor));
         e.rigid = model; e.proj = proj;
-        if (e.opts.fur) {
-          const f = e.opts.fur;
-          e.furUniform ??= this.device.createBuffer({size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
-          q.writeBuffer(e.furUniform, 0, new Float32Array([f.shells, f.curlCm, f.coilCm, f.turns, f.fibre, f.droop, f.rim, 0]));
-        }
+        if (e.opts.fur) this.writeFur(e);
         this.writeMesh(e, e.spring?.model ?? model);
       } else if (e.kind === 'facepaint' && e.uniform && head.landmarks?.length >= PAINT_VERTICES * 2 && this.paintMesh()) {
         facePaintVertices(head.landmarks, this.paint.normals, head.pose?.R, LIGHT, e.data);
@@ -321,6 +320,13 @@ export class PropPass {
       {binding: 0, resource: this.sampler}, {binding: 1, resource: (p.tex ?? this.white).createView()}, {binding: 2, resource: {buffer: p.uniform}}]});
   }
 
+  /** Fur uniform: shell params plus the sway lag (radians, model space). 48 bytes. Written on place and on each sway step. */
+  writeFur(e) {
+    const f = e.opts.fur, a = e.sway?.state?.angle ?? [0, 0, 0];
+    e.furUniform ??= this.device.createBuffer({size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
+    this.device.queue.writeBuffer(e.furUniform, 0, new Float32Array([f.shells, f.curlCm, f.coilCm, f.turns, f.fibre, f.droop, f.rim, f.length, a[0], a[1], a[2], 0]));
+  }
+
   /** Mesh uniforms (44 floats per part) for a model matrix. */
   writeMesh(e, model) {
     const mvp = mat4Mul(e.proj, model);
@@ -347,12 +353,22 @@ export class PropPass {
     return e.spring.deg;
   }
 
+  /** Fur sway: step the lag toward rest once per encode and rewrite the fur uniform the shader reads.
+   *  Does not rewrite the mesh model. The wig body stays on the rigid head pose from place(). */
+  stepSway(e, seconds) {
+    const prev = e.sway;
+    const state = swayStep(prev?.state ?? null, this.head.pose.R, prev ? seconds - prev.t : 0, e.opts.sway);
+    e.sway = {state, t: seconds, deg: Math.hypot(state.angle[0], state.angle[1], state.angle[2]) * 180 / Math.PI};
+    this.writeFur(e);
+    return e.sway.deg;
+  }
+
   /** Encode the props pass on `target` (the canvas texture). Returns stats for the composite message. */
   encode(encoder, target, mask) {
     const visible = [...this.props.values()].filter(e => e.opts.enabled && (e.bind || e.parts));
     const flameState = this.flameState();
-    if (!this.enabled || !visible.length) return {enabled: this.enabled, count: visible.length, drawCalls: 0, encodeMs: 0, tracked: Boolean(this.head), flame: flameState, load: this.load};
-    if (!this.head) return {enabled: true, count: visible.length, drawCalls: 0, encodeMs: 0, tracked: false, flame: flameState, load: this.load};
+    if (!this.enabled || !visible.length) return {enabled: this.enabled, count: visible.length, drawCalls: 0, encodeMs: 0, tracked: Boolean(this.head), flame: flameState, sways: null, load: this.load};
+    if (!this.head) return {enabled: true, count: visible.length, drawCalls: 0, encodeMs: 0, tracked: false, flame: flameState, sways: null, load: this.load};
     const started = performance.now(), seconds = (started - this.clock0) / 1000;
     visible.sort((a, b) => (a.kind === b.kind ? a.opts.order - b.opts.order : a.kind === 'mesh' ? -1 : 1));
     // One flame per frame (one FlamePass uniform): the first visible flame prop uses the shader; any other flame prop draws its sheet.
@@ -363,8 +379,11 @@ export class PropPass {
       else if (e.opts.animation) this.device.queue.writeBuffer(e.uniform, 44, new Float32Array([animationFrame(e.opts.animation, seconds)]));
     }
     const meshes = visible.filter(e => e.kind === 'mesh');
-    let springs = null;
-    if (this.head.pose) for (const e of meshes) if (e.opts.spring && e.rigid) (springs ??= []).push({id: e.opts.id, deg: Math.round(this.stepSpring(e, seconds) * 10) / 10});
+    let springs = null, sways = null;
+    if (this.head.pose) for (const e of meshes) {
+      if (e.opts.spring && e.rigid) (springs ??= []).push({id: e.opts.id, deg: Math.round(this.stepSpring(e, seconds) * 10) / 10});
+      if (e.opts.sway?.enabled && e.opts.fur && e.rigid) (sways ??= []).push({id: e.opts.id, deg: Math.round(this.stepSway(e, seconds) * 10) / 10});
+    }
     // Face paint needs this frame's landmarks; a head without them (tracker still starting) skips the paint, not the frame.
     const paints = this.head.landmarks?.length >= PAINT_VERTICES * 2 && this.paintMesh() ? visible.filter(e => e.kind === 'facepaint' && e.painted) : [];
     const behindBind = meshes.some(e => e.opts.occludeByMask === 'behind') ? this.behindBindFor(mask, this.pipes.meshBehind) : null;
@@ -413,7 +432,7 @@ export class PropPass {
       if (fp) flame = {...flame, audio: Boolean(fp.opts.audioReactive?.enabled), level: Math.round(reactiveLevel(fp.opts.audioReactive, this.level) * 1000) / 1000};
     }
     return {enabled: true, count: visible.length, drawCalls: draws, encodeMs: performance.now() - started, tracked: true, flame,
-      paint: paints.length ? {triangles: this.paint.triangles} : null, fur, springs, load: this.load, behind: behindBind ? {mask: Boolean(mask), ellipse: this.behindPlace ?? null} : null};
+      paint: paints.length ? {triangles: this.paint.triangles} : null, fur, springs, sways, load: this.load, behind: behindBind ? {mask: Boolean(mask), ellipse: this.behindPlace ?? null} : null};
   }
 
   /** Group 1 of the 'behind' pipeline for this frame's person mask (cached per texture). Without a mask (none composited

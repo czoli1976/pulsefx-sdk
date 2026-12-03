@@ -98,6 +98,16 @@ No new PixelLab hook. Two looks (`?props=angine-white`, `?props=angine-black`) a
 | `fx-video/gpu-client.js` | `WORKER_BUST` = `20261201-angine3` (Angine detail pass: mipmapped prop textures, 2048 px face paint, denser meshes) |
 | `fx-video/gpu-client.js` | `WORKER_BUST` = `20261201-angine4` (load-time pass: quantised / procedural prop assets, parallel prop loading, prop-pass warm-up) |
 
+## Clown wig sway (3 Dec 2026)
+
+No new PixelLab hook. Fur tips lag a head turn in fx-sdk code only (`props.mjs` `swayStep` / `swayOffset`, `prop-pass.mjs` `stepSway`, `shaders/prop-fur.wgsl`). Same `encode(encoder, target, mask)` call as before.
+
+| file | change (one line each) |
+|---|---|
+| `fx-video/gpu-client.js` | `WORKER_BUST` = `20261203-wigsway` (was `20261201-angine4`) so Safari iOS reloads the worker and the fur shader |
+| `fx-video/gpu-client.js` | `WORKER_BUST` = `20261203-wigsway2` (tips only: the base mesh stays on the head pose; longer strands, larger tip swing) |
+| `fx-video/gpu-client.js` | `WORKER_BUST` = `20261203-main3` (merge of multiply blend and wig sway onto main, so the worker reloads both) |
+
 ## Load-time pass (1 Dec 2026, `20261201-angine4`)
 
 No new PixelLab hook and no PixelLab-origin file changed except the `WORKER_BUST` stamp above (`worker.js` untouched). All other changes are fx-sdk code or assets:
