@@ -14,6 +14,8 @@
 **/mezon*.onnx
 **/*mezon*
 *.onnx.local
+*.nnef.tgz
+*.nnef.tgz.shapes
 
 # Large fetched or local-only media
 prototype/backgrounds/video/*.mp4
@@ -41,6 +43,9 @@ sdk/pulsefx-video/pkg/*.wasm.part.*
 
 # Local Tract checkout used by scripts/build-wasm.sh (never commit upstream)
 third_party/
+
+# Combined module output (scripts/build-wasm.sh). Not shipped as the runtime.
+build/pulsefx-full/
 
 # Build caches and junk
 **/target/

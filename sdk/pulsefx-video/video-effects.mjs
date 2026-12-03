@@ -61,13 +61,13 @@ async function decodeLogo(source) {
 const faceUrl = file => new URL(`./models/face/${file}`, import.meta.url).href;
 export const FACE_ASSETS = Object.freeze({
   wasmUrl: new URL('./pulsefx_video_face.wasm', import.meta.url).href,
-  detectorUrl: faceUrl('blaze_face_short_range.onnx'), landmarkerUrl: faceUrl('face_landmarks.onnx'), canonicalUrl: faceUrl('canonical_face_model.obj'),
+  detectorUrl: faceUrl('blaze_face_short_range.nnef.tgz'), landmarkerUrl: faceUrl('face_landmarks.onnx'), canonicalUrl: faceUrl('canonical_face_model.obj'),
 });
 /** Landmarker variants (both float32, tract wasm CPU). 'fast': MediaPipe face_landmark, 192 px input, 468 points; 'accurate':
  *  Face Landmarker, 256 px input, 478 points (what shipped before the speed work). `createVideoEffects({face: {landmarker}})`
  *  picks one (default 'fast'); `fx.setFaceModel(kind)` switches live. Timings and disagreement: CHANGES-BATCH.md "Props speed". */
 export const FACE_LANDMARKERS = Object.freeze({
-  fast: Object.freeze({file: 'face_landmark_192.onnx', size: 192, label: 'fast (192 px, 468 points)'}),
+  fast: Object.freeze({file: 'face_landmark_192.nnef.tgz', size: 192, label: 'fast (192 px, 468 points)'}),
   accurate: Object.freeze({file: 'face_landmarks.onnx', size: 256, label: 'accurate (256 px, 478 points)'}),
 });
 /** Built-in prop ids and labels (pulsefx-compositor/props.mjs). */

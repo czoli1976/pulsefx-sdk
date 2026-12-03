@@ -19,6 +19,8 @@ jobs:
           tar -xzf /tmp/binaryen.tgz -C /tmp
           sudo cp /tmp/binaryen-version_108/bin/wasm-opt /usr/local/bin/wasm-opt
           cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - name: fetch ONNX sources and convert them to NNEF
+        run: ./fetch-assets.sh
       - name: build wasm
         run: ./scripts/build-wasm.sh
       - uses: actions/setup-node@v4
@@ -39,3 +41,4 @@ jobs:
             sdk/pulsefx-video/pkg/pulsefx_video.js
             SHA256SUMS
             pulsefx-sdk-source.tar.gz
+            samples/playground/weights/**/*.nnef.tgz

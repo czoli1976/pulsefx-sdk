@@ -550,12 +550,12 @@ test('warmed Tract hop allocates no JS heap buffers', async () => {
   s.drop();
 });
 
-test('warmed pulsed hop allocates no JS heap buffers', {skip: !(fs.existsSync(new URL('./pulsefx_audio.wasm', import.meta.url)) && fs.existsSync(new URL('../../samples/playground/weights/audio/dfn3_enc.onnx', import.meta.url))) && 'skipped: dfn3_enc.onnx is not in the tree (run ./fetch-assets.sh) or pulsefx_audio.wasm is missing'}, async () => {
+test('warmed pulsed hop allocates no JS heap buffers', {skip: !(fs.existsSync(new URL('./pulsefx_audio.wasm', import.meta.url)) && fs.existsSync(new URL('../../samples/playground/weights/audio/dfn3_enc.nnef.tgz', import.meta.url))) && 'skipped: dfn3_enc.nnef.tgz is not in the tree (run ./fetch-assets.sh) or pulsefx_audio.wasm is missing'}, async () => {
   const {loadTractHost} = await import('./tract-host.mjs');
   const proto = new URL('../../samples/playground/', import.meta.url);
   const pulse = await loadTractHost(fs.readFileSync(new URL('./pulsefx_audio.wasm', import.meta.url)));
   assert.equal(typeof pulse.exports.fx_bind_input, 'function', 'pulsefx_audio.wasm is missing the bound-slot ABI (rebuild it)');
-  const enc = pulse.loadPulsed(fs.readFileSync(new URL('weights/audio/dfn3_enc.onnx', proto)), ['1,1,S,32', '1,2,S,96']);
+  const enc = pulse.loadPulsed(fs.readFileSync(new URL('weights/audio/dfn3_enc.nnef.tgz', proto)), ['1,1,S,32', '1,2,S,96']);
   const frames = enc.sizes.map(n => new Float32Array(n));
   const hop = () => { frames.forEach((fr, i) => enc.input(i).set(fr)); enc.run(); return enc.output(0); };
   hop(); hop();

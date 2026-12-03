@@ -26,15 +26,15 @@ cd pulsefx-sdk
 
 Open http://localhost:8735/samples/playground/ . The GitHub path above is the intended public repository (Ckristian Zoli). Confirm the account name before you rely on that URL.
 
-`scripts/fetch-release-wasm.sh` downloads release wasm for a tag once that repository has a `v*` release. The wasm files for 1.0.0 are also in this tree so a clone can run before that release exists:
+`scripts/fetch-release-wasm.sh` downloads release wasm for a tag once that repository has a `v*` release. The large wasm files are not committed; `scripts/build-wasm.sh` produces them. Measured on this build (`wc -c`, `sha256sum`):
 
 | file | role | bytes | sha256 |
 | --- | --- | ---: | --- |
-| `sdk/pulsefx-audio/pulsefx_audio.wasm` | Tract CPU runtime for audio, including pulsed DeepFilterNet3 | 15794143 | `6ef54cc3c9025062eae88138abddada484adddafe9b3940cd8c1e6141869cdf9` |
-| `sdk/pulsefx-video/pulsefx_video_face.wasm` | Tract CPU runtime for face landmarks | 15788348 | `955ac0d263976af298ced2a95858b9650987d215f92df119625e21b02988fec7` |
-| `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm` | GPU person segmenter (`pulsefx_video.js` loads it) | 16236830 | `6e5bfbd04ae196375e641c73d55b6da3e89889e092c6adf959735897eb9c15f1` |
+| `sdk/pulsefx-audio/pulsefx_audio.wasm` | Tract CPU runtime for audio, including pulsed DeepFilterNet3. Loads NNEF only | 12588920 | `a6e4a57feb137de11d6665952a0f7154d63942acba11e9bf8b6580ba6f446140` |
+| `sdk/pulsefx-video/pulsefx_video_face.wasm` | Tract CPU runtime for face landmarks. Loads NNEF only | 12588042 | `7a88d6aed72c845381759bb16ad1a7dfa02146466fc636f4c659273127f54a7d` |
+| `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm` | GPU person segmenter (`pulsefx_video.js` loads it). NNEF for fixed models; ONNX remains for RVM | 16382224 | `d46df3a96466d0a3f3a2fa71392a751d02522b774245d42e35b08952a5afddf0` |
 
-Those figures are `wc -c` and `sha256sum` of the files in this tree (the segmenter hash is the one `scripts/reassemble-wasm.sh` checks).
+`SHA256SUMS` records the same hashes. The segmenter and the optional `build/pulsefx-full/pulsefx_full.wasm` are wasm-opt'd before wasm-bindgen: binaryen 108 run afterwards exports the funcref table as `__wbindgen_externrefs`, and the glue then throws in `table.set`.
 
 ### Which wasm
 
@@ -78,9 +78,9 @@ Release profile for the CPU crates: `lto = true`, `codegen-units = 1`, `opt-leve
 
 | module | cargo bytes | wasm-opt -O3 | wasm-opt -Oz (kept) |
 | --- | ---: | ---: | ---: |
-| `pulsefx_audio.wasm` | 18640779 | 16389702 | 15794143 |
-| `pulsefx_video_face.wasm` | 18634489 | 16383868 | 15788348 |
-| `pulsefx_video_bg.wasm` | 28663134 cargo, 20048338 after wasm-bindgen | 17316276 | 16236830 |
+| `pulsefx_audio.wasm` | 19093878 with names kept for twiggy | 13000606 | 12588920 |
+| `pulsefx_video_face.wasm` | 19090499 with names kept for twiggy | 12999711 | 12588042 |
+| `pulsefx_video_bg.wasm` | 28749602 cargo, then wasm-opt -Oz 17249059, then wasm-bindgen |  | 16382224 |
 
 ### SIMD
 

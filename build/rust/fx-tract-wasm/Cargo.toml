@@ -7,12 +7,18 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["c-exports"]
+c-exports = []
+
 [dependencies]
 # sonos/tract main b8b67bf1 (3 Dec 2026, 0.23.12-pre). crates.io 0.23.11 (27 Nov 2026) lacks Istft and OpState export.
 # No local patch. CPU only. Fetched read-only; nothing is pushed.
-tract-onnx = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305" }
-tract-core = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305" }
-tract-pulse = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305" }
+# NNEF only. default-features = false drops anything a crate turns on by default.
+# flate2 reads the .nnef.tgz archive. No ONNX parser, no protobuf, no GPU runtime.
+tract-nnef = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305", default-features = false, features = ["flate2"] }
+tract-core = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305", default-features = false }
+tract-pulse = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305", default-features = false }
 
 [profile.release]
 opt-level = 3

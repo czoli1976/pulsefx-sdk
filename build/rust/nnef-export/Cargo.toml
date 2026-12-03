@@ -1,0 +1,13 @@
+[package]
+name = "nnef-export"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Offline: ONNX -> decluttered, optimised, typed NNEF (.nnef.tgz). Not shipped.
+# Read-only sonos/tract pin. Nothing is pushed.
+[dependencies]
+flate2 = "1"
+tract-nnef = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305" }
+tract-onnx = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305" }
+tract-pulse = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305" }

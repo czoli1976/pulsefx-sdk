@@ -11,9 +11,9 @@ import {readWav} from './tools/wav.mjs';
 
 const PROTO = new URL('../../samples/playground/', import.meta.url);
 const have = f => fs.existsSync(new URL(f, PROTO));
-const haveDfn = fs.existsSync(new URL('./pulsefx_audio.wasm', import.meta.url)) && have('weights/audio/dfn3_enc.onnx');
+const haveDfn = fs.existsSync(new URL('./pulsefx_audio.wasm', import.meta.url)) && have('weights/audio/dfn3_enc.nnef.tgz');
 const haveDfnFixture = fs.existsSync(new URL('./test-fixtures/dfn3-short-in.wav', import.meta.url));
-const haveGt = fs.existsSync(new URL('../pulsefx-video/pulsefx_video_face.wasm', import.meta.url)) && have('weights/audio/gtcrn_simple.onnx') && have('weights/audio/silero_vad_16k_op15_sr16k.onnx');
+const haveGt = fs.existsSync(new URL('../pulsefx-video/pulsefx_video_face.wasm', import.meta.url)) && have('weights/audio/gtcrn_simple.nnef.tgz') && have('weights/audio/silero_vad_16k_op15_sr16k.nnef.tgz');
 const man = () => normalizeManifest(JSON.parse(fs.readFileSync(new URL('./models.json', import.meta.url))));
 
 test('DFN3 ERB filterbank: 32 bands covering 481 bins, at least 2 bins per band (libDF erb_fb)', () => {
@@ -105,7 +105,7 @@ test('worklet execution: inline pipeline warms, crossfades in, drops the jitter 
   await import('./pulsefx-audio-worklet.js?inline=' + Date.now());
   const {loadTractHost} = await import('./tract-host.mjs');
   const M = man(), def = M.suppression.find(m => m.id === 'gtcrn-16k');
-  const vdef = {id: 'silero-v6.3-16k', type: 'vad', engine: 'tract', rate: 16000, chunk: 512, context: 64, files: ['silero_vad_16k_op15_sr16k.onnx'], shapes: [[1, 576], [2, 1, 128]], gate: {gateMode: 'fixed', threshold: 0.5, negativeThreshold: 0.35, hangoverMs: 200, preRollMs: 64, crossfadeMs: 16}};
+  const vdef = {id: 'silero-v6.3-16k', type: 'vad', engine: 'tract', rate: 16000, chunk: 512, context: 64, files: ['silero_vad_16k_op15_sr16k.nnef.tgz'], shapes: [[1, 576], [2, 1, 128]], gate: {gateMode: 'fixed', threshold: 0.5, negativeThreshold: 0.35, hangoverMs: 200, preRollMs: 64, crossfadeMs: 16}};
   const wbytes = fs.readFileSync(new URL('../pulsefx-video/pulsefx_video_face.wasm', import.meta.url)), mod = await WebAssembly.compile(wbytes);
   const files = def.files.map(f => fs.readFileSync(new URL('weights/audio/' + f, PROTO))), vfile = fs.readFileSync(new URL('weights/audio/' + vdef.files[0], PROTO));
   const tract = await loadTractHost(mod);

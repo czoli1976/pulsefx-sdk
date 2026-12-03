@@ -35,9 +35,9 @@ test('every model is pinned and has a 16-pixel-aligned size', () => {
   assert.equal(modelUrl(model('modnet')), 'models/modnet_webcam.onnx');
   assert.equal(model('modnet').bytes, 25969398);
   assert.equal(model('modnet').sha256, 'de03cc16f3c91f25b7c2f0b42ea1a8d34f40a752234f3887572655e744e55306');
-  assert.equal(model('pp-humanseg-v2').bytes, 3831310);
-  assert.equal(model('pp-humanseg-v2').sha256, '6734ac175ca3c3d94bf1dfb7e253573c84a602b8b49d27499d256b73faa476f7');
-  assert.equal(modelUrl(model('pp-humanseg-v2')), 'models/pp_humanseg_v2.onnx');
+  assert.equal(model('pp-humanseg-v2').bytes, 3460631);
+  assert.equal(model('pp-humanseg-v2').sha256, 'd2c05e92fd55be8a87a2463b54cbccf929bac632d1cb267be664b806e83a8880');
+  assert.equal(modelUrl(model('pp-humanseg-v2')), 'models/pp_humanseg_v2.nnef.tgz');
   assert.equal(model('rvm').name, 'RVM MobileNetV3 fp16');
   assert.equal(model('rvm').bytes, 7503609);
   assert.equal(model('rvm').sha256, '84c01698359a946d2167152f378d27e59eaebc86666190ffd9b5642aba7e4e98');

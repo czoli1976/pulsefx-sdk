@@ -41,7 +41,8 @@ if [[ ! -d "$TRACT_DIR/.git" ]]; then
   git clone https://github.com/sonos/tract.git "$TRACT_DIR"
 fi
 git -C "$TRACT_DIR" fetch origin "$TRACT_REF"
-git -C "$TRACT_DIR" checkout --detach FETCH_HEAD
+git -C "$TRACT_DIR" checkout --force --detach FETCH_HEAD
+python3 "$ROOT/scripts/patch-pixel-lab-nnef.py" "$TRACT_DIR"
 TRACT_COMMIT="$(git -C "$TRACT_DIR" rev-parse HEAD)"
 echo "tract $TRACT_COMMIT"
 for cargo in "$ROOT/build/rust/fx-tract-wasm/Cargo.toml" "$ROOT/sdk/pulsefx-audio/tract-pulse-wasm/Cargo.toml"; do
@@ -101,8 +102,11 @@ mkdir -p "$RELAXED_DIR"
     RUSTFLAGS='-C target-feature=+simd128,+relaxed-simd --cfg getrandom_backend="custom"' \
     cargo build --release --target wasm32-unknown-unknown
 )
-optimise "$RELAXED_DIR/target/wasm32-unknown-unknown/release/fx_tract_pulse_wasm.wasm" \
-  "$RELAXED_DIR/pulsefx_audio.wasm" "pulsefx_audio+relaxed-simd" --enable-relaxed-simd
+if ! optimise "$RELAXED_DIR/target/wasm32-unknown-unknown/release/fx_tract_pulse_wasm.wasm" \
+  "$RELAXED_DIR/pulsefx_audio.wasm" "pulsefx_audio+relaxed-simd" --enable-relaxed-simd; then
+  record "relaxed wasm-opt failed; not installed (binaryen cannot parse this module)"
+  rm -f "$RELAXED_DIR/pulsefx_audio.wasm"
+fi
 
 ( cd "$ROOT/sdk/pulsefx-audio/earshot-wasm" && RUSTFLAGS='-C target-feature=+simd128' cargo build --release --target wasm32-unknown-unknown )
 optimise "$ROOT/sdk/pulsefx-audio/earshot-wasm/target/wasm32-unknown-unknown/release/fx_earshot_wasm.wasm" \
@@ -112,38 +116,45 @@ echo "building pixel-lab-web (segmenter)"
 ( cd "$TRACT_DIR" && cargo build --release -p pixel-lab-web --lib --target wasm32-unknown-unknown )
 SEG_CARGO="$TRACT_DIR/target/wasm32-unknown-unknown/release/pixel_lab_web.wasm"
 record "cargo  pixel_lab_web  $(bytes "$SEG_CARGO")"
+# wasm-opt before wasm-bindgen. binaryen 108, run after bindgen, exports the funcref
+# table as __wbindgen_externrefs and the glue's table.set(undefined) throws.
+optimise "$SEG_CARGO" "$ROOT/build/pulsefx_video_bg.pre.wasm" "pulsefx_video_bg-prebindgen"
 rm -rf "$ROOT/sdk/pulsefx-video/pkg/snippets"
-wasm-bindgen --target web --remove-name-section --remove-producers-section \
-  --out-dir "$ROOT/sdk/pulsefx-video/pkg" "$SEG_CARGO"
-# wasm-bindgen names the glue after the crate. Publish it as pulsefx_video.
-mv "$ROOT/sdk/pulsefx-video/pkg/pixel_lab_web_bg.wasm" "$ROOT/sdk/pulsefx-video/pkg/pulsefx_video_bg.unopt.wasm"
+wasm-bindgen --target web --out-name pulsefx_video --remove-name-section --remove-producers-section \
+  --out-dir "$ROOT/sdk/pulsefx-video/pkg" "$ROOT/build/pulsefx_video_bg.pre.wasm"
+record "bindgen pulsefx_video_bg  $(bytes "$ROOT/sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm")"
+rm -f "$ROOT/build/pulsefx_video_bg.pre.wasm"
+
+# One module: segmenter + audio/face ABI, Tract core linked once, wasm-bindgen, getrandom wasm_js.
+# The face rlib is not linked; its C symbols match the audio crate and would collide.
+echo "building pulsefx_full (segmenter + audio ABI)"
+FULL_DIR="$ROOT/build/pulsefx-full"
+mkdir -p "$FULL_DIR"
+( cd "$TRACT_DIR" && RUSTFLAGS='-C target-feature=+simd128' cargo build --release -p pixel-lab-web --lib --target wasm32-unknown-unknown --features full )
+optimise "$TRACT_DIR/target/wasm32-unknown-unknown/release/pixel_lab_web.wasm" \
+  "$FULL_DIR/pulsefx_full.pre.wasm" "pulsefx_full-prebindgen"
+wasm-bindgen --target web --out-name pulsefx_full --remove-name-section --remove-producers-section \
+  --out-dir "$FULL_DIR" "$FULL_DIR/pulsefx_full.pre.wasm"
+mv "$FULL_DIR/pulsefx_full_bg.wasm" "$FULL_DIR/pulsefx_full.wasm"
 python3 - << PY
 from pathlib import Path
-pkg = Path("$ROOT/sdk/pulsefx-video/pkg")
-js = (pkg / "pixel_lab_web.js").read_text()
-js = js.replace("pixel_lab_web_bg.wasm", "pulsefx_video_bg.wasm")
-js = js.replace("pixel_lab_web_bg.js", "pulsefx_video_bg.js")
-(pkg / "pulsefx_video.js").write_text(js)
-dts = pkg / "pixel_lab_web.d.ts"
-if dts.exists():
-    (pkg / "pulsefx_video.d.ts").write_text(dts.read_text().replace("pixel_lab_web_bg.wasm", "pulsefx_video_bg.wasm"))
+p = Path("$FULL_DIR/pulsefx_full.js")
+p.write_text(p.read_text().replace("new URL('pulsefx_full_bg.wasm'", "new URL('pulsefx_full.wasm'"))
 PY
-rm -f "$ROOT/sdk/pulsefx-video/pkg/pixel_lab_web.js" \
-      "$ROOT/sdk/pulsefx-video/pkg/pixel_lab_web.d.ts" \
-      "$ROOT/sdk/pulsefx-video/pkg/pixel_lab_web_bg.wasm.d.ts"
-optimise "$ROOT/sdk/pulsefx-video/pkg/pulsefx_video_bg.unopt.wasm" \
-  "$ROOT/sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm" "pulsefx_video_bg"
-rm -f "$ROOT/sdk/pulsefx-video/pkg/pulsefx_video_bg.unopt.wasm"
+record "bindgen pulsefx_full  $(bytes "$FULL_DIR/pulsefx_full.wasm")"
+rm -f "$FULL_DIR/pulsefx_full.pre.wasm" "$FULL_DIR/pulsefx_full.d.ts" "$FULL_DIR/pulsefx_full_bg.wasm.d.ts"
 
 {
   echo "# sha256  bytes  path  tract=$TRACT_COMMIT rustc=$(rustc --version)"
-  sha256sum \
-    "$ROOT/sdk/pulsefx-audio/pulsefx_audio.wasm" \
-    "$ROOT/sdk/pulsefx-audio/fx_earshot.wasm" \
-    "$ROOT/sdk/pulsefx-video/pulsefx_video_face.wasm" \
-    "$ROOT/sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm" \
-    "$RELAXED_DIR/pulsefx_audio.wasm" \
-    | sed "s|$ROOT/||"
+  files=(
+    "$ROOT/sdk/pulsefx-audio/pulsefx_audio.wasm"
+    "$ROOT/sdk/pulsefx-audio/fx_earshot.wasm"
+    "$ROOT/sdk/pulsefx-video/pulsefx_video_face.wasm"
+    "$ROOT/sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm"
+    "$FULL_DIR/pulsefx_full.wasm"
+  )
+  if [[ -f "$RELAXED_DIR/pulsefx_audio.wasm" ]]; then files+=("$RELAXED_DIR/pulsefx_audio.wasm"); fi
+  sha256sum "${files[@]}" | sed "s|$ROOT/||"
 } | tee "$SUMS"
 echo "wasm-bindgen $(wasm-bindgen --version)"
 echo "wrote $SUMS"

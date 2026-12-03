@@ -142,8 +142,8 @@ async function markMissingMedia() {
     }
   }
   const face = {
-    fast: ['/pulsefx-video/models/face/blaze_face_short_range.onnx', '/pulsefx-video/models/face/face_landmark_192.onnx'],
-    accurate: ['/pulsefx-video/models/face/blaze_face_short_range.onnx', '/pulsefx-video/models/face/face_landmarks.onnx'],
+    fast: ['/pulsefx-video/models/face/blaze_face_short_range.nnef.tgz', '/pulsefx-video/models/face/face_landmark_192.nnef.tgz'],
+    accurate: ['/pulsefx-video/models/face/blaze_face_short_range.nnef.tgz', '/pulsefx-video/models/face/face_landmarks.onnx'],
   };
   const land = $('prModel');
   if (land) {

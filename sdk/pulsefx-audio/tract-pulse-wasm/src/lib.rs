@@ -7,8 +7,9 @@
 //! without reallocating the slots. Views stay valid until the wasm memory grows.
 //! pulsefx-audio: CPU Tract runtime for noise suppression, including fx_load_pulsed.
 use std::cell::RefCell;
-use tract_onnx::prelude::*;
+use tract_nnef::prelude::*;
 use tract_pulse::model::*;
+use tract_pulse::WithPulse;
 use tract_core::internal::StateBlob;
 
 type Plan = std::sync::Arc<TypedSimplePlan>;
@@ -67,34 +68,31 @@ pub fn from_plan(plan: Arc<TypedSimplePlan>, in_shapes: Vec<Vec<usize>>) -> Trac
     Ok(Model { plan, state: None, inputs, outputs, scratch: TVec::new(), ran: false })
 }
 
+/// Load a gzip NNEF archive produced by scripts/convert-models.sh. The graph is already
+/// decluttered and optimised. `shapes` must match the concrete inputs baked into the file.
 pub fn build(bytes: &[u8], shapes: &[Vec<usize>]) -> TractResult<Model> {
-    let mut model = tract_onnx::onnx().with_ignore_value_info(true).with_ignore_output_shapes(true).model_for_read(&mut std::io::Cursor::new(bytes))?;
-    for (i, s) in shapes.iter().enumerate() {
-        model.set_input_fact(i, f32::fact(s).into())?;
+    let typed = tract_nnef::nnef().with_pulse().model_for_read(&mut std::io::Cursor::new(bytes))?.into_optimized()?;
+    let plan = typed.into_runnable()?;
+    let got = input_shapes(&plan)?;
+    if got != shapes {
+        return Err(std::io::Error::other(format!("nnef inputs {got:?} do not match {shapes:?}")).into());
     }
-    for o in 0..model.outputs.len() { model.set_output_fact(o, InferenceFact::default())?; }
-    let typed = model.into_optimized()?;
-    from_plan(typed.into_runnable()?, shapes.to_vec())
+    from_plan(plan, shapes.to_vec())
 }
 
-/// Pulsed load: `spec` gives each input's dims with `S` for the streaming axis ("1,1,S,32;1,2,S,96"). As libDF's init_*_impl:
-/// analyse, into_typed, declutter, PulsedModel(S = 1), into_typed, into_optimized. The state is kept across fx_run (fx_reset clears it).
-pub fn build_pulsed(bytes: &[u8], spec: &str) -> TractResult<Model> {
-    let mut m = tract_onnx::onnx().with_ignore_output_shapes(true).model_for_read(&mut std::io::Cursor::new(bytes))?;
-    let s = m.symbols.sym("S");
-    for (i, item) in spec.split(';').filter(|x| !x.trim().is_empty()).enumerate() {
-        let ds: TVec<TDim> = item.split(',').map(|d| { let d = d.trim(); if d == "S" { s.to_dim() } else { d.parse::<usize>().unwrap_or(1).to_dim() } }).collect();
-        m = m.with_input_fact(i, InferenceFact::dt_shape(f32::datum_type(), ds))?;
-    }
-    m.analyse(true)?;
-    let mut t = m.into_typed()?;
-    t.declutter()?;
-    let t = PulsedModel::new(&t, s, &1.to_dim())?.into_typed()?.into_optimized()?;
-    let plan = t.into_runnable()?;
-    let in_shapes: Vec<Vec<usize>> = plan.model().input_outlets()?.iter()
-        .map(|o| plan.model().outlet_fact(*o).map(|f| f.shape.as_concrete().map(|c| c.to_vec()).unwrap_or_default()))
-        .collect::<TractResult<_>>()?;
-    from_plan(plan, in_shapes)
+fn input_shapes(plan: &TypedSimplePlan) -> TractResult<Vec<Vec<usize>>> {
+    plan.model().input_outlets()?.iter()
+        .map(|o| Ok(plan.model().outlet_fact(*o)?.shape.as_concrete().map(|c| c.to_vec()).unwrap_or_default()))
+        .collect()
+}
+
+/// Load a DeepFilterNet3 member that convert-models.sh already pulsified (S = 1).
+/// `spec` is the streaming shape the page still passes; the concrete lengths come from the file.
+pub fn build_pulsed(bytes: &[u8], _spec: &str) -> TractResult<Model> {
+    let typed = tract_nnef::nnef().with_pulse().model_for_read(&mut std::io::Cursor::new(bytes))?.into_optimized()?;
+    let plan = typed.into_runnable()?;
+    let shapes = input_shapes(&plan)?;
+    from_plan(plan, shapes)
 }
 
 /// Streaming inverse STFT + overlap-add (`tract_core::ops::fft::Istft`, sonos/tract#3576, pulsed on the frames axis into
@@ -194,13 +192,13 @@ impl Model {
 }
 
 // ---------------- C ABI ----------------
-#[no_mangle] pub extern "C" fn fx_alloc(len: usize) -> *mut u8 {
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_alloc(len: usize) -> *mut u8 {
     let mut v = Vec::<u8>::with_capacity(len.max(1)); let p = v.as_mut_ptr(); std::mem::forget(v); p
 }
-#[no_mangle] pub unsafe extern "C" fn fx_free(p: *mut u8, len: usize) { drop(Vec::from_raw_parts(p, 0, len.max(1))); }
+#[cfg_attr(feature = "c-exports", no_mangle)] pub unsafe extern "C" fn fx_free(p: *mut u8, len: usize) { drop(Vec::from_raw_parts(p, 0, len.max(1))); }
 
 /// Returns handle+1 (0 = error, read fx_err_*).
-#[no_mangle] pub unsafe extern "C" fn fx_load(model: *const u8, model_len: usize, spec: *const u8, spec_len: usize) -> u32 {
+#[cfg_attr(feature = "c-exports", no_mangle)] pub unsafe extern "C" fn fx_load(model: *const u8, model_len: usize, spec: *const u8, spec_len: usize) -> u32 {
     let bytes = std::slice::from_raw_parts(model, model_len);
     let spec = std::str::from_utf8(std::slice::from_raw_parts(spec, spec_len)).unwrap_or("");
     match build(bytes, &parse_shapes(spec)) {
@@ -212,7 +210,7 @@ fn with<R>(h: u32, f: impl FnOnce(&mut Model) -> R) -> Option<R> {
     MODELS.with(|ms| ms.borrow_mut().get_mut(h as usize - 1).and_then(|m| m.as_mut()).map(f))
 }
 /// Pulsed variant of fx_load (see build_pulsed). Returns handle+1 (0 = error).
-#[no_mangle] pub unsafe extern "C" fn fx_load_pulsed(model: *const u8, model_len: usize, spec: *const u8, spec_len: usize) -> u32 {
+#[cfg_attr(feature = "c-exports", no_mangle)] pub unsafe extern "C" fn fx_load_pulsed(model: *const u8, model_len: usize, spec: *const u8, spec_len: usize) -> u32 {
     let bytes = std::slice::from_raw_parts(model, model_len);
     let spec = std::str::from_utf8(std::slice::from_raw_parts(spec, spec_len)).unwrap_or("");
     match build_pulsed(bytes, spec) {
@@ -220,36 +218,36 @@ fn with<R>(h: u32, f: impl FnOnce(&mut Model) -> R) -> Option<R> {
         Err(e) => { set_err(format!("{:?}", e)); 0 }
     }
 }
-#[no_mangle] pub extern "C" fn fx_input_len(h: u32, i: usize) -> usize { with(h, |m| m.input_len(i)).unwrap_or(0) }
-#[no_mangle] pub extern "C" fn fx_n_inputs(h: u32) -> usize { with(h, |m| m.inputs.len()).unwrap_or(0) }
-#[no_mangle] pub extern "C" fn fx_n_outputs(h: u32) -> usize { with(h, |m| m.outputs.len()).unwrap_or(0) }
-#[no_mangle] pub extern "C" fn fx_input_ptr(h: u32, i: usize) -> *mut f32 { with(h, |m| m.input_ptr(i)).unwrap_or(std::ptr::null_mut()) }
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_input_len(h: u32, i: usize) -> usize { with(h, |m| m.input_len(i)).unwrap_or(0) }
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_n_inputs(h: u32) -> usize { with(h, |m| m.inputs.len()).unwrap_or(0) }
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_n_outputs(h: u32) -> usize { with(h, |m| m.outputs.len()).unwrap_or(0) }
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_input_ptr(h: u32, i: usize) -> *mut f32 { with(h, |m| m.input_ptr(i)).unwrap_or(std::ptr::null_mut()) }
 /// Confirm slot `i` is the buffer `fx_run` reads. `ptr == NULL` keeps the load-time slot;
 /// otherwise it must be that slot (`fx_input_ptr`). Does not allocate. 0 ok, -1 mismatch, -2 bad handle.
-#[no_mangle] pub unsafe extern "C" fn fx_bind_input(h: u32, i: usize, ptr: *mut f32, len: usize) -> i32 {
+#[cfg_attr(feature = "c-exports", no_mangle)] pub unsafe extern "C" fn fx_bind_input(h: u32, i: usize, ptr: *mut f32, len: usize) -> i32 {
     with(h, |m| match m.bind_input(i, ptr, len) { Ok(()) => 0, Err(e) => { set_err(format!("{:?}", e)); -1 } }).unwrap_or(-2)
 }
 /// Same contract as `fx_bind_input` for an output slot. Does not allocate.
-#[no_mangle] pub unsafe extern "C" fn fx_bind_output(h: u32, i: usize, ptr: *mut f32, len: usize) -> i32 {
+#[cfg_attr(feature = "c-exports", no_mangle)] pub unsafe extern "C" fn fx_bind_output(h: u32, i: usize, ptr: *mut f32, len: usize) -> i32 {
     with(h, |m| match m.bind_output(i, ptr, len) { Ok(()) => 0, Err(e) => { set_err(format!("{:?}", e)); -1 } }).unwrap_or(-2)
 }
-#[no_mangle] pub extern "C" fn fx_run(h: u32) -> i32 {
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_run(h: u32) -> i32 {
     with(h, |m| match m.run() { Ok(()) => 0, Err(e) => { set_err(format!("{:?}", e)); -1 } }).unwrap_or(-2)
 }
-#[no_mangle] pub extern "C" fn fx_output_ptr(h: u32, i: usize) -> *const f32 { with(h, |m| m.output_ptr(i)).unwrap_or(std::ptr::null()) }
-#[no_mangle] pub extern "C" fn fx_output_len(h: u32, i: usize) -> usize { with(h, |m| m.output(i).len()).unwrap_or(0) }
-#[no_mangle] pub extern "C" fn fx_reset(h: u32) {
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_output_ptr(h: u32, i: usize) -> *const f32 { with(h, |m| m.output_ptr(i)).unwrap_or(std::ptr::null()) }
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_output_len(h: u32, i: usize) -> usize { with(h, |m| m.output(i).len()).unwrap_or(0) }
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_reset(h: u32) {
     with(h, |m| if let Err(e) = m.reset() { set_err(format!("{:?}", e)); });
 }
 /// Streaming ISTFT session (see build_istft). Returns handle+1 (0 = error).
-#[no_mangle] pub extern "C" fn fx_load_istft(nfft: usize, hop: usize, window: u32, norm: u32) -> u32 {
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_load_istft(nfft: usize, hop: usize, window: u32, norm: u32) -> u32 {
     match build_istft(nfft, hop, window, norm) {
         Ok(m) => MODELS.with(|ms| { let mut ms = ms.borrow_mut(); ms.push(Some(m)); ms.len() as u32 }),
         Err(e) => { set_err(format!("{:?}", e)); 0 }
     }
 }
 /// A new session on the same plan as `h` (fresh state, its own slots). Returns handle+1 (0 = error).
-#[no_mangle] pub extern "C" fn fx_spawn(h: u32) -> u32 {
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_spawn(h: u32) -> u32 {
     match with(h, |m| m.spawn()) {
         Some(Ok(m)) => MODELS.with(|ms| { let mut ms = ms.borrow_mut(); ms.push(Some(m)); ms.len() as u32 }),
         Some(Err(e)) => { set_err(format!("{:?}", e)); 0 }
@@ -258,7 +256,7 @@ fn with<R>(h: u32, f: impl FnOnce(&mut Model) -> R) -> Option<R> {
 }
 /// Export the session state of `h` (sonos/tract#3584 `export_state`). Returns blob id+1 (0 = error). The blob stays in this
 /// wasm instance until fx_state_free; it is not bytes and cannot move to another instance.
-#[no_mangle] pub extern "C" fn fx_state_export(h: u32) -> u32 {
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_state_export(h: u32) -> u32 {
     match with(h, |m| m.export_state()) {
         Some(Ok(b)) => BLOBS.with(|bs| { let mut bs = bs.borrow_mut();
             if let Some(i) = bs.iter().position(|x| x.is_none()) { bs[i] = Some(b); (i + 1) as u32 } else { bs.push(Some(b)); bs.len() as u32 } }),
@@ -267,23 +265,23 @@ fn with<R>(h: u32, f: impl FnOnce(&mut Model) -> R) -> Option<R> {
     }
 }
 /// Import blob `b` into `h` (`import_state`). 0 ok, -1 rejected (another plan, read fx_err_*), -2 bad handle or blob.
-#[no_mangle] pub extern "C" fn fx_state_import(h: u32, b: u32) -> i32 {
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_state_import(h: u32, b: u32) -> i32 {
     let blob = BLOBS.with(|bs| bs.borrow().get((b as usize).wrapping_sub(1)).and_then(|x| x.clone()));
     let Some(blob) = blob else { set_err("bad state blob"); return -2 };
     with(h, |m| match m.import_state(&blob) { Ok(()) => 0, Err(e) => { set_err(format!("{:?}", e)); -1 } }).unwrap_or(-2)
 }
-#[no_mangle] pub extern "C" fn fx_state_free(b: u32) {
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_state_free(b: u32) {
     BLOBS.with(|bs| if let Some(x) = bs.borrow_mut().get_mut((b as usize).wrapping_sub(1)) { *x = None; });
 }
-#[no_mangle] pub extern "C" fn fx_drop(h: u32) { MODELS.with(|ms| if let Some(s) = ms.borrow_mut().get_mut(h as usize - 1) { *s = None; }); }
-#[no_mangle] pub extern "C" fn fx_census(h: u32) -> u32 { if let Some(s) = with(h, |m| m.op_census()) { set_err(s); 1 } else { 0 } }
-#[no_mangle] pub extern "C" fn fx_err_ptr() -> *const u8 { LAST_ERR.with(|s| s.borrow().as_ptr()) }
-#[no_mangle] pub extern "C" fn fx_err_len() -> usize { LAST_ERR.with(|s| s.borrow().len()) }
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_drop(h: u32) { MODELS.with(|ms| if let Some(s) = ms.borrow_mut().get_mut(h as usize - 1) { *s = None; }); }
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_census(h: u32) -> u32 { if let Some(s) = with(h, |m| m.op_census()) { set_err(s); 1 } else { 0 } }
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_err_ptr() -> *const u8 { LAST_ERR.with(|s| s.borrow().as_ptr()) }
+#[cfg_attr(feature = "c-exports", no_mangle)] pub extern "C" fn fx_err_len() -> usize { LAST_ERR.with(|s| s.borrow().len()) }
 
 /// getrandom "custom" backend: tract only needs randomness for ONNX Random* ops, which
 /// neither prototype model uses. Deterministic xorshift, NOT cryptographic. Avoids wasm-bindgen.
 #[cfg(target_arch = "wasm32")]
-#[no_mangle]
+#[cfg_attr(feature = "c-exports", no_mangle)]
 unsafe extern "Rust" fn __getrandom_v03_custom(dest: *mut u8, len: usize) -> Result<(), getrandom::Error> {
     static mut S: u64 = 0x9E3779B97F4A7C15;
     for i in 0..len { S ^= S << 13; S ^= S >> 7; S ^= S << 17; *dest.add(i) = S as u8; }

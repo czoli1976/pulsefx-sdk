@@ -70,8 +70,8 @@ test('setProp: sticker uploads once, patch re-sends options only, face worker st
   assert.ok(face, 'the face worker was created');
   await tick();
   const init = face.log.find(x => x.type === 'init');
-  assert.match(init.payload.landmarkerUrl, /face_landmark_192\.onnx$/, 'default landmarker: fast, 192 px'); assert.equal(init.payload.options.landmarkerSize, 192);
-  assert.equal(init.payload.wasmUrl, '/pulsefx-video/pulsefx_video_face.wasm'); assert.match(init.payload.detectorUrl, /blaze_face_short_range\.onnx$/);
+  assert.match(init.payload.landmarkerUrl, /face_landmark_192\.nnef\.tgz$/, 'default landmarker: fast, 192 px'); assert.equal(init.payload.options.landmarkerSize, 192);
+  assert.equal(init.payload.wasmUrl, '/pulsefx-video/pulsefx_video_face.wasm'); assert.match(init.payload.detectorUrl, /blaze_face_short_range\.nnef\.tgz$/);
   assert.ok(gpu.log.some(x => x.type === 'props' && x.payload.canonical?.vertices?.length === 468 * 3), 'the canonical mesh goes to the GPU worker once ready');
   await frame(); await frame(); await frame(); await tick(20);
   const tracks = face.log.filter(x => x.type === 'track');
@@ -203,7 +203,7 @@ test('landmarker choice: fast (192) by default, accurate (256) on request, switc
   assert.ok(first.terminated, 'the old face worker is terminated');
   const second = FakeWorker.faces.at(-1); assert.notEqual(second, first);
   const init2 = second.log.find(x => x.type === 'init').payload;
-  assert.match(init2.landmarkerUrl, /face_landmark_192\.onnx$/); assert.equal(init2.options.landmarkerSize, 192);
+  assert.match(init2.landmarkerUrl, /face_landmark_192\.nnef\.tgz$/); assert.equal(init2.options.landmarkerSize, 192);
   assert.ok(events.some(e => e.type === 'facemodel' && e.model === 'fast'));
   assert.match(fx.getStats().props.faceModel, /landmarker-192-f32/);
   fx.stop(); log.done();

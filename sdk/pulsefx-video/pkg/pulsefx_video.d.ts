@@ -66,19 +66,18 @@ export interface InitOutput {
     readonly segmenter_run: (a: number, b: any) => [number, number];
     readonly segmenter_set_ratio: (a: number, b: number) => [number, number, number];
     readonly use_cooperative_matrices: () => [number, number];
-    readonly wasm_bindgen_d7d22b7618b2e890___convert__closures_____invoke___js_sys_9280d2213140b88e___Function_fn_wasm_bindgen_d7d22b7618b2e890___JsValue_____wasm_bindgen_d7d22b7618b2e890___sys__Undefined___js_sys_9280d2213140b88e___Function_fn_wasm_bindgen_d7d22b7618b2e890___JsValue_____wasm_bindgen_d7d22b7618b2e890___sys__Undefined_______true_: (a: number, b: number, c: any, d: any) => void;
-    readonly wasm_bindgen_d7d22b7618b2e890___convert__closures_____invoke___wasm_bindgen_d7d22b7618b2e890___JsValue__core_6a51abefd5362b2___result__Result_____wasm_bindgen_d7d22b7618b2e890___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_d7d22b7618b2e890___convert__closures_____invoke___wasm_bindgen_d7d22b7618b2e890___sys__JsNullable_wgpu_1341a465f92af695___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_6a51abefd5362b2___result__Result_____wasm_bindgen_d7d22b7618b2e890___JsError___true_: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_d7d22b7618b2e890___convert__closures_____invoke___wasm_bindgen_d7d22b7618b2e890___sys__JsNullable_wgpu_1341a465f92af695___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_6a51abefd5362b2___result__Result_____wasm_bindgen_d7d22b7618b2e890___JsError___true__11: (a: number, b: number, c: any) => [number, number];
-    readonly wasm_bindgen_d7d22b7618b2e890___convert__closures_____invoke___wasm_bindgen_d7d22b7618b2e890___sys__JsNullable_wgpu_1341a465f92af695___backend__webgpu__webgpu_sys__gen_GpuError__GpuError___core_6a51abefd5362b2___result__Result_____wasm_bindgen_d7d22b7618b2e890___JsError___true__12: (a: number, b: number, c: any) => [number, number];
-    readonly __wbindgen_malloc_command_export: (a: number, b: number) => number;
-    readonly __wbindgen_realloc_command_export: (a: number, b: number, c: number, d: number) => number;
-    readonly __wbindgen_free_command_export: (a: number, b: number, c: number) => void;
-    readonly __wbindgen_exn_store_command_export: (a: number) => void;
-    readonly __externref_table_alloc_command_export: () => number;
+    readonly __wasm_bindgen_func_elem_6882: (a: number, b: number, c: any) => [number, number];
+    readonly __wasm_bindgen_func_elem_6882_11: (a: number, b: number, c: any) => [number, number];
+    readonly __wasm_bindgen_func_elem_6997: (a: number, b: number, c: any) => [number, number];
+    readonly __wasm_bindgen_func_elem_6998: (a: number, b: number, c: any, d: any) => void;
+    readonly __wbindgen_export: (a: number, b: number) => number;
+    readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
+    readonly __wbindgen_export3: (a: number, b: number, c: number) => void;
+    readonly __wbindgen_export4: (a: number) => void;
+    readonly __wbindgen_export5: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
-    readonly __wbindgen_destroy_closure_command_export: (a: number, b: number) => void;
-    readonly __externref_table_dealloc_command_export: (a: number) => void;
+    readonly __wbindgen_export6: (a: number, b: number) => void;
+    readonly __wbindgen_export7: (a: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

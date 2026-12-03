@@ -9,4 +9,6 @@ if [[ ! -f "$MANIFEST" ]]; then
   echo "error: $MANIFEST not found" >&2
   exit 1
 fi
-exec python3 "$ROOT/scripts/fetch-assets.py" "$MANIFEST" "$ROOT" "$UA"
+python3 "$ROOT/scripts/fetch-assets.py" "$MANIFEST" "$ROOT" "$UA"
+# The page loads the NNEF archives convert-models.sh writes next to those ONNX sources.
+exec "$ROOT/scripts/convert-models.sh"

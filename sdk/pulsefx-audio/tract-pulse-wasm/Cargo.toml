@@ -13,12 +13,20 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# The standalone wasm exports the C ABI. The combined module turns this off and
+# re-exports the same functions through wasm-bindgen, so the two copies are not linked.
+default = ["c-exports"]
+c-exports = []
+
 [dependencies]
 # sonos/tract main b8b67bf1 (3 Dec 2026, 0.23.12-pre): Istft (#3576) and OpState export/import (#3584).
 # crates.io 0.23.11 does not have those APIs. No local patch. Fetched read-only; nothing is pushed.
-tract-onnx = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305" }
-tract-core = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305" }
-tract-pulse = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305" }
+# NNEF only, CPU only. default-features = false. flate2 reads the .nnef.tgz archive.
+# No ONNX parser, no protobuf, no wgpu, no Metal, no CUDA.
+tract-nnef = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305", default-features = false, features = ["flate2"] }
+tract-core = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305", default-features = false }
+tract-pulse = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305", default-features = false }
 
 [profile.release]
 opt-level = 3

@@ -2,8 +2,8 @@
   "schema": 1,
   "_wasmNote": "sha256 of the served wasm files (pulsefx-core/load-wasm.mjs keys the fx-wasm Cache Storage entry by it and refuses a mismatch). pixel_lab_web_bg.wasm = pulsefx-video/pkg (tract 0.23.12-pre, 7585828, local dirty build 2026-11-30: fp16 RVM prepare turns on f16 accumulation). fx_tract_wasm.wasm = the Tract CPU wasm the face worker loads (test page: samples/playground/wasm). Rebuilding either changes its hash: update it here.",
   "wasm": {
-    "pulsefx_video_bg.wasm": {"sha256": "6e5bfbd04ae196375e641c73d55b6da3e89889e092c6adf959735897eb9c15f1", "bytes": 16236830},
-    "pulsefx_video_face.wasm": {"sha256": "955ac0d263976af298ced2a95858b9650987d215f92df119625e21b02988fec7", "bytes": 15788348}
+    "pulsefx_video_bg.wasm": {"sha256": "d46df3a96466d0a3f3a2fa71392a751d02522b774245d42e35b08952a5afddf0", "bytes": 16382224},
+    "pulsefx_video_face.wasm": {"sha256": "7a88d6aed72c845381759bb16ad1a7dfa02146466fc636f4c659273127f54a7d", "bytes": 12588042}
   },
   "models": [
     {
@@ -53,10 +53,10 @@
     {
       "id": "pp-humanseg-v2",
       "name": "PP-HumanSegV2 256 × 144",
-      "file": "pp_humanseg_v2.onnx",
-      "url": "../pulsefx-video/models/pp_humanseg_v2.onnx",
-      "bytes": 3831310,
-      "sha256": "6734ac175ca3c3d94bf1dfb7e253573c84a602b8b49d27499d256b73faa476f7",
+      "file": "pp_humanseg_v2.nnef.tgz",
+      "url": "../pulsefx-video/models/pp_humanseg_v2.nnef.tgz",
+      "bytes": 3460631,
+      "sha256": "d2c05e92fd55be8a87a2463b54cbccf929bac632d1cb267be664b806e83a8880",
       "source": "https://github.com/PaddlePaddle/PaddleSeg",
       "inputMode": "fixed",
       "input": {"width": 256, "height": 144},

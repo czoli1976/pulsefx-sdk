@@ -18,7 +18,7 @@ export const VARIANTS = {
 };
 const PROTO = new URL('../../../samples/playground/', import.meta.url);
 const m = loadManifest(); const def = m.models.find(d => d.id === 'dfn3-48k');
-const files = ['dfn3_enc.onnx', 'dfn3_erb_dec.onnx', 'dfn3_df_dec.onnx'].map(f => fs.readFileSync(new URL('weights/audio/' + f, PROTO)));
+const files = ['dfn3_enc.nnef.tgz', 'dfn3_erb_dec.nnef.tgz', 'dfn3_df_dec.nnef.tgz'].map(f => fs.readFileSync(new URL('weights/audio/' + f, PROTO)));
 const pulse = await loadTractPulse(fs.readFileSync(new URL('../pulsefx_audio.wasm', import.meta.url)));
 const results = {};
 for (const [inPath, refDir] of pairs) { const x = readWav(inPath).data;

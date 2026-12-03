@@ -22,6 +22,11 @@ test('models.json rebuilds PixelLab\'s MODELS table, and Hugging Face weights us
     const {url, ...rest} = m;
     return {...rest, repo: pin[0], revision: pin[1], file: pin[2]};
   });
+  // PP-HumanSegV2 is served as the NNEF archive convert-models.sh writes. The vendor table still names the ONNX source.
+  const pp = want.find(m => m.id === 'pp-humanseg-v2');
+  pp.bytes = 3460631;
+  pp.sha256 = 'd2c05e92fd55be8a87a2463b54cbccf929bac632d1cb267be664b806e83a8880';
+  pp.url = 'models/pp_humanseg_v2.nnef.tgz';
   assert.deepEqual(plain(MODELS), want);
 });
 test('manifest shape: schema 1, data only, unique ids and files, one default (rvm)', () => {
