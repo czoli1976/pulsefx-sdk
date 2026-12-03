@@ -78,7 +78,7 @@ export function createFaceSession({tract, detectorBytes, landmarkerBytes, canoni
       t = tFilter.filter(t, tMs);
     }
     // Motion of the smoothed head since the previous run: nose travel in face widths per second and rotation in rad/s. The
-    // page-thread scheduler (fx-video/face-tracker.mjs) uses it to run every frame while the head moves and less often when still.
+    // page-thread scheduler (pulsefx-video/face-tracker.mjs) uses it to run every frame while the head moves and less often when still.
     let motion = {speed: 0, angular: 0};
     const nose = frame.anchors.nose;
     if (lastMotion && tMs > lastMotion.t) {

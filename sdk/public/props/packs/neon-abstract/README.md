@@ -1,9 +1,9 @@
-# neon-abstract — FX SDK prop pack (fx-props/1), v1.3.0
+# neon-abstract — PulseFX SDK prop pack (fx-props/1), v1.3.0
 
 Seven props for the head-locked props API (`fx.setProp`). All seven load and draw live through the SDK on face anchors,
 via `loadPropPack` (face props batch, 29 Nov 2026; recorded on the sample clip, see below). Six are procedurally generated CC0 props. One, **`tract-logo`, is NOT CC0**: it is the official Tract logo,
 dual-licensed MIT OR Apache-2.0, and a trademark. It is **flagged**; see `stickers/tract-logo/NOTICE.md`.
-`props.json` (fx-props/1) is read by the SDK's `loadPropPack(url)` (fx-compositor/prop-pack.mjs): the sprite-sheet
+`props.json` (fx-props/1) is read by the SDK's `loadPropPack(url)` (pulsefx-compositor/prop-pack.mjs): the sprite-sheet
 `animation` block and the flame shader (`render: 'shader'`) are live. `palm` blocks are a proposal only: hand tracking was
 dropped on 29 Nov 2026 (`palm/HAND-TRACKING.md`).
 
@@ -45,7 +45,7 @@ await fx.setProp({id: 'flow-ribbon', type: 'mesh', src: PACK + 'meshes/flow-ribb
 Or from the manifest with the SDK's loader (animation and the flame shader included):
 
 ```js
-import {loadPropPack, listProps} from '/fx-video/index.mjs';
+import {loadPropPack, listProps} from '/pulsefx-video/index.mjs';
 const pack = await loadPropPack('/public/props/packs/neon-abstract/props.json');
 await fx.setProp(pack.spec('flame'));               // WGSL flame above the head; sprite sheet if the shader cannot be built
 await fx.setProp({...pack.spec('tract-logo'), scale: 1.2});
@@ -81,8 +81,8 @@ At most 8 props can be on at once. The visor and the glitch band both sit on the
 - **Uniforms (80 B):** time, loop, intensity (0.35–1.5: height and brightness), alpha (open-palm fade), heat, embers and seed.
 - **Mode 1** writes straight alpha with no warp. The sprite sheet is baked from it.
 - **Per frame:** one uniform write, one copy of the flame rectangle and one 6-vertex draw. No texture uploads.
-- **Wired into the SDK (29 Nov 2026):** the SDK copies are `fx-compositor/shaders/flame.wgsl` (byte-identical to `palm/flame.wgsl`)
-  and `fx-compositor/flame-pass.mjs`. `prop-pass.mjs` draws it after the sticker pass and before the logo (`compositor.js`
+- **Wired into the SDK (29 Nov 2026):** the SDK copies are `pulsefx-compositor/shaders/flame.wgsl` (byte-identical to `palm/flame.wgsl`)
+  and `pulsefx-compositor/flame-pass.mjs`. `prop-pass.mjs` draws it after the sticker pass and before the logo (`compositor.js`
   calls `props.encode()` right before `encodeOverlay`, so no PixelLab file changed). The live loop is 8 s (`liveLoopSeconds`).
 
 **Sheet fallback** (`render: 'sheet'`, the `animation` block):
@@ -95,9 +95,9 @@ At most 8 props can be on at once. The visor and the glitch band both sit on the
 **Audio-reactive flame (v1.3.0, `audioReactive`):** live in the SDK since 29 Nov 2026.
 - The flame entry's `audioReactive` block holds the defaults: `{enabled: false, sensitivity 1, height 0.45, brightness 0.5, core 0.8, embers 1, sheetScale 0.35, sheetRate 1, attackMs 40, releaseMs 350, floorDb -50, ceilDb -12}`. `packPropSpec` / `loadPropPack` copy it into the setProp options.
 - Turn it on with `fx.setProp({...pack.spec('flame'), audioReactive: {enabled: true}})` and feed it with `fx.followAudioLevel(processedTrack)`.
-- The level comes from `fx-core/audio-level.mjs`: a read-only AnalyserNode on the processed call audio (track in, track out), RMS mapped from −50…−12 dBFS to 0…1, with 40 ms attack and 350 ms release.
+- The level comes from `pulsefx-core/audio-level.mjs`: a read-only AnalyserNode on the processed call audio (track in, track out), RMS mapped from −50…−12 dBFS to 0…1, with 40 ms attack and 350 ms release.
 - L = clamp(level × sensitivity, 0, 1) scales the shader flame's height (and a little width), brightness and glow, core and ember count by 1 + gain × L. The sprite-sheet fallback grows about its base and plays faster. At L = 0 the flame plays its normal idle loop.
-- The gains are design choices, not measurements. The SDK's `fx-compositor/shaders/flame.wgsl` adds the level and 4 gains to the uniform (112 bytes); `palm/flame.wgsl` here stays the 80-byte version used to bake the sheet.
+- The gains are design choices, not measurements. The SDK's `pulsefx-compositor/shaders/flame.wgsl` adds the level and 4 gains to the uniform (112 bytes); `palm/flame.wgsl` here stays the 80-byte version used to bake the sheet.
 - `palm/audio-level.mjs` is the older app-side helper, kept for reference.
 - On the test page: Props → pick the Flame → "Flame follows audio level" plus "Audio sensitivity"; start audio in the Audio section.
 

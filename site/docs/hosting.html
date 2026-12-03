@@ -3,9 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex,nofollow">
-  <meta name="description" content="Headers the local FX SDK server sends, wasm caching, and the planned CDN layout.">
-  <title>Hosting and CDN — FX SDK (draft)</title>
+  <meta name="description" content="Headers the local PulseFX SDK server sends, wasm caching, and the planned CDN layout.">
+  <title>Hosting and CDN — PulseFX SDK (draft)</title>
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../css/site.css">
 </head>
@@ -13,21 +12,13 @@
   <a class="skip" href="#content">Skip to content</a>
   
 <aside class="draft-banner" role="note">
-  <p><span class="kicker">Local draft</span> <strong>Not published.</strong> This is a documentation preview on your machine. There is no public website, npm package, or CDN yet. Planned npm packages and CDN URLs below are marked <span class="badge planned">planned / not yet published</span>.</p>
-  <p><strong>Release blockers</strong> before any public release:</p>
-  <ul>
-    <li>The SDK has no root licence yet.</li>
-    <li>RVM, the default video model, is licensed <strong>GPL-3.0</strong>.</li>
-    <li>FastEnhancer (the default noise-suppression model) has a stated MIT licence for the code, but the <strong>weights licence is not stated</strong>. Its 48&nbsp;kHz training data includes CC BY-NC material.</li>
-    <li>The <strong>Tract logo</strong> prop needs written sign-off from the Tract maintainers before any public use. It is MIT OR Apache-2.0 artwork plus a trademark.</li>
-    <li><strong>Mezon-NS weights are never shipped</strong>, committed, or served.</li>
-  </ul>
+  <p><strong>PulseFX SDK 1.0.0.</strong> Tract is the inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
 </aside>
 
   <header class="top">
     <a class="brand" href="../index.html">
       <span class="mark">FX <em>SDK</em></span>
-      <span class="tag">local draft</span>
+      
     </a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
     <nav class="primary" id="primary-nav" aria-label="Site">
@@ -41,19 +32,19 @@
 <p class="lede">How the local server hosts the SDK today, what a future CDN needs to send, and what is only planned.</p>
 
 <div class="callout planned">
-  <p><span class="badge planned">planned / not yet published</span> There is no public CDN and no <code>weightsBaseUrl</code> option in the current API. The release plan is: three packages (<code>fx-core</code>, <code>fx-video</code>, <code>fx-audio</code>) with no weights in the tarball; a CDN of hashed paths plus a manifest; a <code>weightsBaseUrl</code> you can point at your own host. None of those URLs exist yet. Do not invent one.</p>
+  <p><span class="badge planned">planned / not yet published</span> There is no public CDN and no <code>weightsBaseUrl</code> option in the current API. The release plan is: three packages (<code>pulsefx-core</code>, <code>pulsefx-video</code>, <code>pulsefx-audio</code>) with no weights in the tarball; a CDN of hashed paths plus a manifest; a <code>weightsBaseUrl</code> you can point at your own host. None of those URLs exist yet. Do not invent one.</p>
 </div>
 
 <h2>What the local server already does</h2>
-<p><code>prototype/serve.py</code> (started by <code>./run.sh</code>) binds <code>127.0.0.1</code> and maps:</p>
+<p><code>samples/playground/serve.py</code> (started by <code>./run.sh</code>) binds <code>127.0.0.1</code> and maps:</p>
 <ul class="compact">
-  <li><code>/prototype/…</code> → the sample page, backgrounds, and local weights under <code>prototype/</code></li>
+  <li><code>/samples/playground/…</code> → the sample page, backgrounds, and local weights under <code>samples/playground/</code></li>
   <li><code>/site/…</code> → this documentation draft (<code>site/</code> at the checkout root)</li>
-  <li><code>/fx-video/models/…</code> → <code>prototype/weights/…</code></li>
-  <li>everything else → <code>$FX_SDK_ROOT</code> (the <code>sdk/</code> folder), so <code>/fx-video/index.mjs</code> and compositor shaders resolve</li>
-  <li><code>/</code> redirects to <code>/prototype/</code></li>
+  <li><code>/pulsefx-video/models/…</code> → <code>samples/playground/weights/…</code></li>
+  <li>everything else → <code>$FX_SDK_ROOT</code> (the <code>sdk/</code> folder), so <code>/pulsefx-video/index.mjs</code> and compositor shaders resolve</li>
+  <li><code>/</code> redirects to <code>/samples/playground/</code></li>
 </ul>
-<p>It refuses any path containing <code>mezon</code> (any case) and the prefixes <code>/prototype/weights/local-only</code>, <code>/prototype/rust</code>, and <code>/prototype/test/node_modules</code>.</p>
+<p>It refuses any path containing <code>mezon</code> (any case) and the prefixes <code>/samples/playground/weights/local-only</code>, <code>/samples/playground/rust</code>, and <code>/samples/playground/test/node_modules</code>.</p>
 
 <h3>Headers on every response</h3>
 <div class="table-wrap"><table>
@@ -70,7 +61,7 @@
 <p>Because of COEP <code>require-corp</code>, this site uses only same-origin assets (system fonts, no third-party scripts). A production host must send the same isolation headers, and any cross-origin weight or wasm host must send <code>Cross-Origin-Resource-Policy</code> (and CORS if the page is on another origin).</p>
 
 <h2>Wasm loading and cache (already in the SDK)</h2>
-<p>Every shipped wasm file — <code>pixel_lab_web_bg.wasm</code>, <code>fx_tract_wasm.wasm</code>, <code>fx_tract_pulse.wasm</code>, <code>fx_earshot.wasm</code> — loads through <code>sdk/fx-core/load-wasm.mjs</code>.</p>
+<p>Every shipped wasm file — <code>pixel_lab_web_bg.wasm</code>, <code>fx_tract_wasm.wasm</code>, <code>pulsefx_audio.wasm</code>, <code>fx_earshot.wasm</code> — loads through <code>sdk/pulsefx-core/load-wasm.mjs</code>.</p>
 <ul class="compact">
   <li>Verified bytes are kept in Cache Storage <code>fx-wasm</code> under <code>/__fx-wasm/&lt;file&gt;@&lt;sha256&gt;</code>. A new hash evicts the old entry. IndexedDB cannot store a compiled <code>WebAssembly.Module</code> (Chrome 156: <code>DataCloneError</code>), which is why Cache Storage is used.</li>
   <li>On a miss, the download is tee’d: one branch is relabelled <code>application/wasm</code> and goes to <code>compileStreaming</code> (this works when a host sends <code>application/octet-stream</code>, with no MIME warning). The other branch is SHA-256 checked. A mismatch throws and nothing is instantiated. If streaming compile fails for a non-MIME reason, the loader logs and compiles the buffered bytes.</li>
@@ -102,7 +93,7 @@
 </ul>
 </div></div>
   <footer class="site">
-    <p>Local documentation draft for the FX SDK checkout. Not a public site. Sources: <code>sdk/README.md</code>, <code>sdk/fx-video/README.md</code>, <code>sdk/fx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
+    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
     <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
   </footer>
   <script src="../js/site.js" defer></script>

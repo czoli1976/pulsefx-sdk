@@ -3,9 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex,nofollow">
   <meta name="description" content="loadPropPack, listProps, setProp, the neon-abstract pack, and fx-props/1 authoring.">
-  <title>Prop packs — FX SDK (draft)</title>
+  <title>Prop packs — PulseFX SDK (draft)</title>
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../css/site.css">
 </head>
@@ -13,21 +12,13 @@
   <a class="skip" href="#content">Skip to content</a>
   
 <aside class="draft-banner" role="note">
-  <p><span class="kicker">Local draft</span> <strong>Not published.</strong> This is a documentation preview on your machine. There is no public website, npm package, or CDN yet. Planned npm packages and CDN URLs below are marked <span class="badge planned">planned / not yet published</span>.</p>
-  <p><strong>Release blockers</strong> before any public release:</p>
-  <ul>
-    <li>The SDK has no root licence yet.</li>
-    <li>RVM, the default video model, is licensed <strong>GPL-3.0</strong>.</li>
-    <li>FastEnhancer (the default noise-suppression model) has a stated MIT licence for the code, but the <strong>weights licence is not stated</strong>. Its 48&nbsp;kHz training data includes CC BY-NC material.</li>
-    <li>The <strong>Tract logo</strong> prop needs written sign-off from the Tract maintainers before any public use. It is MIT OR Apache-2.0 artwork plus a trademark.</li>
-    <li><strong>Mezon-NS weights are never shipped</strong>, committed, or served.</li>
-  </ul>
+  <p><strong>PulseFX SDK 1.0.0.</strong> Tract is the inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
 </aside>
 
   <header class="top">
     <a class="brand" href="../index.html">
       <span class="mark">FX <em>SDK</em></span>
-      <span class="tag">local draft</span>
+      
     </a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
     <nav class="primary" id="primary-nav" aria-label="Site">
@@ -41,7 +32,7 @@
 <p class="lede">Head-locked stickers and small GLB meshes, drawn on face landmarks. Packs are a JSON manifest plus assets, loaded at runtime. Hand tracking was dropped on 29 November 2026; live props use face anchors only.</p>
 
 <h2>API</h2>
-<pre><code>import {createVideoEffects, loadPropPack, listProps, packPropSpec} from '/fx-video/index.mjs';
+<pre><code>import {createVideoEffects, loadPropPack, listProps, packPropSpec} from '/pulsefx-video/index.mjs';
 
 const pack = await loadPropPack('/public/props/packs/neon-abstract/props.json');
 // pack: {name, version, base, props: [{id, label, type, anchor, render, animated, license, licenseFlag, thumbnail}], skipped, spec(id)}
@@ -66,15 +57,15 @@ fx.getStats().props.flame;       // {render: 'shader' | 'sheet' | 'building', er
   animation: {cols, rows, frames, fps, loop},
 });</code></pre>
 <p>The sheet uploads once (capped at 1024&nbsp;px on its longer side). Each frame only the cell index is written. <code>scale</code> is the width of one cell, in face widths.</p>
-<p>The flame: <code>setProp({…, render: 'flame', animation, flame: {intensity, heat, embers, loopSeconds, seed, baseAt, height}})</code> draws a procedural WGSL flame (<code>fx-compositor/shaders/flame.wgsl</code> via <code>flame-pass.mjs</code>), rising from the sticker’s rectangle. If the pipeline fails to build, the sprite sheet is drawn instead. Only one shader flame is drawn per frame; any other flame props use their sheet. The live loop is 8&nbsp;seconds. The flame can follow the call audio level; see below.</p>
+<p>The flame: <code>setProp({…, render: 'flame', animation, flame: {intensity, heat, embers, loopSeconds, seed, baseAt, height}})</code> draws a procedural WGSL flame (<code>pulsefx-compositor/shaders/flame.wgsl</code> via <code>flame-pass.mjs</code>), rising from the sticker’s rectangle. If the pipeline fails to build, the sprite sheet is drawn instead. Only one shader flame is drawn per frame; any other flame props use their sheet. The live loop is 8&nbsp;seconds. The flame can follow the call audio level; see below.</p>
 <div class="callout">
   <p>Hand tracking was dropped; <code>palm/HAND-TRACKING.md</code> is a proposal only. Behind-the-person occlusion, more than one face, and GPU timing of the pass are not built.</p>
 </div>
 
 <h2>Audio-reactive flame</h2>
-<p>Live since 29 November 2026 (pack <code>neon-abstract</code> v1.3.0). Off by default; the app turns it on. It applies only to a <code>render: 'flame'</code> prop. No PixelLab file changed, and the audio pipeline is untouched: a read-only <code>AnalyserNode</code> taps the track (<code>sdk/fx-core/audio-level.mjs</code>). The older pack helper <code>palm/audio-level.mjs</code> is kept for reference.</p>
+<p>Live since 29 November 2026 (pack <code>neon-abstract</code> v1.3.0). Off by default; the app turns it on. It applies only to a <code>render: 'flame'</code> prop. No PixelLab file changed, and the audio pipeline is untouched: a read-only <code>AnalyserNode</code> taps the track (<code>sdk/pulsefx-core/audio-level.mjs</code>). The older pack helper <code>palm/audio-level.mjs</code> is kept for reference.</p>
 <pre><code>await fx.setProp({...pack.spec('flame'), audioReactive: {enabled: true, sensitivity: 1}});
-fx.followAudioLevel(audioFx.outTrack, {context: audioCtx});  // processed fx-audio output, or any audio track
+fx.followAudioLevel(audioFx.outTrack, {context: audioCtx});  // processed pulsefx-audio output, or any audio track
 // fx.followAudioLevel(null) stops; fx.setPropLevel(0.7) sets a level by hand
 fx.getStats().props.audio;   // {following, source, level, db, sends}
 fx.getStats().props.flame;   // {..., audio: true, level}  (level after sensitivity, as drawn)
@@ -86,7 +77,7 @@ fx.getStats().props.flame;   // {..., audio: true, level}  (level after sensitiv
   <li>Sprite-sheet fallback: size × (1 + <code>sheetScale</code>·L) about the flame base, playback rate × (1 + <code>sheetRate</code>·L).</li>
   <li>At L = 0 every factor is 1, so the flame plays its normal idle loop.</li>
 </ul>
-<p>On the test page: Props → pick Flame → “Flame follows audio level” and “Audio sensitivity” (0.25× to 4×). It follows the Audio section’s processed output, re-checked every second so a restarted audio session gets the new track. Until audio is running, the note says “Waiting for audio: press Start audio…”. Open it already on with <a href="/prototype/?props=flame&amp;audioFlame=1&amp;sens=150"><code>?props=flame&amp;audioFlame=1&amp;sens=150</code></a> (<code>sens</code> is sensitivity × 100, so 150 is 1.5×).</p>
+<p>On the test page: Props → pick Flame → “Flame follows audio level” and “Audio sensitivity” (0.25× to 4×). It follows the Audio section’s processed output, re-checked every second so a restarted audio session gets the new track. Until audio is running, the note says “Waiting for audio: press Start audio…”. Open it already on with <a href="/samples/playground/?props=flame&amp;audioFlame=1&amp;sens=150"><code>?props=flame&amp;audioFlame=1&amp;sens=150</code></a> (<code>sens</code> is sensitivity × 100, so 150 is 1.5×).</p>
 <div class="callout">
   <p>The gains are design defaults, not measurements. This has not been tested on a real microphone or a real GPU, and the gains have not been tuned on real calls.</p>
 </div>
@@ -131,7 +122,7 @@ fx.getStats().props.flame;   // {..., audio: true, level}  (level after sensitiv
 <p>Host the folder anywhere the page can fetch (the same origin, or a CDN that sends CORS and, once isolation is on, CORP). <code>loadPropPack</code> already takes a manifest URL, so a pack does not have to live inside the SDK repo.</p>
 </div></div>
   <footer class="site">
-    <p>Local documentation draft for the FX SDK checkout. Not a public site. Sources: <code>sdk/README.md</code>, <code>sdk/fx-video/README.md</code>, <code>sdk/fx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
+    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
     <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
   </footer>
   <script src="../js/site.js" defer></script>

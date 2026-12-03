@@ -35,6 +35,9 @@ reference/**/*.gif
 # Reassembled PixelLab wasm (committed as 20 MiB parts)
 sdk/fx-video/pkg/pixel_lab_web_bg.wasm
 
+# Local Tract checkout used by scripts/build-wasm.sh (never commit upstream)
+third_party/
+
 # Build caches and junk
 **/target/
 **/node_modules/

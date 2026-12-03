@@ -1,6 +1,6 @@
-// v1.3.0: superseded in the SDK by fx-core/audio-level.mjs + fx.followAudioLevel(track) (time-based attack/release); kept for reference.
+// v1.3.0: superseded in the SDK by pulsefx-core/audio-level.mjs + fx.followAudioLevel(track) (time-based attack/release); kept for reference.
 // App-side audio level for intensityFrom: 'audio-level' (track in, track out: reads the processed OUTPUT track,
-// never touches the audio pipeline). fx-audio getStats() exposes no level, so the SDK has nothing to wire to;
+// never touches the audio pipeline). pulsefx-audio getStats() exposes no level, so the SDK has nothing to wire to;
 // this helper taps the MediaStreamTrack with an AnalyserNode and smooths it (fast attack, slow release).
 // Usage: const lvl = createAudioLevel(outTrack); per frame: flame.encode(enc, tex, {time, place, intensity: lvl.intensity()});
 
@@ -20,7 +20,7 @@ export function rmsLevel(block) {
   return Math.min(1, Math.max(0, (db + 60) / 60));
 }
 
-/** Browser only. track: an audio MediaStreamTrack (e.g. the fx-audio output track). */
+/** Browser only. track: an audio MediaStreamTrack (e.g. the pulsefx-audio output track). */
 export function createAudioLevel(track, opts = {}) {
   const ctx = opts.context ?? new AudioContext();
   const src = ctx.createMediaStreamSource(new MediaStream([track]));

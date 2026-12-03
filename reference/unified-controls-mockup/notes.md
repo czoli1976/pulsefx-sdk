@@ -1,6 +1,6 @@
 # Unified controls mockup — notes
 
-This is a mockup only. The live prototype (`/workspace/fx-demo3/prototype`) was not edited.
+This is a mockup only. The live prototype (`./prototype`) was not edited.
 
 ## What changes against the current UI
 

@@ -1,9 +1,9 @@
-//! fx-tract-wasm: a tiny C-ABI wrapper around tract-onnx for the FX SDK prototype.
+//! fx-tract-wasm: a tiny C-ABI wrapper around tract-onnx for the PulseFX SDK prototype.
 //! No wasm-bindgen: JS writes f32 inputs into wasm memory, calls `fx_run`, reads outputs.
 //! Slots are allocated once at load. `fx_run` reads those tensors in place (an `Arc` clone, not a
 //! copy of the floats) and writes into pre-sized output buffers. `fx_reset` clears session state
 //! without reallocating the slots. Same steady-hop contract as `tract-pulse-wasm`.
-//! One binary serves both the audio worker (Mezon-NS) and the video worker (segmentation).
+//! One binary is the CPU Tract runtime (face landmarks and, when built with fx_load_pulsed, audio).
 //! Also fx_load_istft (streaming Istft + OLA, sonos/tract#3576, needs tract-pulse) and fx_spawn / fx_state_export /
 //! fx_state_import / fx_state_free (session OpState snapshots, sonos/tract#3584). Built from sonos/tract main b6734741f.
 use std::cell::RefCell;

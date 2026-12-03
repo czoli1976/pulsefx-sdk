@@ -1,0 +1,1529 @@
+{
+ "steps": [
+  {
+   "name": "fastenhancer-t-48k passthrough gate, 8 s",
+   "model": {
+    "id": "fastenhancer-t-48k",
+    "rate": 48000,
+    "hopMs": 10.666666666666666,
+    "running": true,
+    "framesRun": 424,
+    "framesSkipped": 269,
+    "replays": 5,
+    "replayFrames": 24,
+    "frameMs": {
+     "last": 0.6100000003352761,
+     "median": 0.7050000000745058,
+     "p95": 0.9150000000372529,
+     "max": 14.849999999627471,
+     "n": 200
+    },
+    "inferenceMs": {
+     "last": 0.5449999999254942,
+     "median": 0.6350000007078052,
+     "p95": 0.8300000000745058,
+     "max": 12.945000000298023,
+     "n": 200
+    },
+    "replayMs": {
+     "last": 3.8799999998882413,
+     "median": 3.8799999998882413,
+     "p95": 5.78000000026077,
+     "max": 5.78000000026077,
+     "n": 5
+    },
+    "errors": 0,
+    "lastError": null
+   },
+   "vad": {
+    "enabled": true,
+    "mode": "passthrough",
+    "state": "speech",
+    "probability": 0.9964938759803772,
+    "onsets": 4,
+    "errors": 0,
+    "speechRatio": 0.5887445887445888,
+    "suppressionDuty": 0.6060606060606061,
+    "msPerChunk": {
+     "last": 0.3600000003352761,
+     "median": 0.4599999999627471,
+     "p95": 0.5849999999627471,
+     "max": 2.6850000005215406,
+     "n": 200
+    },
+    "lastTransition": {
+     "type": "start",
+     "captureIndex": 291837
+    }
+   },
+   "latency": {
+    "algorithmicMs": 36.1875,
+    "samples": 1737,
+    "bufferMs": 24,
+    "totalMs": 60.1875,
+    "note": "algorithmic = model frame + resampler (+ padding to the slowest model when latency is constant); buffer = worker jitter buffer; excludes the browser/device I/O latency"
+   },
+   "levels": {
+    "input": {
+     "rmsDb": -30.117129701863735,
+     "peakDb": -22.36384201071562
+    },
+    "output": {
+     "rmsDb": -35.877316601118544,
+     "peakDb": -31.42825625540434
+    }
+   },
+   "worklet": {
+    "type": "worklet",
+    "n": 348032,
+    "time": 7.269333333333333,
+    "underrunSamples": 0,
+    "underrunQuanta": 0,
+    "minLeadSamples": 768,
+    "bufferSamples": 1152,
+    "latencySamples": 1737
+   },
+   "blockMs": {
+    "last": 1,
+    "median": 0.015000000596046448,
+    "p95": 1.0049999998882413,
+    "max": 15.100000000558794,
+    "n": 200
+   },
+   "missingWet": 0,
+   "scope": {
+    "columns": 481,
+    "drawMs": 0.42500000074505806,
+    "levels": {
+     "in": {
+      "rms": -31.85697538085504,
+      "peak": -21.60778109615222
+     },
+     "out": {
+      "rms": -33.37131348139756,
+      "peak": -24.5958393015156
+     }
+    }
+   },
+   "settings": {
+    "enabled": true,
+    "bypass": false,
+    "attenLimDb": 100,
+    "crossfadeMs": 16,
+    "vad": {
+     "enabled": true,
+     "threshold": 0.5,
+     "negativeThreshold": null,
+     "hangoverMs": 200,
+     "preRollMs": 64,
+     "crossfadeMs": 16,
+     "lookaheadMs": 0,
+     "mode": "passthrough",
+     "attenuateDb": -12
+    }
+   }
+  },
+  {
+   "name": "fastenhancer-b-48k 5 s",
+   "model": {
+    "id": "fastenhancer-b-48k",
+    "rate": 48000,
+    "hopMs": 10.666666666666666,
+    "running": true,
+    "framesRun": 417,
+    "framesSkipped": 49,
+    "replays": 3,
+    "replayFrames": 12,
+    "frameMs": {
+     "last": 1.6449999995529652,
+     "median": 1.3500000005587935,
+     "p95": 1.7450000001117587,
+     "max": 13.384999999776483,
+     "n": 200
+    },
+    "inferenceMs": {
+     "last": 1.5949999997392297,
+     "median": 1.2949999999254942,
+     "p95": 1.665000000037253,
+     "max": 13.31499999947846,
+     "n": 200
+    },
+    "replayMs": {
+     "last": 12.265000000596046,
+     "median": 7.2000000001862645,
+     "p95": 12.265000000596046,
+     "max": 12.265000000596046,
+     "n": 3
+    },
+    "errors": 0,
+    "lastError": null
+   },
+   "vad": {
+    "enabled": true,
+    "mode": "passthrough",
+    "state": "speech",
+    "probability": 0.9943541288375854,
+    "onsets": 7,
+    "errors": 0,
+    "speechRatio": 0.7603833865814696,
+    "suppressionDuty": 0.7699680511182109,
+    "msPerChunk": {
+     "last": 0.3650000002235174,
+     "median": 0.3650000002235174,
+     "p95": 0.4950000001117587,
+     "max": 2.6850000005215406,
+     "n": 200
+    },
+    "lastTransition": {
+     "type": "start",
+     "captureIndex": 666621
+    }
+   },
+   "latency": {
+    "algorithmicMs": 36.1875,
+    "samples": 1737,
+    "bufferMs": 24,
+    "totalMs": 60.1875,
+    "note": "algorithmic = model frame + resampler (+ padding to the slowest model when latency is constant); buffer = worker jitter buffer; excludes the browser/device I/O latency"
+   },
+   "levels": {
+    "input": {
+     "rmsDb": -31.39335288603291,
+     "peakDb": -25.28597183568727
+    },
+    "output": {
+     "rmsDb": -37.31104259896553,
+     "peakDb": -29.92640807563187
+    }
+   },
+   "worklet": {
+    "type": "worklet",
+    "n": 793216,
+    "time": 16.544,
+    "underrunSamples": 0,
+    "underrunQuanta": 0,
+    "minLeadSamples": 768,
+    "bufferSamples": 1152,
+    "latencySamples": 1737
+   },
+   "blockMs": {
+    "last": 1.6749999998137355,
+    "median": 0.015000000596046448,
+    "p95": 1.7300000004470348,
+    "max": 28.279999999329448,
+    "n": 200
+   },
+   "missingWet": 210030,
+   "scope": {
+    "columns": 1038,
+    "drawMs": 0.3300000000745058,
+    "levels": {
+     "in": {
+      "rms": -33.685421134039814,
+      "peak": -23.397338509795503
+     },
+     "out": {
+      "rms": -30.69343832742925,
+      "peak": -20.1249482525723
+     }
+    }
+   },
+   "settings": {
+    "enabled": true,
+    "bypass": false,
+    "attenLimDb": 100,
+    "crossfadeMs": 16,
+    "vad": {
+     "enabled": true,
+     "threshold": 0.5,
+     "negativeThreshold": null,
+     "hangoverMs": 200,
+     "preRollMs": 64,
+     "crossfadeMs": 16,
+     "lookaheadMs": 0,
+     "mode": "passthrough",
+     "attenuateDb": -12
+    }
+   }
+  },
+  {
+   "name": "gtcrn-16k 5 s",
+   "model": {
+    "id": "gtcrn-16k",
+    "rate": 16000,
+    "hopMs": 16,
+    "running": false,
+    "framesRun": 170,
+    "framesSkipped": 139,
+    "replays": 2,
+    "replayFrames": 4,
+    "frameMs": {
+     "last": 0.9400000004097819,
+     "median": 0.9699999997392297,
+     "p95": 1.7850000001490116,
+     "max": 11.34499999973923,
+     "n": 170
+    },
+    "inferenceMs": {
+     "last": 0.9050000002607703,
+     "median": 0.9399999994784594,
+     "p95": 1.7149999998509884,
+     "max": 11.260000000707805,
+     "n": 170
+    },
+    "replayMs": {
+     "last": 7.029999999329448,
+     "median": 7.029999999329448,
+     "p95": 7.029999999329448,
+     "max": 7.029999999329448,
+     "n": 2
+    },
+    "errors": 0,
+    "lastError": null
+   },
+   "vad": {
+    "enabled": true,
+    "mode": "passthrough",
+    "state": "nonspeech",
+    "probability": 0.02691712975502014,
+    "onsets": 8,
+    "errors": 0,
+    "speechRatio": 0.7060702875399361,
+    "suppressionDuty": 0.7284345047923323,
+    "msPerChunk": {
+     "last": 0.4299999997019768,
+     "median": 0.34999999962747097,
+     "p95": 0.4900000002235174,
+     "max": 2.6850000005215406,
+     "n": 200
+    },
+    "lastTransition": {
+     "type": "end",
+     "captureIndex": 950781
+    }
+   },
+   "latency": {
+    "algorithmicMs": 36.1875,
+    "samples": 1737,
+    "bufferMs": 24,
+    "totalMs": 60.1875,
+    "note": "algorithmic = model frame + resampler (+ padding to the slowest model when latency is constant); buffer = worker jitter buffer; excludes the browser/device I/O latency"
+   },
+   "levels": {
+    "input": {
+     "rmsDb": -37.52620838573483,
+     "peakDb": -29.3168864472949
+    },
+    "output": {
+     "rmsDb": -36.93480103413575,
+     "peakDb": -28.710909345859946
+    }
+   },
+   "worklet": {
+    "type": "worklet",
+    "n": 1033856,
+    "time": 21.557333333333332,
+    "underrunSamples": 0,
+    "underrunQuanta": 0,
+    "minLeadSamples": 768,
+    "bufferSamples": 1152,
+    "latencySamples": 1737
+   },
+   "blockMs": {
+    "last": 0.02500000037252903,
+    "median": 0.02500000037252903,
+    "p95": 0.5249999994412065,
+    "max": 28.279999999329448,
+    "n": 200
+   },
+   "missingWet": 339929,
+   "scope": {
+    "columns": 1339,
+    "drawMs": 0.31499999947845936,
+    "levels": {
+     "in": {
+      "rms": -34.63063688474017,
+      "peak": -23.835707987032354
+     },
+     "out": {
+      "rms": -34.752304709427804,
+      "peak": -25.77184729341989
+     }
+    }
+   },
+   "settings": {
+    "enabled": true,
+    "bypass": false,
+    "attenLimDb": 100,
+    "crossfadeMs": 16,
+    "vad": {
+     "enabled": true,
+     "threshold": 0.5,
+     "negativeThreshold": null,
+     "hangoverMs": 200,
+     "preRollMs": 64,
+     "crossfadeMs": 16,
+     "lookaheadMs": 0,
+     "mode": "passthrough",
+     "attenuateDb": -12
+    }
+   }
+  },
+  {
+   "name": "dtln-16k 5 s",
+   "model": {
+    "id": "dtln-16k",
+    "rate": 16000,
+    "hopMs": 8,
+    "running": true,
+    "framesRun": 418,
+    "framesSkipped": 200,
+    "replays": 4,
+    "replayFrames": 32,
+    "frameMs": {
+     "last": 0.3449999997392297,
+     "median": 0.3449999997392297,
+     "p95": 0.4050000002607703,
+     "max": 1.2700000004842877,
+     "n": 200
+    },
+    "inferenceMs": {
+     "last": 0.3099999986588955,
+     "median": 0.31000000052154064,
+     "p95": 0.3650000002235174,
+     "max": 1.2299999985843897,
+     "n": 200
+    },
+    "replayMs": {
+     "last": 2.330000000074506,
+     "median": 3.0150000005960464,
+     "p95": 5.565000000409782,
+     "max": 5.565000000409782,
+     "n": 4
+    },
+    "errors": 0,
+    "lastError": null
+   },
+   "vad": {
+    "enabled": true,
+    "mode": "passthrough",
+    "state": "speech",
+    "probability": 0.9957104921340942,
+    "onsets": 12,
+    "errors": 0,
+    "speechRatio": 0.5878594249201278,
+    "suppressionDuty": 0.610223642172524,
+    "msPerChunk": {
+     "last": 0.2599999997764826,
+     "median": 0.3600000003352761,
+     "p95": 0.4850000003352761,
+     "max": 2.6850000005215406,
+     "n": 200
+    },
+    "lastTransition": {
+     "type": "start",
+     "captureIndex": 1276413
+    }
+   },
+   "latency": {
+    "algorithmicMs": 36.1875,
+    "samples": 1737,
+    "bufferMs": 24,
+    "totalMs": 60.1875,
+    "note": "algorithmic = model frame + resampler (+ padding to the slowest model when latency is constant); buffer = worker jitter buffer; excludes the browser/device I/O latency"
+   },
+   "levels": {
+    "input": {
+     "rmsDb": -28.401608559521847,
+     "peakDb": -20.549007353022382
+    },
+    "output": {
+     "rmsDb": -28.948792534627298,
+     "peakDb": -20.337009454572993
+    }
+   },
+   "worklet": {
+    "type": "worklet",
+    "n": 1274496,
+    "time": 26.570666666666668,
+    "underrunSamples": 0,
+    "underrunQuanta": 0,
+    "minLeadSamples": 768,
+    "bufferSamples": 1152,
+    "latencySamples": 1737
+   },
+   "blockMs": {
+    "last": 0.2900000000372529,
+    "median": 0.03000000026077032,
+    "p95": 0.4299999997019768,
+    "max": 28.279999999329448,
+    "n": 200
+   },
+   "missingWet": 500315,
+   "scope": {
+    "columns": 1640,
+    "drawMs": 0.3349999999627471,
+    "levels": {
+     "in": {
+      "rms": -29.803466377378104,
+      "peak": -18.72220983512723
+     },
+     "out": {
+      "rms": -31.068633675512963,
+      "peak": -20.337009454572993
+     }
+    }
+   },
+   "settings": {
+    "enabled": true,
+    "bypass": false,
+    "attenLimDb": 100,
+    "crossfadeMs": 16,
+    "vad": {
+     "enabled": true,
+     "threshold": 0.5,
+     "negativeThreshold": null,
+     "hangoverMs": 200,
+     "preRollMs": 64,
+     "crossfadeMs": 16,
+     "lookaheadMs": 0,
+     "mode": "passthrough",
+     "attenuateDb": -12
+    }
+   }
+  },
+  {
+   "name": "suppress-always 4 s",
+   "model": {
+    "id": "fastenhancer-t-48k",
+    "rate": 48000,
+    "hopMs": 10.666666666666666,
+    "running": true,
+    "framesRun": 369,
+    "framesSkipped": 0,
+    "replays": 1,
+    "replayFrames": 0,
+    "frameMs": {
+     "last": 0.5300000002607703,
+     "median": 0.6349999997764826,
+     "p95": 0.7800000002607703,
+     "max": 1.184999999590218,
+     "n": 200
+    },
+    "inferenceMs": {
+     "last": 0.47999999951571226,
+     "median": 0.5750000001862645,
+     "p95": 0.7199999997392297,
+     "max": 1.0600000005215406,
+     "n": 200
+    },
+    "replayMs": {
+     "last": 0,
+     "median": 0,
+     "p95": 0,
+     "max": 0,
+     "n": 1
+    },
+    "errors": 0,
+    "lastError": null
+   },
+   "vad": {
+    "enabled": true,
+    "mode": "suppress-always",
+    "state": "speech",
+    "probability": 0.9848455190658569,
+    "onsets": 13,
+    "errors": 0,
+    "speechRatio": 0.5431309904153354,
+    "suppressionDuty": 0.7284345047923323,
+    "msPerChunk": {
+     "last": 0.2800000002607703,
+     "median": 0.3349999999627471,
+     "p95": 0.48499999940395355,
+     "max": 2.6850000005215406,
+     "n": 200
+    },
+    "lastTransition": {
+     "type": "start",
+     "captureIndex": 1442301
+    }
+   },
+   "latency": {
+    "algorithmicMs": 36.1875,
+    "samples": 1737,
+    "bufferMs": 24,
+    "totalMs": 60.1875,
+    "note": "algorithmic = model frame + resampler (+ padding to the slowest model when latency is constant); buffer = worker jitter buffer; excludes the browser/device I/O latency"
+   },
+   "levels": {
+    "input": {
+     "rmsDb": -32.873910760800854,
+     "peakDb": -24.719957725895373
+    },
+    "output": {
+     "rmsDb": -33.97881318496709,
+     "peakDb": -23.066892313318903
+    }
+   },
+   "worklet": {
+    "type": "worklet",
+    "n": 1467008,
+    "time": 30.581333333333333,
+    "underrunSamples": 0,
+    "underrunQuanta": 0,
+    "minLeadSamples": 768,
+    "bufferSamples": 1152,
+    "latencySamples": 1737
+   },
+   "blockMs": {
+    "last": 0.8399999998509884,
+    "median": 0.015000000596046448,
+    "p95": 0.9550000000745058,
+    "max": 28.279999999329448,
+    "n": 200
+   },
+   "missingWet": 688841,
+   "scope": {
+    "columns": 1881,
+    "drawMs": 0.4150000000372529,
+    "levels": {
+     "in": {
+      "rms": -32.071198235703385,
+      "peak": -21.649347617815877
+     },
+     "out": {
+      "rms": -32.81011664561657,
+      "peak": -21.649347617815877
+     }
+    }
+   },
+   "settings": {
+    "enabled": true,
+    "bypass": false,
+    "attenLimDb": 100,
+    "crossfadeMs": 16,
+    "vad": {
+     "enabled": true,
+     "threshold": 0.5,
+     "negativeThreshold": null,
+     "hangoverMs": 200,
+     "preRollMs": 64,
+     "crossfadeMs": 16,
+     "lookaheadMs": 0,
+     "mode": "suppress-always",
+     "attenuateDb": -12
+    }
+   }
+  },
+  {
+   "name": "attenuate 4 s",
+   "model": {
+    "id": "fastenhancer-t-48k",
+    "rate": 48000,
+    "hopMs": 10.666666666666666,
+    "running": true,
+    "framesRun": 692,
+    "framesSkipped": 52,
+    "replays": 3,
+    "replayFrames": 12,
+    "frameMs": {
+     "last": 0.7850000001490116,
+     "median": 0.6399999996647239,
+     "p95": 0.9199999999254942,
+     "max": 1.5750000001862645,
+     "n": 200
+    },
+    "inferenceMs": {
+     "last": 0.7300000004470348,
+     "median": 0.5800000000745058,
+     "p95": 0.8349999999627471,
+     "max": 1.4549999991431832,
+     "n": 200
+    },
+    "replayMs": {
+     "last": 3.389999999664724,
+     "median": 3.110000000335276,
+     "p95": 3.389999999664724,
+     "max": 3.389999999664724,
+     "n": 3
+    },
+    "errors": 0,
+    "lastError": null
+   },
+   "vad": {
+    "enabled": true,
+    "mode": "attenuate",
+    "state": "speech",
+    "probability": 0.9983469247817993,
+    "onsets": 15,
+    "errors": 0,
+    "speechRatio": 0.7092651757188498,
+    "suppressionDuty": 0.9009584664536742,
+    "msPerChunk": {
+     "last": 0.44000000040978193,
+     "median": 0.31999999936670065,
+     "p95": 0.4699999997392297,
+     "max": 2.6850000005215406,
+     "n": 200
+    },
+    "lastTransition": {
+     "type": "start",
+     "captureIndex": 1649661
+    }
+   },
+   "latency": {
+    "algorithmicMs": 36.1875,
+    "samples": 1737,
+    "bufferMs": 24,
+    "totalMs": 60.1875,
+    "note": "algorithmic = model frame + resampler (+ padding to the slowest model when latency is constant); buffer = worker jitter buffer; excludes the browser/device I/O latency"
+   },
+   "levels": {
+    "input": {
+     "rmsDb": -24.713709798850346,
+     "peakDb": -16.81702197738667
+    },
+    "output": {
+     "rmsDb": -40.92224451979589,
+     "peakDb": -35.24221678313892
+    }
+   },
+   "worklet": {
+    "type": "worklet",
+    "n": 1659520,
+    "time": 34.592,
+    "underrunSamples": 0,
+    "underrunQuanta": 0,
+    "minLeadSamples": 768,
+    "bufferSamples": 1152,
+    "latencySamples": 1737
+   },
+   "blockMs": {
+    "last": 1.2649999996647239,
+    "median": 0.019999999552965164,
+    "p95": 1.0949999997392297,
+    "max": 28.279999999329448,
+    "n": 200
+   },
+   "missingWet": 854217,
+   "scope": {
+    "columns": 2121,
+    "drawMs": 0.375,
+    "levels": {
+     "in": {
+      "rms": -26.37053372179016,
+      "peak": -16.81702197738667
+     },
+     "out": {
+      "rms": -38.75963557592671,
+      "peak": -29.25993804678576
+     }
+    }
+   },
+   "settings": {
+    "enabled": true,
+    "bypass": false,
+    "attenLimDb": 100,
+    "crossfadeMs": 16,
+    "vad": {
+     "enabled": true,
+     "threshold": 0.5,
+     "negativeThreshold": null,
+     "hangoverMs": 200,
+     "preRollMs": 64,
+     "crossfadeMs": 16,
+     "lookaheadMs": 0,
+     "mode": "attenuate",
+     "attenuateDb": -12
+    }
+   }
+  },
+  {
+   "name": "A/B = A (bypass) 2 s",
+   "model": {
+    "id": "fastenhancer-t-48k",
+    "rate": 48000,
+    "hopMs": 10.666666666666666,
+    "running": true,
+    "framesRun": 880,
+    "framesSkipped": 52,
+    "replays": 3,
+    "replayFrames": 12,
+    "frameMs": {
+     "last": 0.6550000002607703,
+     "median": 0.650000000372529,
+     "p95": 0.875,
+     "max": 5.3599999994039536,
+     "n": 200
+    },
+    "inferenceMs": {
+     "last": 0.6050000004470348,
+     "median": 0.590000000782311,
+     "p95": 0.8000000007450581,
+     "max": 5.290000000037253,
+     "n": 200
+    },
+    "replayMs": {
+     "last": 3.389999999664724,
+     "median": 3.110000000335276,
+     "p95": 3.389999999664724,
+     "max": 3.389999999664724,
+     "n": 3
+    },
+    "errors": 0,
+    "lastError": null
+   },
+   "vad": {
+    "enabled": true,
+    "mode": "passthrough",
+    "state": "speech",
+    "probability": 0.9985357522964478,
+    "onsets": 15,
+    "errors": 0,
+    "speechRatio": 0.7571884984025559,
+    "suppressionDuty": 0.9424920127795527,
+    "msPerChunk": {
+     "last": 0.375,
+     "median": 0.3399999998509884,
+     "p95": 0.5499999998137355,
+     "max": 2.6850000005215406,
+     "n": 200
+    },
+    "lastTransition": {
+     "type": "start",
+     "captureIndex": 1649661
+    }
+   },
+   "latency": {
+    "algorithmicMs": 36.1875,
+    "samples": 1737,
+    "bufferMs": 24,
+    "totalMs": 60.1875,
+    "note": "algorithmic = model frame + resampler (+ padding to the slowest model when latency is constant); buffer = worker jitter buffer; excludes the browser/device I/O latency"
+   },
+   "levels": {
+    "input": {
+     "rmsDb": -27.15881348395683,
+     "peakDb": -21.015962721816063
+    },
+    "output": {
+     "rmsDb": -34.89558802953427,
+     "peakDb": -27.153820978257084
+    }
+   },
+   "worklet": {
+    "type": "worklet",
+    "n": 1755776,
+    "time": 36.59733333333333,
+    "underrunSamples": 0,
+    "underrunQuanta": 0,
+    "minLeadSamples": 768,
+    "bufferSamples": 1152,
+    "latencySamples": 1737
+   },
+   "blockMs": {
+    "last": 0.6749999998137355,
+    "median": 0.015000000596046448,
+    "p95": 0.974999999627471,
+    "max": 28.279999999329448,
+    "n": 200
+   },
+   "missingWet": 950473,
+   "scope": {
+    "columns": 2242,
+    "drawMs": 0.3449999997392297,
+    "levels": {
+     "in": {
+      "rms": -29.44831660971754,
+      "peak": -20.48149941221954
+     },
+     "out": {
+      "rms": -29.647701220440506,
+      "peak": -17.659587910801925
+     }
+    }
+   },
+   "settings": {
+    "enabled": true,
+    "bypass": true,
+    "attenLimDb": 100,
+    "crossfadeMs": 16,
+    "vad": {
+     "enabled": true,
+     "threshold": 0.5,
+     "negativeThreshold": null,
+     "hangoverMs": 200,
+     "preRollMs": 64,
+     "crossfadeMs": 16,
+     "lookaheadMs": 0,
+     "mode": "passthrough",
+     "attenuateDb": -12
+    }
+   }
+  },
+  {
+   "name": "A/B = B 2 s",
+   "model": {
+    "id": "fastenhancer-t-48k",
+    "rate": 48000,
+    "hopMs": 10.666666666666666,
+    "running": true,
+    "framesRun": 1042,
+    "framesSkipped": 87,
+    "replays": 4,
+    "replayFrames": 18,
+    "frameMs": {
+     "last": 0.8150000004097819,
+     "median": 0.650000000372529,
+     "p95": 0.9350000005215406,
+     "max": 5.3599999994039536,
+     "n": 200
+    },
+    "inferenceMs": {
+     "last": 0.7300000004470348,
+     "median": 0.5949999997392297,
+     "p95": 0.8449999997392297,
+     "max": 5.290000000037253,
+     "n": 200
+    },
+    "replayMs": {
+     "last": 3.559999999590218,
+     "median": 3.389999999664724,
+     "p95": 3.559999999590218,
+     "max": 3.559999999590218,
+     "n": 4
+    },
+    "errors": 0,
+    "lastError": null
+   },
+   "vad": {
+    "enabled": true,
+    "mode": "passthrough",
+    "state": "speech",
+    "probability": 0.9997483491897583,
+    "onsets": 16,
+    "errors": 0,
+    "speechRatio": 0.7699680511182109,
+    "suppressionDuty": 0.9041533546325878,
+    "msPerChunk": {
+     "last": 0.7900000000372529,
+     "median": 0.39999999944120646,
+     "p95": 0.5849999999627471,
+     "max": 2.6850000005215406,
+     "n": 200
+    },
+    "lastTransition": {
+     "type": "start",
+     "captureIndex": 1820157
+    }
+   },
+   "latency": {
+    "algorithmicMs": 36.1875,
+    "samples": 1737,
+    "bufferMs": 24,
+    "totalMs": 60.1875,
+    "note": "algorithmic = model frame + resampler (+ padding to the slowest model when latency is constant); buffer = worker jitter buffer; excludes the browser/device I/O latency"
+   },
+   "levels": {
+    "input": {
+     "rmsDb": -26.80914174193445,
+     "peakDb": -17.925044383335415
+    },
+    "output": {
+     "rmsDb": -27.1607484298025,
+     "peakDb": -20.722987213484775
+    }
+   },
+   "worklet": {
+    "type": "worklet",
+    "n": 1852032,
+    "time": 38.602666666666664,
+    "underrunSamples": 0,
+    "underrunQuanta": 0,
+    "minLeadSamples": 768,
+    "bufferSamples": 1152,
+    "latencySamples": 1737
+   },
+   "blockMs": {
+    "last": 0.8549999995157123,
+    "median": 0.019999999552965164,
+    "p95": 1.0150000005960464,
+    "max": 28.279999999329448,
+    "n": 200
+   },
+   "missingWet": 1033417,
+   "scope": {
+    "columns": 2363,
+    "drawMs": 0.35999999940395355,
+    "levels": {
+     "in": {
+      "rms": -26.101884019980236,
+      "peak": -14.630662045468645
+     },
+     "out": {
+      "rms": -27.424588707644997,
+      "peak": -14.630662045468645
+     }
+    }
+   },
+   "settings": {
+    "enabled": true,
+    "bypass": false,
+    "attenLimDb": 100,
+    "crossfadeMs": 16,
+    "vad": {
+     "enabled": true,
+     "threshold": 0.5,
+     "negativeThreshold": null,
+     "hangoverMs": 200,
+     "preRollMs": 64,
+     "crossfadeMs": 16,
+     "lookaheadMs": 0,
+     "mode": "passthrough",
+     "attenuateDb": -12
+    }
+   }
+  },
+  {
+   "name": "VAD off 3 s",
+   "model": {
+    "id": "fastenhancer-t-48k",
+    "rate": 48000,
+    "hopMs": 10.666666666666666,
+    "running": true,
+    "framesRun": 1323,
+    "framesSkipped": 87,
+    "replays": 4,
+    "replayFrames": 18,
+    "frameMs": {
+     "last": 0.9199999999254942,
+     "median": 0.6700000008568168,
+     "p95": 0.9900000002235174,
+     "max": 5.3599999994039536,
+     "n": 200
+    },
+    "inferenceMs": {
+     "last": 0.8200000002980232,
+     "median": 0.6100000003352761,
+     "p95": 0.8899999996647239,
+     "max": 5.290000000037253,
+     "n": 200
+    },
+    "replayMs": {
+     "last": 3.559999999590218,
+     "median": 3.389999999664724,
+     "p95": 3.559999999590218,
+     "max": 3.559999999590218,
+     "n": 4
+    },
+    "errors": 0,
+    "lastError": null
+   },
+   "vad": {
+    "enabled": false,
+    "mode": "passthrough",
+    "state": "speech",
+    "probability": 0.9997483491897583,
+    "onsets": 16,
+    "errors": 0,
+    "speechRatio": 0.7699680511182109,
+    "suppressionDuty": 0.9041533546325878,
+    "msPerChunk": {
+     "last": 0.7900000000372529,
+     "median": 0.39999999944120646,
+     "p95": 0.5849999999627471,
+     "max": 2.6850000005215406,
+     "n": 200
+    },
+    "lastTransition": {
+     "type": "start",
+     "captureIndex": 1820157
+    }
+   },
+   "latency": {
+    "algorithmicMs": 36.1875,
+    "samples": 1737,
+    "bufferMs": 24,
+    "totalMs": 60.1875,
+    "note": "algorithmic = model frame + resampler (+ padding to the slowest model when latency is constant); buffer = worker jitter buffer; excludes the browser/device I/O latency"
+   },
+   "levels": {
+    "input": {
+     "rmsDb": -39.33517216506405,
+     "peakDb": -30.94841963637261
+    },
+    "output": {
+     "rmsDb": -38.271641877492385,
+     "peakDb": -29.224400501926414
+    }
+   },
+   "worklet": {
+    "type": "worklet",
+    "n": 1996416,
+    "time": 41.61066666666667,
+    "underrunSamples": 0,
+    "underrunQuanta": 0,
+    "minLeadSamples": 768,
+    "bufferSamples": 1152,
+    "latencySamples": 1737
+   },
+   "blockMs": {
+    "last": 0.9549999991431832,
+    "median": 0.02500000037252903,
+    "p95": 1.0299999993294477,
+    "max": 28.279999999329448,
+    "n": 200
+   },
+   "missingWet": 1177289,
+   "scope": {
+    "columns": 2544,
+    "drawMs": 0.31500000040978193,
+    "levels": {
+     "in": {
+      "rms": -37.34420273265473,
+      "peak": -25.922283622502952
+     },
+     "out": {
+      "rms": -36.4089439284031,
+      "peak": -24.35816534283116
+     }
+    }
+   },
+   "settings": {
+    "enabled": true,
+    "bypass": false,
+    "attenLimDb": 100,
+    "crossfadeMs": 16,
+    "vad": {
+     "enabled": false,
+     "threshold": 0.5,
+     "negativeThreshold": null,
+     "hangoverMs": 200,
+     "preRollMs": 64,
+     "crossfadeMs": 16,
+     "lookaheadMs": 0,
+     "mode": "passthrough",
+     "attenuateDb": -12
+    }
+   }
+  },
+  {
+   "name": "NS off 2 s",
+   "model": {
+    "id": "fastenhancer-t-48k",
+    "rate": 48000,
+    "hopMs": 10.666666666666666,
+    "running": false,
+    "framesRun": 1330,
+    "framesSkipped": 267,
+    "replays": 4,
+    "replayFrames": 18,
+    "frameMs": {
+     "last": 0.625,
+     "median": 0.6700000008568168,
+     "p95": 0.9900000002235174,
+     "max": 5.3599999994039536,
+     "n": 200
+    },
+    "inferenceMs": {
+     "last": 0.5699999993667006,
+     "median": 0.6100000003352761,
+     "p95": 0.8899999996647239,
+     "max": 5.290000000037253,
+     "n": 200
+    },
+    "replayMs": {
+     "last": 3.559999999590218,
+     "median": 3.389999999664724,
+     "p95": 3.559999999590218,
+     "max": 3.559999999590218,
+     "n": 4
+    },
+    "errors": 0,
+    "lastError": null
+   },
+   "vad": {
+    "enabled": true,
+    "mode": "passthrough",
+    "state": "speech",
+    "probability": 0.9978594779968262,
+    "onsets": 18,
+    "errors": 0,
+    "speechRatio": 0.7955271565495208,
+    "suppressionDuty": 0.7124600638977636,
+    "msPerChunk": {
+     "last": 0.3200000002980232,
+     "median": 0.4249999998137355,
+     "p95": 0.5800000000745058,
+     "max": 2.6850000005215406,
+     "n": 200
+    },
+    "lastTransition": {
+     "type": "start",
+     "captureIndex": 2084349
+    }
+   },
+   "latency": {
+    "algorithmicMs": 36.1875,
+    "samples": 1737,
+    "bufferMs": 24,
+    "totalMs": 60.1875,
+    "note": "algorithmic = model frame + resampler (+ padding to the slowest model when latency is constant); buffer = worker jitter buffer; excludes the browser/device I/O latency"
+   },
+   "levels": {
+    "input": {
+     "rmsDb": -33.000250560433535,
+     "peakDb": -26.845273330948878
+    },
+    "output": {
+     "rmsDb": -34.168914518613846,
+     "peakDb": -26.672126940298906
+    }
+   },
+   "worklet": {
+    "type": "worklet",
+    "n": 2092672,
+    "time": 43.616,
+    "underrunSamples": 0,
+    "underrunQuanta": 0,
+    "minLeadSamples": 768,
+    "bufferSamples": 1152,
+    "latencySamples": 1737
+   },
+   "blockMs": {
+    "last": 0.03000000026077032,
+    "median": 0.015000000596046448,
+    "p95": 0.38500000070780516,
+    "max": 28.279999999329448,
+    "n": 200
+   },
+   "missingWet": 1181384,
+   "scope": {
+    "columns": 2664,
+    "drawMs": 0.2949999999254942,
+    "levels": {
+     "in": {
+      "rms": -27.552941848453333,
+      "peak": -14.34262786396151
+     },
+     "out": {
+      "rms": -24.714860520739958,
+      "peak": -14.34262786396151
+     }
+    }
+   },
+   "settings": {
+    "enabled": false,
+    "bypass": false,
+    "attenLimDb": 100,
+    "crossfadeMs": 16,
+    "vad": {
+     "enabled": true,
+     "threshold": 0.5,
+     "negativeThreshold": null,
+     "hangoverMs": 200,
+     "preRollMs": 64,
+     "crossfadeMs": 16,
+     "lookaheadMs": 0,
+     "mode": "passthrough",
+     "attenuateDb": -12
+    }
+   }
+  },
+  {
+   "name": "final 3 s",
+   "model": {
+    "id": "fastenhancer-t-48k",
+    "rate": 48000,
+    "hopMs": 10.666666666666666,
+    "running": true,
+    "framesRun": 1577,
+    "framesSkipped": 302,
+    "replays": 7,
+    "replayFrames": 36,
+    "frameMs": {
+     "last": 0.6399999996647239,
+     "median": 0.6150000002235174,
+     "p95": 0.875,
+     "max": 18.740000000223517,
+     "n": 200
+    },
+    "inferenceMs": {
+     "last": 0.5799999991431832,
+     "median": 0.5550000006332994,
+     "p95": 0.7699999995529652,
+     "max": 18.639999999664724,
+     "n": 200
+    },
+    "replayMs": {
+     "last": 4.004999999888241,
+     "median": 3.559999999590218,
+     "p95": 4.229999999515712,
+     "max": 4.229999999515712,
+     "n": 7
+    },
+    "errors": 0,
+    "lastError": null
+   },
+   "vad": {
+    "enabled": true,
+    "mode": "passthrough",
+    "state": "speech",
+    "probability": 0.1745966672897339,
+    "onsets": 20,
+    "errors": 0,
+    "speechRatio": 0.7699680511182109,
+    "suppressionDuty": 0.6837060702875399,
+    "msPerChunk": {
+     "last": 0.33500000089406967,
+     "median": 0.3899999996647239,
+     "p95": 0.5300000002607703,
+     "max": 2.6850000005215406,
+     "n": 200
+    },
+    "lastTransition": {
+     "type": "start",
+     "captureIndex": 2207229
+    }
+   },
+   "latency": {
+    "algorithmicMs": 36.1875,
+    "samples": 1737,
+    "bufferMs": 24,
+    "totalMs": 60.1875,
+    "note": "algorithmic = model frame + resampler (+ padding to the slowest model when latency is constant); buffer = worker jitter buffer; excludes the browser/device I/O latency"
+   },
+   "levels": {
+    "input": {
+     "rmsDb": -29.606435105573983,
+     "peakDb": -24.3625444150883
+    },
+    "output": {
+     "rmsDb": -33.522021283101125,
+     "peakDb": -27.51771337567736
+    }
+   },
+   "worklet": {
+    "type": "worklet",
+    "n": 2237056,
+    "time": 46.624,
+    "underrunSamples": 0,
+    "underrunQuanta": 0,
+    "minLeadSamples": 768,
+    "bufferSamples": 1152,
+    "latencySamples": 1737
+   },
+   "blockMs": {
+    "last": 0.6549999993294477,
+    "median": 0.015000000596046448,
+    "p95": 0.909999999217689,
+    "max": 28.279999999329448,
+    "n": 200
+   },
+   "missingWet": 1307337,
+   "scope": {
+    "columns": 2845,
+    "drawMs": 0.3399999998509884,
+    "levels": {
+     "in": {
+      "rms": -35.967868939955416,
+      "peak": -26.28652075504677
+     },
+     "out": {
+      "rms": -34.8253992767961,
+      "peak": -25.44823772546847
+     }
+    }
+   },
+   "settings": {
+    "enabled": true,
+    "bypass": false,
+    "attenLimDb": 100,
+    "crossfadeMs": 16,
+    "vad": {
+     "enabled": true,
+     "threshold": 0.5,
+     "negativeThreshold": null,
+     "hangoverMs": 200,
+     "preRollMs": 64,
+     "crossfadeMs": 16,
+     "lookaheadMs": 0,
+     "mode": "passthrough",
+     "attenuateDb": -12
+    }
+   }
+  },
+  {
+   "name": "mic (fake device, clip) 5 s",
+   "model": {
+    "id": "fastenhancer-t-48k",
+    "rate": 48000,
+    "hopMs": 10.666666666666666,
+    "running": true,
+    "framesRun": 210,
+    "framesSkipped": 258,
+    "replays": 4,
+    "replayFrames": 18,
+    "frameMs": {
+     "last": 0.9199999999254942,
+     "median": 0.6150000002235174,
+     "p95": 0.8450000006705523,
+     "max": 1.900000000372529,
+     "n": 200
+    },
+    "inferenceMs": {
+     "last": 0.8000000007450581,
+     "median": 0.5549999997019768,
+     "p95": 0.7399999992921948,
+     "max": 1.1550000002607703,
+     "n": 200
+    },
+    "replayMs": {
+     "last": 5.0750000001862645,
+     "median": 3.184999999590218,
+     "p95": 5.0750000001862645,
+     "max": 5.0750000001862645,
+     "n": 4
+    },
+    "errors": 0,
+    "lastError": null
+   },
+   "vad": {
+    "enabled": true,
+    "mode": "passthrough",
+    "state": "warming",
+    "probability": 0.9874303936958313,
+    "onsets": 3,
+    "errors": 0,
+    "speechRatio": 0.4230769230769231,
+    "suppressionDuty": 0.4423076923076923,
+    "msPerChunk": {
+     "last": 0.4050000002607703,
+     "median": 0.3300000000745058,
+     "p95": 0.4249999998137355,
+     "max": 0.5400000000372529,
+     "n": 156
+    },
+    "lastTransition": {
+     "type": "start",
+     "captureIndex": 239613
+    }
+   },
+   "latency": {
+    "algorithmicMs": 36.1875,
+    "samples": 1737,
+    "bufferMs": 24,
+    "totalMs": 60.1875,
+    "note": "algorithmic = model frame + resampler (+ padding to the slowest model when latency is constant); buffer = worker jitter buffer; excludes the browser/device I/O latency"
+   },
+   "levels": {
+    "input": {
+     "rmsDb": -27.005493289008655,
+     "peakDb": -21.403549485498896
+    },
+    "output": {
+     "rmsDb": -31.02886405366008,
+     "peakDb": -24.83439873962969
+    }
+   },
+   "worklet": {
+    "type": "worklet",
+    "n": 228736,
+    "time": 5.264,
+    "underrunSamples": 0,
+    "underrunQuanta": 0,
+    "minLeadSamples": 768,
+    "bufferSamples": 1152,
+    "latencySamples": 1737
+   },
+   "blockMs": {
+    "last": 6.449999999254942,
+    "median": 0.02000000048428774,
+    "p95": 0.7399999992921948,
+    "max": 6.449999999254942,
+    "n": 200
+   },
+   "missingWet": 0,
+   "scope": {
+    "columns": 3246,
+    "drawMs": 0.3300000000745058,
+    "levels": {
+     "in": {
+      "rms": -30.324248577062875,
+      "peak": -22.102995697530122
+     },
+     "out": {
+      "rms": -29.991994333732954,
+      "peak": -22.102995697530122
+     }
+    }
+   },
+   "settings": {
+    "enabled": true,
+    "bypass": false,
+    "attenLimDb": 100,
+    "crossfadeMs": 16,
+    "vad": {
+     "enabled": true,
+     "threshold": 0.5,
+     "negativeThreshold": null,
+     "hangoverMs": 200,
+     "preRollMs": 64,
+     "crossfadeMs": 16,
+     "lookaheadMs": 0,
+     "mode": "passthrough",
+     "attenuateDb": -12
+    }
+   }
+  }
+ ],
+ "info": {
+  "type": "ready",
+  "latencySamples": 1737,
+  "model": "fastenhancer-t-48k",
+  "loaded": [
+   "fastenhancer-t-48k",
+   "fastenhancer-b-48k",
+   "gtcrn-16k",
+   "dtln-16k"
+  ],
+  "vad": true,
+  "loadMs": {
+   "fastenhancer-t-48k": 136.2,
+   "fastenhancer-b-48k": 58.7,
+   "gtcrn-16k": 262.3,
+   "dtln-16k": 69.5,
+   "silero-v6.3-16k": 36.4
+  },
+  "initMs": 662.7,
+  "memoryBytes": 15925248
+ },
+ "logs": [
+  "[warn] No available adapters.",
+  "[warn] No available adapters.",
+  "[info] [fx:page] crossOriginIsolated=true",
+  "[warn] No available adapters.",
+  "[info] [fx:page] PulseFX SDK 0.1.0 · b8ede2c+local · tract 0.23.12-pre (7585828)",
+  "[error] Failed to load resource: the server responded with a status of 404 (File not found)",
+  "[info] [fx:page] Asking for the camera…",
+  "[info] [fx:page] loading RVM MobileNetV3 fp16…",
+  "[warn] No available adapters.",
+  "[info] [fx:pulsefx-video] RVM MobileNetV3 fp16: http://127.0.0.1:8747/pulsefx-video/models/rvm_mobilenetv3_fp16.onnx [object Object]",
+  "[info] [fx:pulsefx-video] RVM MobileNetV3 fp16: not cached, downloading 7.5 MB [object Object]",
+  "[info] [fx:pulsefx-video] RVM MobileNetV3 fp16: download complete (7.5 MB) [object Object]",
+  "[info] [fx:pulsefx-video] RVM MobileNetV3 fp16: sha256 ok (84c01698…, download) [object Object]",
+  "[error] [fx:page] Error: Error: No wgpu adapter: No suitable graphics adapter found; noop support not compiled in, vulkan support not compiled in, metal support not compiled in, dx12 support not compiled in, gl support not compiled in, webgpu found no adapters",
+  "[info] [fx:page] Error: Error: No wgpu adapter: No suitable graphics adapter found; noop support not compiled in, vulkan support not compiled in, metal support not compiled in, dx12 support not compiled in, gl support not compiled in, webgpu found no adapters",
+  "[log] pulsefx-audio: running fastenhancer-t-48k, loaded fastenhancer-t-48k, fastenhancer-b-48k, gtcrn-16k, dtln-16k, init 662.7 ms, latency 60.2 ms",
+  "[error] Failed to load resource: the server responded with a status of 404 (File not found)",
+  "[log] pulsefx-audio: running fastenhancer-t-48k, loaded fastenhancer-t-48k, fastenhancer-b-48k, gtcrn-16k, dtln-16k, init 450.1 ms, latency 60.2 ms"
+ ],
+ "checks": {
+  "outputHasAudio": true,
+  "gateToggled": true,
+  "suppressAlwaysSkipsNothing": true,
+  "noUnderruns": true,
+  "scopeDrew": true,
+  "micPath": true
+ }
+}

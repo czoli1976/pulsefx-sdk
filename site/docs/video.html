@@ -3,9 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex,nofollow">
   <meta name="description" content="createVideoEffects, setModel, setBackground, overlays, options and stats.">
-  <title>Video API — FX SDK (draft)</title>
+  <title>Video API — PulseFX SDK (draft)</title>
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../css/site.css">
 </head>
@@ -13,21 +12,13 @@
   <a class="skip" href="#content">Skip to content</a>
   
 <aside class="draft-banner" role="note">
-  <p><span class="kicker">Local draft</span> <strong>Not published.</strong> This is a documentation preview on your machine. There is no public website, npm package, or CDN yet. Planned npm packages and CDN URLs below are marked <span class="badge planned">planned / not yet published</span>.</p>
-  <p><strong>Release blockers</strong> before any public release:</p>
-  <ul>
-    <li>The SDK has no root licence yet.</li>
-    <li>RVM, the default video model, is licensed <strong>GPL-3.0</strong>.</li>
-    <li>FastEnhancer (the default noise-suppression model) has a stated MIT licence for the code, but the <strong>weights licence is not stated</strong>. Its 48&nbsp;kHz training data includes CC BY-NC material.</li>
-    <li>The <strong>Tract logo</strong> prop needs written sign-off from the Tract maintainers before any public use. It is MIT OR Apache-2.0 artwork plus a trademark.</li>
-    <li><strong>Mezon-NS weights are never shipped</strong>, committed, or served.</li>
-  </ul>
+  <p><strong>PulseFX SDK 1.0.0.</strong> Tract is the inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
 </aside>
 
   <header class="top">
     <a class="brand" href="../index.html">
       <span class="mark">FX <em>SDK</em></span>
-      <span class="tag">local draft</span>
+      
     </a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
     <nav class="primary" id="primary-nav" aria-label="Site">
@@ -38,10 +29,10 @@
     </nav>
   </header>
   <div class="docs-layout" id="content"><aside class="docs-side" aria-label="Docs"><h2>Documentation</h2><a href="../docs/index.html">Docs home</a><a href="../docs/getting-started.html">Getting started</a><a href="../docs/video.html" aria-current="page">Video API</a><a href="../docs/audio.html">Audio API</a><a href="../docs/prop-packs.html">Prop packs</a><a href="../docs/models.html">Model catalogue</a><a href="../docs/hosting.html">Hosting and CDN</a><a href="../docs/browsers.html">Browser support</a></aside><div class="docs-body"><h1>Video API</h1>
-<p class="lede"><code>createVideoEffects</code> is the public entry in <code>fx-video/index.mjs</code>. It is a track-in / track-out wrapper around PixelLab’s compositor and tract-wgpu segmenter. PixelLab sources were adapted only as listed in <code>sdk/fx-video/PIXELLAB-CHANGES.md</code>.</p>
+<p class="lede"><code>createVideoEffects</code> is the public entry in <code>pulsefx-video/index.mjs</code>. It is a track-in / track-out wrapper around PixelLab’s compositor and tract-wgpu segmenter. PixelLab sources were adapted only as listed in <code>sdk/pulsefx-video/PIXELLAB-CHANGES.md</code>.</p>
 
 <h2>Create</h2>
-<pre><code>import {createVideoEffects, videoEffectsSupport} from '/fx-video/index.mjs';
+<pre><code>import {createVideoEffects, videoEffectsSupport} from '/pulsefx-video/index.mjs';
 
 const reason = videoEffectsSupport();
 if (reason) throw new Error(reason);
@@ -79,7 +70,7 @@ const fx = await createVideoEffects({
     <tr><td><code>fx.setHold</code>, <code>fx.setHarmonize</code>, <code>fx.running</code>, <code>fx.stop()</code></td><td>Hold (where supported), harmonize, lifecycle. <code>stop()</code> removes the visibility and track-ended listeners.</td></tr>
     <tr><td><code>await fx.setOverlay({bitmap|url, anchor, offset, size, opacity, blend})</code></td><td>Logo overlay. Also <code>fx.clearOverlay()</code> and <code>fx.setEnabled('overlay', bool)</code>.</td></tr>
     <tr><td><code>fx.setProp</code> / <code>fx.clearProp</code> / <code>fx.props</code></td><td>Head-locked props, including <code>audioReactive</code> on a <code>render: 'flame'</code> prop. See <a href="prop-packs.html">prop packs</a>.</td></tr>
-    <tr><td><code>fx.followAudioLevel(track, {context})</code></td><td>Drive props from an audio track’s level (typically the processed fx-audio output). Pass <code>null</code> to stop. Optional: <code>attackMs</code>, <code>releaseMs</code>, <code>floorDb</code>, <code>ceilDb</code>, <code>intervalMs</code>, <code>label</code>. Needs an <code>AudioContext</code> as <code>context</code> (or one is created).</td></tr>
+    <tr><td><code>fx.followAudioLevel(track, {context})</code></td><td>Drive props from an audio track’s level (typically the processed pulsefx-audio output). Pass <code>null</code> to stop. Optional: <code>attackMs</code>, <code>releaseMs</code>, <code>floorDb</code>, <code>ceilDb</code>, <code>intervalMs</code>, <code>label</code>. Needs an <code>AudioContext</code> as <code>context</code> (or one is created).</td></tr>
     <tr><td><code>fx.setPropLevel(level)</code></td><td>Set the 0…1 level by hand, without a track.</td></tr>
     <tr><td><code>await fx.setFaceModel(kind)</code></td><td><code>'fast'</code> (192&nbsp;px, 468 points, default) or <code>'accurate'</code> (256&nbsp;px, 478 points).</td></tr>
     <tr><td><code>fx.buildInfo()</code></td><td><code>{sdk, sdkCommit, tract, tractCommit}</code> from <code>pkg/BUILD.json</code>.</td></tr>
@@ -101,7 +92,7 @@ const fx = await createVideoEffects({
 <p>The catalogue, licences and Hugging Face URLs are on the <a href="models.html">models</a> page. <code>performance</code> in <code>models.json</code> is <code>null</code> until measured on named hardware; no estimates are stored.</p>
 
 <h2>Backends</h2>
-<p>Inference and the compositor are chosen separately (<code>sdk/fx-core/BACKENDS.md</code>). <code>auto</code> probes features and may fall back; an explicit backend that is missing throws. Probes do not read a user-agent string. PixelLab’s compositor in <code>fx-video</code> has <strong>no WebGL2 path</strong> — video effects need WebGPU. A WebGL2/CPU session exists under <code>fx-compositor/</code> and is used by the older <code>sdk/demo</code> only; it is not the full PixelLab pass set (motion warp, temporal mask hold and mask refinement are missing there).</p>
+<p>Inference and the compositor are chosen separately (<code>sdk/pulsefx-core/BACKENDS.md</code>). <code>auto</code> probes features and may fall back; an explicit backend that is missing throws. Probes do not read a user-agent string. PixelLab’s compositor in <code>pulsefx-video</code> has <strong>no WebGL2 path</strong> — video effects need WebGPU. A WebGL2/CPU session exists under <code>pulsefx-compositor/</code> and is used by the older <code>sdk/demo</code> only; it is not the full PixelLab pass set (motion warp, temporal mask hold and mask refinement are missing there).</p>
 <p>Subgroup matrices stay opt-in and off by default. The shipped <code>pixel-lab-web</code> <code>pkg/</code> was built before the <code>use_cooperative_matrices</code> export existed; that is harmless while the feature stays off.</p>
 
 <h2>Audio-reactive flame</h2>
@@ -113,8 +104,8 @@ fx.followAudioLevel(null);       // stop following
 fx.getStats().props.audio;       // {following, source, level, db, sends}
 fx.getStats().props.flame;       // {..., audio: true, level} after sensitivity, as drawn
 </code></pre>
-<p>A read-only <code>AnalyserNode</code> (<code>fx-core/audio-level.mjs</code>) taps the track; the audio pipeline is unchanged. RMS over 1024 samples is mapped from −50…−12&nbsp;dBFS to 0…1, with a 40&nbsp;ms attack and 350&nbsp;ms release, and is sent to the video worker only while a prop has <code>audioReactive.enabled</code>. <code>L = clamp(level × sensitivity, 0, 1)</code> scales the shader flame’s height, width, brightness, glow, core and embers, or the sprite-sheet fallback’s size and playback rate. At L = 0 the flame plays its normal idle loop. The pack’s flame entry (neon-abstract v1.3.0) carries the defaults, off until the app enables them.</p>
-<p>On the test page: Props → Flame → “Flame follows audio level” and “Audio sensitivity” (0.25×–4×), then Start audio. URL: <a href="/prototype/?props=flame&amp;audioFlame=1&amp;sens=150"><code>?props=flame&amp;audioFlame=1&amp;sens=150</code></a>. Full option list and response gains: <a href="prop-packs.html">prop packs</a>.</p>
+<p>A read-only <code>AnalyserNode</code> (<code>pulsefx-core/audio-level.mjs</code>) taps the track; the audio pipeline is unchanged. RMS over 1024 samples is mapped from −50…−12&nbsp;dBFS to 0…1, with a 40&nbsp;ms attack and 350&nbsp;ms release, and is sent to the video worker only while a prop has <code>audioReactive.enabled</code>. <code>L = clamp(level × sensitivity, 0, 1)</code> scales the shader flame’s height, width, brightness, glow, core and embers, or the sprite-sheet fallback’s size and playback rate. At L = 0 the flame plays its normal idle loop. The pack’s flame entry (neon-abstract v1.3.0) carries the defaults, off until the app enables them.</p>
+<p>On the test page: Props → Flame → “Flame follows audio level” and “Audio sensitivity” (0.25×–4×), then Start audio. URL: <a href="/samples/playground/?props=flame&amp;audioFlame=1&amp;sens=150"><code>?props=flame&amp;audioFlame=1&amp;sens=150</code></a>. Full option list and response gains: <a href="prop-packs.html">prop packs</a>.</p>
 <div class="callout">
   <p>The gains are design defaults, not measurements. This has not been tested on a real microphone or a real GPU.</p>
 </div>
@@ -128,7 +119,7 @@ fx.getStats().props.flame;       // {..., audio: true, level} after sensitivity,
 </ul>
 </div></div>
   <footer class="site">
-    <p>Local documentation draft for the FX SDK checkout. Not a public site. Sources: <code>sdk/README.md</code>, <code>sdk/fx-video/README.md</code>, <code>sdk/fx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
+    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
     <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
   </footer>
   <script src="../js/site.js" defer></script>

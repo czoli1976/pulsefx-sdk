@@ -1,0 +1,72 @@
+PulseFX SDK
+Copyright 2026 Ckristian Zoli
+
+This product is licensed under the Apache License, Version 2.0.
+See LICENSE. Model and weight licences are in MODEL-LICENCES.md and are
+not all Apache-2.0. In particular, Robust Video Matting weights are GPL-3.0.
+
+This NOTICE records third-party code and artwork that ship in the source tree.
+It is not a substitute for the upstream licence texts.
+
+## Tract
+
+https://github.com/sonos/tract
+Copyright the Tract authors. MIT OR Apache-2.0.
+PulseFX uses Tract as its only inference runtime (the Earshot v2 crate is the
+one approved exception). Nothing in this repository is pushed to sonos/tract.
+The CPU wasm binaries in this tree were built from sonos/tract commit
+b6734741fe97c4277a86a4b9451d8688867dc031 (30 Nov 2026). The GPU segmenter glue
+was built from the pixel-lab-web example at tract 0.23.12-pre, commit 7585828.
+
+## pixel-lab-web (GPU person segmenter)
+
+Vendored, unmodified, at sdk/vendor/pixellab/ (upstream path
+examples/pixel-lab/web in sonos/tract).
+The crate declares license = "MIT OR Apache-2.0".
+The shipped WebAssembly module and its JS glue live under sdk/pulsefx-video/pkg/
+(`pixel_lab_web.js`, `pixel_lab_web_bg.wasm`). The module is a Tract wgpu
+person segmenter (`Segmenter`). Blur, background replacement, props and paint
+are JavaScript and WGSL in this repository, not part of that wasm.
+Full upstream licence texts: https://github.com/sonos/tract/blob/main/LICENSE-MIT
+and LICENSE-APACHE. A copy of those texts is in
+sdk/vendor/pixellab/LICENSE-MIT and LICENSE-APACHE.
+
+## Tract logo prop
+
+The neon-abstract pack includes the official Tract logo as the `tract-logo`
+sticker. The artwork is from sonos/tract (MIT OR Apache-2.0). No separate logo
+licence was found in that repository, so the repository licence is the copyright
+licence used here. Apache-2.0 does not grant trademark rights. The name "tract"
+and the logo identify the Sonos open-source project.
+The owner approved keeping this prop in the public tree on 3 December 2026.
+See sdk/public/props/packs/neon-abstract/stickers/tract-logo/NOTICE.md.
+
+## DeepFilterNet port
+
+sdk/pulsefx-audio/dfn3.mjs is a JavaScript port of feature extraction, the ERB
+filterbank, the deep filter and the stage logic from libDF.
+Copyright (c) 2021 Hendrik Schröter.
+MIT OR Apache-2.0.
+https://github.com/Rikorose/DeepFilterNet (commit 7b14b895fe7fc42cab72b4a4c1e49c982bd6404b).
+
+## Earshot
+
+sdk/pulsefx-audio/earshot-wasm pins the crate earshot = 2.0.0 (pykeio/earshot).
+MIT OR Apache-2.0.
+This is the approved exception to the Tract-only rule: an optional voice
+detector compiled to its own wasm, not run through Tract.
+
+## go-mediatoolkit
+
+The adaptive voice gate and Energy VAD follow the design described in
+https://github.com/daniel-sullivan/go-mediatoolkit (vad/README.md), MIT,
+Copyright (c) 2026 Daniel Sullivan.
+No Go source was copied. The MIT text is in
+sdk/pulsefx-audio/NOTICE-THIRD-PARTY.md.
+
+## Other code
+
+MediaPipe face models are Apache-2.0, Copyright Google LLC. Provenance is in
+samples/playground/weights/face/PROVENANCE.md.
+Silero VAD weights are MIT (snakers4/silero-vad).
+Weight-by-weight notes are in MODEL-LICENCES.md.

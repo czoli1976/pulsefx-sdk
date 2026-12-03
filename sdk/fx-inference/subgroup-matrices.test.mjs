@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createDevices} from '../fx-core/host.js';
+import {createDevices} from '../pulsefx-core/host.js';
 import {subgroupDeviceFeatures, subgroupMatrixStatus, SUBGROUP_MATRIX_FEATURE} from './subgroup-matrices.mjs';
 
 const MATRIX = SUBGROUP_MATRIX_FEATURE;

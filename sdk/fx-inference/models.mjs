@@ -16,7 +16,7 @@
 import manifest from './models.json' with {type: 'json'};
 
 export const MANIFEST_URL = new URL('./models.json', import.meta.url).href;
-const WORKER_DIR = new URL('../fx-video/', import.meta.url).href;   // PixelLab's relative `url`s resolve against worker.js
+const WORKER_DIR = new URL('../pulsefx-video/', import.meta.url).href;   // PixelLab's relative `url`s resolve against worker.js
 const HF = /^https:\/\/huggingface\.co\/(.+?)\/resolve\/([0-9a-f]{40})\/(.+)$/;
 export const INPUT_MODES = Object.freeze(['fixed', 'camera']);
 export const FEATURE_VALUES = Object.freeze({

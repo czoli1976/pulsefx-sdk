@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PulseFX Playground</title>
+<style>
+  :root { --bg:#151515; --fg:#ececec; --muted:#9a9a9a; --line:#333; --accent:#6c9cf0; --panel:#1e1e1e; --warn:#e08a52; --spark:#3ddc97; --danger:#e05c5c; --purple:#b89af0; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  .app { display:grid; grid-template-rows:56px 1fr 0; grid-template-columns:1fr 340px; height:100vh; min-height:720px; }
+  select option:disabled { color:#777; }
+  header { grid-column:1/3; display:flex; align-items:center; gap:14px; padding:0 16px; border-bottom:1px solid var(--line); background:#181818; overflow-x:auto; white-space:nowrap; }
+  .brand { font-weight:700; font-size:17px; letter-spacing:.3px; }
+  .brand small { color:var(--muted); font-weight:400; font-size:11px; margin-left:6px; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg .lbl { padding:4px 8px; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.6px; border-right:1px solid var(--line); align-self:center; }
+  .seg button { background:transparent; color:var(--fg); border:0; border-right:1px solid var(--line); padding:5px 10px; font:inherit; font-size:12px; cursor:pointer; }
+  .seg button:last-child { border-right:0; }
+  .seg button.on { background:#243044; color:var(--accent); }
+  .seg button:disabled { color:#555; cursor:not-allowed; }
+  .pill { border:1px solid var(--line); border-radius:999px; padding:3px 10px; font:12px ui-monospace,monospace; color:var(--fg); }
+  .pill b { color:var(--muted); font-weight:400; margin-right:4px; }
+  .pill.na { color:#666; border-style:dashed; }
+  .spacer { flex:1; }
+  main.stage { position:relative; overflow:hidden; background:#0e0e0e; display:flex; align-items:center; justify-content:center; gap:10px; padding:12px; }
+  .view { position:relative; flex:1; height:100%; display:flex; align-items:center; justify-content:center; }
+  .view canvas, .view video { max-width:100%; max-height:100%; border-radius:10px; border:1px solid var(--line); background:#111; }
+  .view .cap { position:absolute; top:10px; left:10px; font:11px ui-monospace,monospace; background:#000a; padding:2px 8px; border-radius:6px; color:var(--muted); }
+  #rawView { display:none; }
+  .split #rawView { display:flex; }
+  .live { position:absolute; top:22px; right:24px; background:var(--danger); color:#fff; font-weight:700; font-size:11px; padding:2px 8px; border-radius:4px; letter-spacing:1px; z-index:3; }
+  .live.off { background:#444; }
+  .float { position:absolute; width:360px; background:#1b1b1bee; border:1px solid var(--line); border-radius:10px; padding:10px 12px; z-index:4; backdrop-filter:blur(4px); }
+  #videoBudget { left:22px; bottom:22px; }
+  #audioBudget { right:22px; bottom:22px; }
+  .float h3 { margin:0 0 6px; font-size:12px; text-transform:uppercase; letter-spacing:.8px; color:var(--muted); display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .bar { height:8px; background:#2a2a2a; border-radius:4px; overflow:hidden; margin:4px 0 8px; }
+  .bar i { display:block; height:100%; background:var(--spark); width:0; }
+  .bar.over i { background:var(--danger); }
+  .cards { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .card { min-width:0; background:#222; border:1px solid #2c2c2c; border-radius:8px; padding:6px 8px; }
+  .card .k { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.6px; }
+  .card .v { font:600 15px ui-monospace,monospace; }
+  .card .d { font-size:10px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card svg { width:100%; height:24px; display:block; }
+  .card svg polyline { fill:none; stroke:var(--spark); stroke-width:1.5; }
+  .src { font-size:10px; color:var(--accent); }
+  .na, .disabled { opacity:.45; }
+  .tag { display:inline-block; font-size:10px; padding:0 6px; border-radius:999px; border:1px solid #444; color:var(--muted); margin-left:6px; vertical-align:middle; white-space:nowrap; line-height:16px; text-transform:none; letter-spacing:0; font-weight:500; }
+  .float h3 .tag, .card .tag { flex:none; display:inline-flex; align-items:center; height:18px; }
+  /* compact chip in floating panel headers, text centred vertically (owner feedback) */
+  .float h3 .tag { height:16px; line-height:1; padding:0 6px; font-size:9.5px; text-transform:none; letter-spacing:0; box-sizing:border-box; }
+  .float h3 { cursor:move; user-select:none; }
+  .float h3 > span:first-child { flex:1; }
+  .float .fclose { flex:none; width:18px; height:18px; padding:0; margin-left:2px; border:1px solid #444; border-radius:4px; background:transparent; color:var(--muted); font:14px/16px system-ui,sans-serif; cursor:pointer; }
+  .float .fclose:hover { color:#fff; border-color:#888; }
+  .float { resize:both; overflow:auto; min-width:240px; min-height:80px; max-width:calc(100% - 8px); }
+  .float.dragging { opacity:.9; box-shadow:0 6px 24px #0008; }
+  #statsRestore { position:absolute; left:50%; bottom:22px; transform:translateX(-50%); z-index:5; display:none; font-size:11px; padding:3px 10px; border-radius:999px; border:1px solid #444; background:#1b1b1bee; color:var(--muted); cursor:pointer; }
+  .tag.sdk { border-color:#2f4a76; color:var(--accent); }
+  .card.dev { position:relative; }
+  .devtag { position:absolute; top:5px; right:6px; font:600 9px/14px ui-monospace,monospace; padding:0 5px; border-radius:4px; border:1px solid #2f6a46; color:#5fd08a; }
+  .devtag.none { border-color:#555; color:var(--muted); }
+  .devtag.cpu { border-color:#7a4a20; color:#e09a52; }
+  .tag.page { border-color:#5a4a20; color:#e0b252; }
+  .tag.nom { border-color:#5a2a2a; color:#e08a8a; }
+  .tag.prog { border-color:#4a3a6a; color:var(--purple); }
+  aside { border-left:1px solid var(--line); overflow-y:auto; padding:10px 14px 30px; background:#181818; grid-row:2/4; grid-column:2; }
+  aside section { border-bottom:1px solid var(--line); padding:10px 0 12px; }
+  aside h2 { font-size:12px; text-transform:uppercase; letter-spacing:.8px; color:var(--muted); margin:0 0 8px; display:flex; align-items:center; justify-content:space-between; }
+  select, input[type=text], input[type=number] { width:100%; background:#111; color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:6px 8px; font:inherit; }
+  [hidden] { display:none !important; }
+  select.switching { outline:2px dashed #e0b040; outline-offset:1px; }
+  label.row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:6px 0; font-size:13px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0; }
+  .chips button { background:#111; border:1px solid var(--line); color:var(--fg); padding:4px 10px; border-radius:999px; font:inherit; font-size:12px; cursor:pointer; }
+  .chips button.on { border-color:var(--accent); color:var(--accent); background:#1a2433; }
+  .chips button:disabled { color:#555; cursor:not-allowed; }
+  input[type=range] { width:100%; accent-color:var(--accent); }
+  .note { font-size:11px; color:var(--muted); margin:4px 0 0; }
+  .list { display:flex; flex-direction:column; gap:4px; }
+  .list label { display:flex; gap:8px; align-items:center; font-size:12px; padding:4px 6px; border:1px solid #2a2a2a; border-radius:6px; }
+  .list label.disabled { cursor:not-allowed; }
+  footer { grid-column:1; border-top:1px solid var(--line); background:#121212; padding:6px 12px; overflow-y:auto; font:11px/1.5 ui-monospace,monospace; color:var(--muted); }
+  footer .t { color:#666; margin-right:6px; }
+  footer .e { color:var(--danger); }
+  .hide { display:none !important; }
+  .switch { position:relative; width:34px; height:18px; flex:none; }
+  .switch input { opacity:0; width:0; height:0; }
+  .switch span { position:absolute; inset:0; background:#333; border-radius:999px; cursor:pointer; transition:.15s; }
+  .switch span:before { content:""; position:absolute; width:14px; height:14px; left:2px; top:2px; background:#ddd; border-radius:50%; transition:.15s; }
+  .switch input:checked + span { background:var(--accent); }
+  .switch input:checked + span:before { transform:translateX(16px); }
+  .switch input:disabled + span { opacity:.35; cursor:not-allowed; }
+  .app.logopen { grid-template-rows:56px 1fr 170px; }
+  footer#log { display:none; flex-direction:column; padding:0; overflow:hidden; }
+  .logopen footer#log { display:flex; }
+  .loghead { display:flex; align-items:center; gap:10px; padding:4px 10px; border-bottom:1px solid var(--line); background:#161616; font:11px system-ui,sans-serif; }
+  .loghead b { color:var(--fg); }
+  .loghead .seg button { padding:2px 8px; font-size:10.5px; }
+  .loghead #logLevel button[data-v=debug].on { color:#bbb; background:#2a2a2a; }
+  .loghead #logLevel button[data-v=warn].on { color:#e0b252; background:#3a3020; }
+  .loghead #logLevel button[data-v=error].on { color:var(--danger); background:#3a2020; }
+  .loghead .lbtn { background:transparent; border:1px solid var(--line); color:var(--muted); border-radius:5px; padding:1px 8px; font:inherit; cursor:pointer; }
+  #logLines { overflow-y:auto; padding:4px 12px; flex:1; min-height:0; }
+  #logLines .l { width:auto; height:auto; white-space:pre-wrap; word-break:break-word; line-height:1.5; }
+  #logLines .l .lv { display:inline-block; width:40px; text-transform:uppercase; margin-right:6px; }
+  #logLines .l .sc { color:#777; margin-right:6px; }
+  #logLines .lg-debug { color:#777; } #logLines .lg-info .lv { color:var(--accent); }
+  #logLines .lg-warn { color:#e0b252; } #logLines .lg-error { color:var(--danger); }
+  #logTab { position:fixed; left:10px; bottom:10px; z-index:20; display:flex; align-items:center; gap:6px; background:#1b1b1bee; border:1px solid #444; border-radius:8px; padding:4px 10px; color:var(--fg); font:11px ui-monospace,monospace; cursor:pointer; }
+  #logTab .lvl { border:1px solid #2f4a76; color:var(--accent); border-radius:4px; padding:0 4px; font-size:9.5px; }
+  #logTab .dot { display:inline-flex; align-items:center; gap:3px; color:var(--danger); }
+  #logTab .dot:before { content:""; width:7px; height:7px; border-radius:50%; background:var(--danger); }
+  #logTab kbd { border:1px solid #444; border-radius:3px; padding:0 4px; color:var(--muted); font-size:9.5px; }
+  .pill.gpu { border-color:#2f6a46; color:#5fd08a; } .pill.gpu.soft { border-color:#7a4a20; color:#e09a52; } .pill.gpu.none { border-color:#555; color:var(--muted); }
+  .pill.off { color:var(--muted); }
+  #viewBar { position:absolute; top:18px; left:50%; transform:translateX(-50%); z-index:6; display:flex; align-items:center; gap:8px; }
+  #viewBar .lbl2 { font:11px system-ui; color:var(--muted); text-transform:uppercase; letter-spacing:.6px; }
+  .mrow { display:flex; gap:8px; align-items:center; }
+  .mrow select { flex:1; min-width:0; }
+  .mrow .m-lab { flex:none; font-size:13px; }
+  #mState, #fxaState { flex:none; font:600 10.5px ui-monospace,monospace; border-radius:999px; padding:2px 8px; border:1px solid #555; color:var(--muted); white-space:nowrap; }
+  #mState[data-state=downloading], #fxaState[data-state=downloading] { border-color:#2f4a76; color:#7aa7ff; }
+  #mState[data-state=preparing], #mState[data-state=switching], #fxaState[data-state=preparing], #fxaState[data-state=switching], #fxaState[data-state=loading] { border-color:#7a5a20; color:#e0b252; }
+  #mState[data-state=live], #fxaState[data-state=live], #mState[data-state=ready], #fxaState[data-state=ready] { border-color:#2f6a46; color:#5fd08a; }
+  #mState[data-state=error], #fxaState[data-state=error] { border-color:#7a2a2a; color:#ff8a80; }
+  #mState[data-state=idle], #fxaState[data-state=off], #fxaState[data-state=idle] { color:var(--muted); }
+  .gpubusy { margin-top:8px; border-top:1px solid #2a2a2a; padding-top:6px; position:relative; }
+  .gpubusy .row2 { display:flex; justify-content:space-between; font:12px ui-monospace,monospace; }
+  .gpubusy .bar { height:6px; margin:4px 0 2px; } .gpubusy .bar i { background:var(--accent); }
+  .info { width:15px; height:15px; padding:0; border-radius:50%; border:1px solid #555; background:transparent; color:var(--muted); font:600 10px/13px system-ui; cursor:pointer; margin-left:4px; vertical-align:middle; }
+  .gpubusy .info:hover + .tipbox, .tipbox.open { display:block !important; }
+  .tipbox { display:none; position:absolute; bottom:100%; left:0; right:0; margin-bottom:6px; background:#222; border:1px solid #444; border-radius:8px; padding:8px 10px; font:11px/1.45 system-ui,sans-serif; color:var(--fg); z-index:9; }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <span class="brand">PulseFX Playground<small id="ver">0.1.0</small></span>
+    <span class="pill gpu" id="pGpu" title="Inference (tract-wgpu) and compositing both run on WebGPU"><b>GPU</b>WebGPU</span>
+    <span class="pill" id="pFps"><b>FPS</b>—</span>
+    <span class="pill" id="pFrame"><b>frame</b>—</span>
+    <span class="pill" id="pInf"><b>mask</b>—</span>
+    <span class="pill off" id="pAudio" title="Audio processing is off"><b>audio</b>off</span>
+    <span class="spacer"></span>
+    <div class="seg" id="panelSeg"><button data-v="stats" class="on">STATS</button><button data-v="video" class="on">VIDEO</button><button data-v="audio" class="on">AUDIO</button></div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div id="viewBar"><span class="lbl2">View</span><div class="seg" id="viewSeg"><button data-v="composited" class="on">COMPOSITED</button><button data-v="split">SIDE BY SIDE</button><button data-v="mask">MASK (ALPHA)</button></div></div>
+    <span class="live off" id="liveBadge">STOPPED</span>
+    <span class="cap" id="captureChip" style="position:absolute;top:22px;left:24px;z-index:3;font:600 12px ui-monospace,monospace;background:#000b;padding:2px 8px;border-radius:6px;color:var(--fg)"></span>
+    <div class="view" id="rawView"><video id="cam" muted playsinline></video><span class="cap">raw source</span></div>
+    <div class="view" id="outView"><canvas id="out" width="1280" height="720"></canvas><video id="bypass" muted playsinline style="display:none;width:100%;height:100%;object-fit:contain"></video><span class="cap" id="outCap">processed</span></div>
+    <video id="bgVideo" muted loop playsinline preload="auto" style="display:none"></video>
+
+    <div class="float" id="videoBudget">
+      <h3><span>Video budget</span><span class="tag sdk" title="pulsefx-core inspector over pulsefx-video events">pulsefx-core · pulsefx-video</span><button class="fclose" title="Close panel" aria-label="Close panel">×</button></h3>
+      <div style="display:flex;justify-content:space-between;font:12px ui-monospace,monospace"><span>frame budget</span><span id="budgetText">—</span></div>
+      <div class="bar" id="budgetBar"><i></i></div>
+      <div class="cards">
+        <div class="card"><div class="k">Ingest</div><div class="v" id="vIngest">—</div><div class="d" id="dIngest"></div><svg viewBox="0 0 120 36" preserveAspectRatio="none"><polyline id="sIngest"/></svg></div>
+        <div class="card dev"><span class="devtag" id="infDev" title="Where mask inference runs: WebGPU, or CPU when WebGPU is a software fallback adapter">WebGPU</span><div class="k">Mask inference</div><div class="v" id="vInf">—</div><div class="d" id="dInf"></div><svg viewBox="0 0 120 36" preserveAspectRatio="none"><polyline id="sInf"/></svg></div>
+        <div class="card dev"><span class="devtag" id="compDev" title="Compositor API: WebGPU only (no WebGL2 path)">WebGPU</span><div class="k">Compositing</div><div class="v" id="vComp">—</div><div class="d" id="dComp"></div><svg viewBox="0 0 120 36" preserveAspectRatio="none"><polyline id="sComp"/></svg></div>
+        <div class="card"><div class="k">Output</div><div class="v" id="vOut">—</div><div class="d" id="dOut"></div><svg viewBox="0 0 120 36" preserveAspectRatio="none"><polyline id="sOut"/></svg></div>
+      </div>
+      <div class="note" id="presenterLine">pulsefx-video: —</div>
+      <div class="note" id="planLine">gpu: —</div>
+      <div class="gpubusy">
+        <div class="row2"><span>gpu busy (compositor)<button class="info" id="gpuInfo" title="" aria-label="About gpu busy">i</button><span class="tipbox" id="gpuTip"><b>GPU busy, compositor queue.</b> The share of the last second in which at least one composited frame had been submitted to the GPU and had not finished yet (queue.submit → onSubmittedWorkDone for each frame, overlaps counted once). Measured from real per-frame timings, not estimated. It includes the time a frame waits in the GPU queue (behind mask inference when the device is shared), so it is an upper bound on compositor work, not total GPU utilisation. Mask inference on its own is not counted. WebGPU timestamp queries are not available here (tract creates the device without them).</span></span><span id="gpuBusyText">—</span></div>
+        <div class="bar" id="gpuBusyBar"><i></i></div>
+      </div>
+    </div>
+
+    <button id="statsRestore" title="Show the closed stats panels again">Show stats panels</button>
+    <div class="float" id="audioBudget">
+      <h3><span>Audio budget</span><span class="tag off" style="display:inline-flex;align-items:center;gap:4px"><i style="width:6px;height:6px;border-radius:50%;background:#666;display:inline-block"></i>off</span><button class="fclose" title="Close panel" aria-label="Close panel">×</button></h3>
+      <div class="note">Audio processing is off.</div>
+    </div>
+  </main>
+
+  <footer id="log">
+    <div class="loghead"><b>Log</b><div class="seg" id="logLevel"><button data-v="debug">DEBUG</button><button data-v="info" class="on">INFO</button><button data-v="warn">WARN</button><button data-v="error">ERROR</button></div><span id="logCount" style="color:var(--muted)">0 of 0 lines</span><span class="spacer"></span><button class="lbtn" id="logClear">Clear</button><button class="lbtn" id="logHide" title="Hide the log (L or `)">▾ Hide</button></div>
+    <div id="logLines"></div>
+  </footer>
+  <button id="logTab" title="Show the log (L or `)">&gt;_ Log <span class="lvl" id="logTabLevel">INFO</span><span class="dot" id="logTabErr" hidden><span id="logTabErrN">0</span></span><kbd>L</kbd></button>
+
+  <aside>
+    <section>
+      <h2>Source <span class="tag page">page-side (camera stays app-side)</span></h2>
+      <select id="source"></select>
+      <div class="chips" id="resChips"></div>
+      <p class="note" id="resHint">Applied on the next Start.</p>
+      <button id="startStop" class="on" style="width:100%;margin:6px 0;background:#111;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px;font:inherit;cursor:pointer">Start camera</button>
+      <p class="note" id="negotiated" style="font-family:ui-monospace,monospace">Negotiated —</p>
+      <label class="row">Effects on <span class="switch"><input type="checkbox" id="effects" checked><span></span></span></label>
+      <p class="note">Page-side bypass: shows the raw track in the processed tile; the SDK keeps processing.</p>
+    </section>
+    <section>
+      <h2>Segmentation model</h2>
+      <div class="mrow"><select id="model"></select><span id="mState" data-state="idle"><span></span>Idle</span></div>
+      <div class="bar" id="dlBar" hidden><i></i></div>
+      <label class="row">fp16 body <span class="switch"><input type="checkbox" id="f16"><span></span></span></label>
+      <label class="row">Shared GPU device <span class="switch"><input type="checkbox" id="shared"><span></span></span></label>
+      <label class="row">Cooperative matrices <span class="switch"><input type="checkbox" id="coop"><span></span></span></label>
+      <p class="note" id="modelNote">Models download once and are cached in the browser.</p>
+      <p class="note" id="modelHidden"></p>
+    </section>
+    <section>
+      <h2>Background effect</h2>
+      <div class="chips" id="bgChips">
+        <button data-v="blur" class="on">Blur</button><button data-v="colour">Solid colour</button><button data-v="media">Media</button>
+      </div>
+      <div id="blurBox"><div class="chips" id="blurPresets"><button data-v="low">Low</button><button data-v="high" class="on">High</button><button data-v="custom">Custom</button></div>
+        <label class="row" id="strengthRow" hidden>Strength <input type="range" id="blurStrength" min="0" max="100" value="50" style="width:55%"><span id="strengthVal" style="font:12px ui-monospace,monospace;width:26px;text-align:right">50</span></label>
+        <p class="note" id="blurNote">Background is blurred on the GPU. Low and High are fixed presets; Custom sets the strength.</p></div>
+      <div id="colorBox" class="hide"><label class="row">Colour <input type="color" id="colour" value="#447a76"></label></div>
+      <div id="mediaBox" class="hide"><select id="media">
+        <optgroup label="IMAGES"><option value="img:beach">Beach</option><option value="img:conference">Conference</option><option value="img:library">Library</option><option value="img:mountains">Mountains</option><option value="img:sonos">Sonos</option></optgroup>
+        <optgroup label="VIDEO"><option value="vid:14380224_1280_720_24fps.mp4">Blue swirl</option><option value="vid:14414003_1280_720_24fps.mp4">Dynamic green</option></optgroup>
+      </select></div>
+      <label class="row" id="harmRow">Harmonise colours <span class="switch"><input type="checkbox" id="harmonize"><span></span></span></label>
+      <label class="row" id="refineRow">Smooth mask edges <span class="switch"><input type="checkbox" id="refine"><span></span></span></label>
+      <label class="row" id="holdRow">Hold uncertain mask <span class="switch"><input type="checkbox" id="hold" checked><span></span></span></label>
+      <label class="row">Move mask with camera <span class="switch"><input type="checkbox" id="motion"><span></span></span></label>
+      <p class="note">All options apply live.</p>
+    </section>
+    <section>
+      <h2>Logo overlay</h2>
+      <label class="row">Show logo <span class="switch"><input type="checkbox" id="ovOn"><span></span></span></label>
+      <div id="ovBody" class="disabled">
+        <label class="row">Logo <select id="ovLogo" style="width:62%"><option value="placeholder">FX placeholder (PNG, alpha)</option><option value="sonos">sonos.jpg (opaque)</option></select></label>
+        <label class="row">Blend <span class="seg" id="ovBlend"><button data-v="alpha" class="on">Alpha</button><button data-v="multiply">Multiply</button><button data-v="soft-light">Soft light</button></span></label>
+        <label class="row">Anchor <select id="ovAnchor" style="width:62%"></select></label>
+        <label class="row">Size <input type="range" id="ovSize" min="16" max="200" value="48" style="width:50%"><span id="ovSizeVal" style="font:12px ui-monospace,monospace;width:46px;text-align:right">48 px</span></label>
+        <label class="row">Opacity <input type="range" id="ovOpacity" min="0" max="100" value="100" style="width:50%"><span id="ovOpacityVal" style="font:12px ui-monospace,monospace;width:46px;text-align:right">100%</span></label>
+      </div>
+      <p class="note" id="ovNote">Drawn on the GPU as the last pass, on every output frame. Defaults (bottom-left, 16 px margin, 48 px tall, opacity 100%, alpha) are placeholders from the earlier logo mockup.</p>
+    </section>
+    <section>
+      <h2>Props <span class="tag">test page</span></h2>
+      <label class="row">Show props <span class="switch"><input type="checkbox" id="prOn"><span></span></span></label>
+      <div id="prBody" class="disabled">
+        <label class="row">Prop <select id="prPick" style="width:62%">
+          <optgroup label="2D STICKER (increment 1)"><option value="party-hat">Party hat</option><option value="star-glasses">Star glasses</option><option value="moustache">Moustache</option></optgroup>
+          <optgroup label="3D MESH (increment 2)"><option value="crown">Crown (crown.glb)</option><option value="glasses">Glasses (glasses.glb)</option></optgroup>
+          <optgroup label="CLOWN (makeup + 3D nose + 3D wig)"><option value="clown">Clown</option></optgroup>
+          <optgroup label="ANGINE DE POITRINE"><option value="angine-white">Angine de Poitrine: White (Khn)</option><option value="angine-black">Angine de Poitrine: Black (Klek)</option></optgroup>
+          <optgroup id="prPackGroup" label="NEON-ABSTRACT PACK (loading props.json…)"></optgroup>
+        </select></label>
+        <p class="note" id="prPackNote" style="margin:2px 0 6px">Pack: public/props/packs/neon-abstract/props.json, loaded with loadPropPack().</p>
+        <label class="row">Scale <input type="range" id="prScale" min="40" max="200" value="100" style="width:50%"><span id="prScaleVal" style="font:12px ui-monospace,monospace;width:46px;text-align:right">100%</span></label>
+        <label class="row">Offset down/up <input type="range" id="prOffY" min="-50" max="50" value="0" style="width:50%"><span id="prOffYVal" style="font:12px ui-monospace,monospace;width:46px;text-align:right">0</span></label>
+        <label class="row" id="prBehindRow" title="3D props: hidden where the person mask covers them (shoulders, raised hands), except over the head, so a wig stays on the head. Uses the mask the compositor already has: no extra model.">Behind the person <span class="tag">3D props</span> <span class="switch"><input type="checkbox" id="prBehind" checked><span></span></span></label>
+        <div id="clownBox" class="disabled">
+          <label class="row" title="One UV texture (white base, red smile, blue eye diamonds, magenta cheeks) on the live face landmark mesh: it deforms with the face and the smile follows the mouth.">Clown makeup <span class="tag">face paint</span> <span class="switch"><input type="checkbox" id="clMakeup" checked><span></span></span></label>
+          <label class="row" title="Glossy red 3D ball on the nose tip (landmark 1); turns and scales with the head.">Clown nose <span class="tag">3D</span> <span class="switch"><input type="checkbox" id="clNose" checked><span></span></span></label>
+          <label class="row" title="Rainbow curly 3D wig (clown-wig.glb) on the head; hidden by the face, and behind the person when that switch is on.">Clown hair <span class="tag">3D wig</span> <span class="switch"><input type="checkbox" id="clHair" checked><span></span></span></label>
+        </div>
+        <label class="row" id="prAudioRow" title="The flame's height, brightness, core and embers follow the level of the processed call audio (pulsefx-audio output track, read with an AnalyserNode that is not routed anywhere: the audio is unchanged). Quiet = the normal idle flame. The sprite-sheet fallback grows and plays faster instead.">Flame follows audio level <span class="switch"><input type="checkbox" id="prAudio"><span></span></span></label>
+        <label class="row" id="prSensRow" title="Multiplies the measured level (−50…−12 dBFS mapped to 0…1, 40 ms attack, 350 ms release) before it drives the flame.">Audio sensitivity <input type="range" id="prSens" min="25" max="400" step="5" value="100" style="width:50%"><span id="prSensVal" style="font:12px ui-monospace,monospace;width:46px;text-align:right">1.00×</span></label>
+        <p class="note" id="prAudioNote" style="margin:2px 0 6px">Pick the Flame to use this.</p>
+        <label class="row disabled">Props on the palm (hand tracking) <span class="tag nom">dropped</span> <span class="switch"><input type="checkbox" disabled><span></span></span></label>
+      </div>
+      <label class="row">Show face landmarks <span class="tag">debug</span> <span class="switch"><input type="checkbox" id="prDebug"><span></span></span></label>
+      <label class="row">Landmarker <select id="prModel" style="width:62%"><option value="fast">Fast (192 px, about 3x quicker)</option><option value="accurate">Accurate (256 px)</option></select></label>
+      <p class="note" id="prNote">Face tracking: BlazeFace short-range + a float32 face landmarker (Landmarker row) on tract wasm CPU in its own worker, on every camera frame while the head moves and every 2nd when it is still, One Euro smoothing. Props are drawn on the GPU before the logo. Offset moves the prop up (+) or down (−), in face widths for stickers and centimetres for 3D props. Show face landmarks draws the tracked landmarks (dots), the face box (white), the landmarker crop (cyan) and the anchors (rings) over the output.</p>
+      <p class="note" id="prStats">props: —</p>
+    </section>
+    <section>
+      <h2>Provider <span class="tag nom">fx-adapters: backlog</span></h2>
+      <select id="provider">
+        <option value="loopback" selected>Local loopback (this page)</option>
+        <option value="livekit" disabled>LiveKit — TrackProcessor (not on main)</option>
+        <option value="vonage" disabled>Vonage — MediaProcessorConnector (not on main)</option>
+        <option value="twilio" disabled>Twilio — addProcessor (not on main)</option>
+        <option value="agora" disabled>Agora — extension (maybe/later)</option>
+      </select>
+      <p class="note">No connection is made to any provider.</p>
+    </section>
+    <!-- pulsefx-audio:begin (audio worker; owned by audio-panel.js, see CHANGES-BATCH.md "Audio") -->
+    <section id="fxAudioSection"><h2>Audio · noise suppression</h2><p class="note">Loading pulsefx-audio panel…</p></section>
+    <!-- pulsefx-audio:end -->
+  </aside>
+</div>
+<script>
+/* PixelLab's loader asks for pixel_lab_web_bg.wasm. Git stores that file as 20 MiB parts.
+   Serve the joined bytes from the parts so a static host does not need the reassembled file. */
+(() => {
+  const orig = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    if (url.includes('pixel_lab_web_bg.wasm') && !url.includes('.part.') && !url.includes('.sha256') && !url.includes('.d.ts')) {
+      const [a, b] = await Promise.all([orig(url + '.part.00'), orig(url + '.part.01')]);
+      if (a.ok && b.ok) {
+        const ba = new Uint8Array(await a.arrayBuffer());
+        const bb = new Uint8Array(await b.arrayBuffer());
+        const out = new Uint8Array(ba.length + bb.length);
+        out.set(ba, 0); out.set(bb, ba.length);
+        return new Response(out, {status: 200, headers: {'Content-Type': 'application/wasm'}});
+      }
+    }
+    return orig(input, init);
+  };
+})();
+</script>
+<!-- Bump ?v= when Safari on iPhone sticks to an old module/worker (Website Data clear not needed). -->
+<script type="module" src="./js/app.js?v=20261201-angine4"></script>
+<script>
+/* Mask device indicator: tract-wgpu requires every op on the GPU (worker throws on CPU fallback),
+   so it reads CPU only when the WebGPU adapter itself is a software/CPU fallback (e.g. SwiftShader, llvmpipe). */
+(async () => {
+  const el = document.getElementById('infDev'); if (!el) return;
+  const set = (cpu, why) => { el.textContent = cpu ? 'CPU' : 'WebGPU'; el.classList.toggle('cpu', cpu); if (why) el.title = why; };
+  try {
+    const a = await navigator.gpu?.requestAdapter?.();
+    if (!a) { set(true, 'No WebGPU adapter: no GPU inference available'); const pill = document.getElementById('pGpu'); if (pill) { pill.classList.add('none'); pill.lastChild.textContent = 'none'; } return; }
+    const info = a.info || (a.requestAdapterInfo ? await a.requestAdapterInfo() : {});
+    const txt = [info.vendor, info.architecture, info.device, info.description].join(' ').toLowerCase();
+    const soft = a.isFallbackAdapter === true || info.isFallbackAdapter === true || /swiftshader|llvmpipe|lavapipe|software|warp/.test(txt);
+    set(soft, (soft ? 'CPU: WebGPU software fallback adapter' : 'WebGPU: hardware adapter') + (txt.trim() ? ' (' + txt.trim() + ')' : ''));
+    const pill = document.getElementById('pGpu');
+    if (pill) { pill.classList.toggle('soft', soft); pill.lastChild.textContent = soft ? 'WebGPU (software)' : 'WebGPU'; pill.title = el.title; }
+    if (/^(localhost|127\.0\.0\.1|\[?::1\]?)$/.test(location.hostname) && window.__fx) window.__fx.adapter = {soft, info: txt.trim()};
+  } catch (e) { set(true, 'WebGPU unavailable: ' + e); }
+})();
+</script>
+<script>
+/* Stats panels: drag by the header, close with ×, restore with the "Show stats panels" pill. */
+(() => {
+  const panels = [...document.querySelectorAll('.float')];
+  const restore = document.getElementById('statsRestore');
+  const sync = () => { restore.style.display = panels.some(p => p.style.display === 'none') ? 'block' : 'none'; };
+  restore.onclick = () => { panels.forEach(p => p.style.display = ''); sync(); };
+  for (const p of panels) {
+    const h = p.querySelector('h3'), x = p.querySelector('.fclose');
+    x.addEventListener('pointerdown', e => e.stopPropagation());
+    x.onclick = () => { p.style.display = 'none'; sync(); };
+    h.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      const par = p.offsetParent || document.body, pr = par.getBoundingClientRect(), r = p.getBoundingClientRect();
+      const dx = e.clientX - r.left, dy = e.clientY - r.top;
+      Object.assign(p.style, {left: (r.left - pr.left) + 'px', top: (r.top - pr.top) + 'px', right: 'auto', bottom: 'auto'});
+      p.classList.add('dragging'); h.setPointerCapture(e.pointerId);
+      const move = ev => {
+        const nx = Math.max(0, Math.min(pr.width - r.width, ev.clientX - pr.left - dx));
+        const ny = Math.max(0, Math.min(pr.height - r.height, ev.clientY - pr.top - dy));
+        p.style.left = nx + 'px'; p.style.top = ny + 'px';
+      };
+      const up = () => { p.classList.remove('dragging'); h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); };
+      h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+      e.preventDefault();
+    });
+  }
+})();
+</script>
+<script>
+/* Compositor API indicator: pulsefx-video's compositor uses canvas.getContext('webgpu') only; it has no WebGL2 path. */
+(async () => {
+  const el = document.getElementById('compDev'); if (!el) return;
+  let ok = false; try { ok = !!(await navigator.gpu?.requestAdapter?.()); } catch {}
+  if (!ok) { el.textContent = 'no WebGPU'; el.classList.add('none'); el.title = 'No WebGPU adapter: the compositor cannot run (it has no WebGL2 fallback)'; }
+})();
+</script>
+<script>
+/* Stats cards: hover any cut-off label or value to see its full text. */
+document.addEventListener('mouseover', e => {
+  const el = e.target.closest?.('.float .card .k, .float .card .v, .float .card .d, .float .card *');
+  if (!el || el.tagName === 'svg' || el.closest('svg')) return;
+  const cut = el.scrollWidth > el.clientWidth + 1;
+  if (cut) { if (!el.dataset.ownTitle) el.title = el.textContent.trim(); }
+  else if (!el.dataset.ownTitle && el.title === el.textContent.trim()) el.removeAttribute('title');
+});
+document.querySelectorAll('.float [title]').forEach(n => n.dataset.ownTitle = '1');
+</script>
+<script src="js/side-handle.js"></script>
+<!-- pulsefx-audio:begin -->
+<script type="module" src="./js/audio-panel.js?v=20261130-f16acc"></script>
+<!-- pulsefx-audio:end -->
+</body>
+</html>

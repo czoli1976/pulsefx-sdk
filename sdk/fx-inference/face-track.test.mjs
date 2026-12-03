@@ -4,7 +4,7 @@ import {readFileSync, existsSync} from 'node:fs';
 import * as FT from './face-track.mjs';
 
 const root = new URL('../../', import.meta.url);
-const objText = () => readFileSync(new URL('prototype/weights/face/canonical_face_model.obj', root), 'utf8');
+const objText = () => readFileSync(new URL('samples/playground/weights/face/canonical_face_model.obj', root), 'utf8');
 
 test('BlazeFace anchors: 896 centres, 16x16x2 then 8x8x6', () => {
   const a = FT.blazeAnchors();
@@ -27,13 +27,13 @@ test('decodeBest picks the best score above threshold; crop maps back through th
   assert.equal(FT.decodeBest(reg, new Float32Array(896).fill(-10), anchors), null);
 });
 
-test('parseObj: canonical face model is 468 vertices / 898 triangles', {skip: !existsSync(new URL('prototype/weights/face/canonical_face_model.obj', root))}, () => {
+test('parseObj: canonical face model is 468 vertices / 898 triangles', {skip: !existsSync(new URL('samples/playground/weights/face/canonical_face_model.obj', root))}, () => {
   const m = FT.parseObj(objText());
   assert.equal(m.vertices.length, 468 * 3); assert.equal(m.triangles.length, 898 * 3);
   assert.ok(m.vertices[1 * 3 + 2] > 7, 'nose tip is in front (z toward the camera)');
 });
 
-test('solvePnP recovers a known head pose from projected canonical landmarks (frontal start, and warm start)', {skip: !existsSync(new URL('prototype/weights/face/canonical_face_model.obj', root))}, () => {
+test('solvePnP recovers a known head pose from projected canonical landmarks (frontal start, and warm start)', {skip: !existsSync(new URL('samples/playground/weights/face/canonical_face_model.obj', root))}, () => {
   const m = FT.parseObj(objText());
   const pts = FT.posePoints(m.vertices);
   const truth = [Math.PI + 0.15, 0.3, -0.1, 3, -2, 70];

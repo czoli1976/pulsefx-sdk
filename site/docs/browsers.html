@@ -3,9 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex,nofollow">
-  <meta name="description" content="WebGPU, AudioContext and browser workarounds for the FX SDK. What has been walked, and what has not.">
-  <title>Browser support — FX SDK (draft)</title>
+  <meta name="description" content="WebGPU, AudioContext and browser workarounds for the PulseFX SDK. What has been walked, and what has not.">
+  <title>Browser support — PulseFX SDK (draft)</title>
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../css/site.css">
 </head>
@@ -13,21 +12,13 @@
   <a class="skip" href="#content">Skip to content</a>
   
 <aside class="draft-banner" role="note">
-  <p><span class="kicker">Local draft</span> <strong>Not published.</strong> This is a documentation preview on your machine. There is no public website, npm package, or CDN yet. Planned npm packages and CDN URLs below are marked <span class="badge planned">planned / not yet published</span>.</p>
-  <p><strong>Release blockers</strong> before any public release:</p>
-  <ul>
-    <li>The SDK has no root licence yet.</li>
-    <li>RVM, the default video model, is licensed <strong>GPL-3.0</strong>.</li>
-    <li>FastEnhancer (the default noise-suppression model) has a stated MIT licence for the code, but the <strong>weights licence is not stated</strong>. Its 48&nbsp;kHz training data includes CC BY-NC material.</li>
-    <li>The <strong>Tract logo</strong> prop needs written sign-off from the Tract maintainers before any public use. It is MIT OR Apache-2.0 artwork plus a trademark.</li>
-    <li><strong>Mezon-NS weights are never shipped</strong>, committed, or served.</li>
-  </ul>
+  <p><strong>PulseFX SDK 1.0.0.</strong> Tract is the inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
 </aside>
 
   <header class="top">
     <a class="brand" href="../index.html">
       <span class="mark">FX <em>SDK</em></span>
-      <span class="tag">local draft</span>
+      
     </a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
     <nav class="primary" id="primary-nav" aria-label="Site">
@@ -43,7 +34,7 @@
 <h2>What video requires</h2>
 <p><code>videoEffectsSupport()</code> returns a reason string, or an empty string if the browser looks usable. <code>createVideoEffects</code> throws that reason when it is not empty. The checks are:</p>
 <ul class="compact">
-  <li><code>navigator.gpu</code> — WebGPU, which the compositor and tract-wgpu need. There is no WebGL2 path in <code>fx-video</code>.</li>
+  <li><code>navigator.gpu</code> — WebGPU, which the compositor and tract-wgpu need. There is no WebGL2 path in <code>pulsefx-video</code>.</li>
   <li><code>Worker</code> and <code>HTMLCanvasElement.prototype.transferControlToOffscreen</code> — OffscreenCanvas in workers.</li>
   <li><code>HTMLVideoElement.prototype.requestVideoFrameCallback</code> — the frame pump.</li>
 </ul>
@@ -56,7 +47,7 @@
   <li>AudioWorklet, plus Workers and wasm SIMD (the Tract audio and face path).</li>
 </ul>
 
-<h2>Workarounds already in fx-core</h2>
+<h2>Workarounds already in pulsefx-core</h2>
 <p>These live in the code and are covered by unit tests. They are not implied by a user-agent check unless the workaround itself is Firefox’s completion timer. Details: <code>sdk/COMPATIBILITY.md</code>.</p>
 <div class="table-wrap"><table>
   <thead><tr><th>Workaround</th><th>Chrome</th><th>Firefox</th><th>Safari</th></tr></thead>
@@ -67,7 +58,7 @@
     <tr><td>Subgroup matrices</td><td>Off unless requested and the adapter reports them. A Chrome UA does not turn them on.</td><td>Off unless the adapter reports the features.</td><td>No support. Missing features are a silent fallback.</td></tr>
   </tbody>
 </table></div>
-<p>WebGL2 and the CPU wasm path do not create a WebGPU device, so they do not start a completion poll. Those paths are not what <code>fx-video</code> uses.</p>
+<p>WebGL2 and the CPU wasm path do not create a WebGPU device, so they do not start a completion poll. Those paths are not what <code>pulsefx-video</code> uses.</p>
 
 <h2>What has not been walked</h2>
 <ul class="compact">
@@ -79,7 +70,7 @@
 <p>PixelLab itself has been used in Chrome, Firefox and Safari, and the SDK should remain that broad. Until this checkout is walked on Firefox and Safari, treat those two as intended, not verified.</p>
 </div></div>
   <footer class="site">
-    <p>Local documentation draft for the FX SDK checkout. Not a public site. Sources: <code>sdk/README.md</code>, <code>sdk/fx-video/README.md</code>, <code>sdk/fx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
+    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
     <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
   </footer>
   <script src="../js/site.js" defer></script>

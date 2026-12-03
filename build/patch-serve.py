@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimally patch prototype/serve.py so /site/ is served from <checkout>/site/.
+"""Minimally patch samples/playground/serve.py so /site/ is served from <checkout>/site/.
 Does not touch SDK or PixelLab code. Idempotent.
 """
 import os, shutil, sys
@@ -14,10 +14,10 @@ def patch(serve_py):
         shutil.copy2(serve_py, bak)
         print('backup', bak)
 
-    old_here = "HERE = os.path.dirname(os.path.abspath(__file__))\nSDK = os.environ.get('FX_SDK_ROOT', '/workspace/fx-sdk-main')\n"
+    old_here = "HERE = os.path.dirname(os.path.abspath(__file__))\nSDK = os.environ.get('FX_SDK_ROOT', './sdk')\n"
     new_here = (
         "HERE = os.path.dirname(os.path.abspath(__file__))\n"
-        "SDK = os.environ.get('FX_SDK_ROOT', '/workspace/fx-sdk-main')\n"
+        "SDK = os.environ.get('FX_SDK_ROOT', './sdk')\n"
         "ROOT = os.path.dirname(HERE)  # checkout root (…/fx-sdk-handoff or …/fx-demo3)\n"
         "SITE = os.path.join(ROOT, 'site')  # local docs/demo draft; not published\n"
     )
@@ -43,11 +43,11 @@ def patch(serve_py):
 
     old_get = (
         "        if p in ('/', '/.'):\n"
-        "            self.send_response(302); self.send_header('Location', '/prototype/'); self.end_headers(); return\n"
+        "            self.send_response(302); self.send_header('Location', '/samples/playground/'); self.end_headers(); return\n"
     )
     new_get = (
         "        if p in ('/', '/.'):\n"
-        "            self.send_response(302); self.send_header('Location', '/prototype/'); self.end_headers(); return\n"
+        "            self.send_response(302); self.send_header('Location', '/samples/playground/'); self.end_headers(); return\n"
         "        if p == '/site':\n"
         "            self.send_response(302); self.send_header('Location', '/site/'); self.end_headers(); return\n"
     )
@@ -55,8 +55,8 @@ def patch(serve_py):
     # SimpleHTTPRequestHandler already adds the trailing slash for directories.
 
     # mention the site in the docstring
-    old_doc = "- /prototype/...  -> this folder (the page, backgrounds incl. video, segmentation weights)\n- everything else -> the fx-sdk main checkout"
-    new_doc = "- /prototype/...  -> this folder (the page, backgrounds incl. video, segmentation weights)\n- /site/...       -> <checkout>/site (local docs/demo draft; not published)\n- everything else -> the fx-sdk main checkout"
+    old_doc = "- /samples/playground/...  -> this folder (the page, backgrounds incl. video, segmentation weights)\n- everything else -> the fx-sdk main checkout"
+    new_doc = "- /samples/playground/...  -> this folder (the page, backgrounds incl. video, segmentation weights)\n- /site/...       -> <checkout>/site (local docs/demo draft; not published)\n- everything else -> the fx-sdk main checkout"
     if old_doc in text:
         text = text.replace(old_doc, new_doc, 1)
 
@@ -71,13 +71,13 @@ def patch_run_sh(run_sh):
     text = open(run_sh, encoding='utf-8').read()
     if 'docs draft' in text or '/site/' in text and 'echo' in text:
         # avoid double-patch: look for the exact new echo
-        if 'FX SDK docs draft' in text:
+        if 'PulseFX SDK docs draft' in text:
             print('run.sh already mentions the site', run_sh)
             return False
-    old = 'echo "FX SDK test page: http://localhost:$PORT/prototype/   (FX_SDK_ROOT=$FX_SDK_ROOT)"\n'
+    old = 'echo "PulseFX SDK test page: http://localhost:$PORT/samples/playground/   (FX_SDK_ROOT=$FX_SDK_ROOT)"\n'
     new = (
-        'echo "FX SDK test page:  http://localhost:$PORT/prototype/   (FX_SDK_ROOT=$FX_SDK_ROOT)"\n'
-        'echo "FX SDK docs draft: http://localhost:$PORT/site/"\n'
+        'echo "PulseFX SDK test page:  http://localhost:$PORT/samples/playground/   (FX_SDK_ROOT=$FX_SDK_ROOT)"\n'
+        'echo "PulseFX SDK docs draft: http://localhost:$PORT/site/"\n'
     )
     if old not in text:
         sys.exit(f'anchor run.sh echo not found in {run_sh}')

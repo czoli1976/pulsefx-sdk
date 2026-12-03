@@ -1,8 +1,8 @@
-import puppeteer from '/workspace/fx-mockup/pptr/node_modules/puppeteer-core/lib/puppeteer/puppeteer-core.js';
+import puppeteer from 'puppeteer-core';
 import {pathToFileURL} from 'node:url';
 import path from 'node:path';
 
-const dir = '/workspace/fx-mockups/unified-controls';
+const dir = '.';
 const html = pathToFileURL(path.join(dir, 'mockup.html')).href;
 
 const browser = await puppeteer.launch({

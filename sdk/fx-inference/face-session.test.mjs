@@ -1,4 +1,4 @@
-// End-to-end on the box: tract (prototype/wasm/fx_tract_wasm.wasm, CPU) runs BlazeFace + the 256 Face Landmarker on a
+// End-to-end on the box: tract (sdk/pulsefx-video/fx_tract_wasm.wasm, CPU) runs BlazeFace + the 256 Face Landmarker on a
 // 720p sample frame (a raw RGBA fixture is decoded here with ffmpeg when present), then pose and head frame.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ import {rodrigues} from './face-track.mjs';
 
 const root = new URL('../../', import.meta.url);
 const f = p => new URL(p, root);
-const assets = ['prototype/wasm/fx_tract_wasm.wasm', 'prototype/weights/face/blaze_face_short_range.onnx', 'prototype/weights/face/face_landmarks.onnx', 'prototype/weights/face/canonical_face_model.obj', 'sdk/public/samples/sample-call-720p.mp4', 'prototype/weights/face/face_landmark_192.onnx'];
+const assets = ['sdk/pulsefx-video/fx_tract_wasm.wasm', 'samples/playground/weights/face/blaze_face_short_range.onnx', 'samples/playground/weights/face/face_landmarks.onnx', 'samples/playground/weights/face/canonical_face_model.obj', 'sdk/public/samples/sample-call-720p.mp4', 'samples/playground/weights/face/face_landmark_192.onnx'];
 let ffmpeg = true; try { execFileSync('ffmpeg', ['-version'], {stdio: 'ignore'}); } catch { ffmpeg = false; }
 const skip = !ffmpeg || !assets.every(a => existsSync(f(a))) ? 'needs ffmpeg, the face models and the sample clip' : false;
 

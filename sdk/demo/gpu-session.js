@@ -1,15 +1,15 @@
 // WebGL2 and WebGPU sessions. Pipelines and textures are created in start().
 // draw() only binds, uploads into those textures, and submits one encoding.
-import {createResourcePool, createVideoUploadGate, planGpuFrame, pooledBlurScale} from '../fx-compositor/gpu-plan.mjs';
-import {blurPlan} from '../fx-compositor/blur-plan.mjs';
+import {createResourcePool, createVideoUploadGate, planGpuFrame, pooledBlurScale} from '../pulsefx-compositor/gpu-plan.mjs';
+import {blurPlan} from '../pulsefx-compositor/blur-plan.mjs';
 
-const VERT = await fetch('/fx-compositor/glsl/mask-mix.vert.glsl').then(r => r.text());
-const MIX = await fetch('/fx-compositor/glsl/mask-mix.frag.glsl').then(r => r.text());
-const FADE = await fetch('/fx-compositor/glsl/crossfade.frag.glsl').then(r => r.text());
-const BLUR = await fetch('/fx-compositor/glsl/blur.frag.glsl').then(r => r.text());
-const MIX_WGSL = await fetch('/fx-compositor/shaders/mask-mix.wgsl').then(r => r.text());
-const FADE_WGSL = await fetch('/fx-compositor/shaders/crossfade.wgsl').then(r => r.text());
-const BLUR_WGSL = await fetch('/fx-compositor/shaders/blur.wgsl').then(r => r.text());
+const VERT = await fetch('/pulsefx-compositor/glsl/mask-mix.vert.glsl').then(r => r.text());
+const MIX = await fetch('/pulsefx-compositor/glsl/mask-mix.frag.glsl').then(r => r.text());
+const FADE = await fetch('/pulsefx-compositor/glsl/crossfade.frag.glsl').then(r => r.text());
+const BLUR = await fetch('/pulsefx-compositor/glsl/blur.frag.glsl').then(r => r.text());
+const MIX_WGSL = await fetch('/pulsefx-compositor/shaders/mask-mix.wgsl').then(r => r.text());
+const FADE_WGSL = await fetch('/pulsefx-compositor/shaders/crossfade.wgsl').then(r => r.text());
+const BLUR_WGSL = await fetch('/pulsefx-compositor/shaders/blur.wgsl').then(r => r.text());
 
 function compile(gl, type, source) {
   const shader = gl.createShader(type);

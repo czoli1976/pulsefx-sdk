@@ -3,9 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex,nofollow">
-  <meta name="description" content="Video and audio models in the FX SDK, with licences and measured timings labelled as such.">
-  <title>Model catalogue — FX SDK (draft)</title>
+  <meta name="description" content="Video and audio models in the PulseFX SDK, with licences and measured timings labelled as such.">
+  <title>Model catalogue — PulseFX SDK (draft)</title>
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../css/site.css">
 </head>
@@ -13,21 +12,13 @@
   <a class="skip" href="#content">Skip to content</a>
   
 <aside class="draft-banner" role="note">
-  <p><span class="kicker">Local draft</span> <strong>Not published.</strong> This is a documentation preview on your machine. There is no public website, npm package, or CDN yet. Planned npm packages and CDN URLs below are marked <span class="badge planned">planned / not yet published</span>.</p>
-  <p><strong>Release blockers</strong> before any public release:</p>
-  <ul>
-    <li>The SDK has no root licence yet.</li>
-    <li>RVM, the default video model, is licensed <strong>GPL-3.0</strong>.</li>
-    <li>FastEnhancer (the default noise-suppression model) has a stated MIT licence for the code, but the <strong>weights licence is not stated</strong>. Its 48&nbsp;kHz training data includes CC BY-NC material.</li>
-    <li>The <strong>Tract logo</strong> prop needs written sign-off from the Tract maintainers before any public use. It is MIT OR Apache-2.0 artwork plus a trademark.</li>
-    <li><strong>Mezon-NS weights are never shipped</strong>, committed, or served.</li>
-  </ul>
+  <p><strong>PulseFX SDK 1.0.0.</strong> Tract is the inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
 </aside>
 
   <header class="top">
     <a class="brand" href="../index.html">
       <span class="mark">FX <em>SDK</em></span>
-      <span class="tag">local draft</span>
+      
     </a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
     <nav class="primary" id="primary-nav" aria-label="Site">
@@ -38,10 +29,10 @@
     </nav>
   </header>
   <div class="docs-layout" id="content"><aside class="docs-side" aria-label="Docs"><h2>Documentation</h2><a href="../docs/index.html">Docs home</a><a href="../docs/getting-started.html">Getting started</a><a href="../docs/video.html">Video API</a><a href="../docs/audio.html">Audio API</a><a href="../docs/prop-packs.html">Prop packs</a><a href="../docs/models.html" aria-current="page">Model catalogue</a><a href="../docs/hosting.html">Hosting and CDN</a><a href="../docs/browsers.html">Browser support</a></aside><div class="docs-body"><h1>Model catalogue</h1>
-<p class="lede">Ids, sources and licences as recorded in <code>sdk/fx-inference/models.json</code>, <code>sdk/fx-audio/models.json</code> and <code>HANDOFF.md</code>. <code>performance</code> fields on video models are <code>null</code> until measured on named hardware; no estimates are stored there.</p>
+<p class="lede">Ids, sources and licences as recorded in <code>sdk/fx-inference/models.json</code>, <code>sdk/pulsefx-audio/models.json</code> and <code>HANDOFF.md</code>. <code>performance</code> fields on video models are <code>null</code> until measured on named hardware; no estimates are stored there.</p>
 
 <h2>Video segmentation</h2>
-<p>Default: <code>rvm</code> (RVM MobileNetV3 fp16). Selection rules are on the <a href="video.html">video API</a> page. Local files are served as <code>/fx-video/models/…</code> from <code>prototype/weights/</code>. Entries with a full <code>https://</code> URL are fetched from Hugging Face on first use and cached in the Cache API <code>pixel-lab-models</code>. SHA-256 is verified after every download and on every cache hit, except the two MediaPipe entries, which have no hash in PixelLab.</p>
+<p>Default: <code>rvm</code> (RVM MobileNetV3 fp16). Selection rules are on the <a href="video.html">video API</a> page. Local files are served as <code>/pulsefx-video/models/…</code> from <code>samples/playground/weights/</code>. Entries with a full <code>https://</code> URL are fetched from Hugging Face on first use and cached in the Cache API <code>pixel-lab-models</code>. SHA-256 is verified after every download and on every cache hit, except the two MediaPipe entries, which have no hash in PixelLab.</p>
 <div class="table-wrap"><table>
   <thead><tr><th>id</th><th>Input</th><th>Precision</th><th>Licence</th><th>Notes</th></tr></thead>
   <tbody>
@@ -53,7 +44,7 @@
     <tr><td><code>rvm-fp32</code></td><td>follows the camera</td><td>fp32</td><td><span class="badge gpl">GPL-3.0</span></td><td>Same model; used when <code>shader-f16</code> is missing. Pinned Hugging Face copy (the release host lacks CORS).</td></tr>
   </tbody>
 </table></div>
-<p>Face-tracking assets (only loaded when props are on): <code>blaze_face_short_range.onnx</code>, <code>face_landmark_192.onnx</code> (fast, default), <code>face_landmarks.onnx</code> (accurate), <code>canonical_face_model.obj</code> — Google MediaPipe, Apache-2.0. Provenance is in <code>prototype/weights/face/PROVENANCE.md</code>.</p>
+<p>Face-tracking assets (only loaded when props are on): <code>blaze_face_short_range.onnx</code>, <code>face_landmark_192.onnx</code> (fast, default), <code>face_landmarks.onnx</code> (accurate), <code>canonical_face_model.obj</code> — Google MediaPipe, Apache-2.0. Provenance is in <code>samples/playground/weights/face/PROVENANCE.md</code>.</p>
 
 <h2>Audio: fourteen NS models and four VAD entries</h2>
 <p>One list, <code>models.json</code> schema 2, each entry <code>type: 'ns' | 'vad'</code>. An entry with <code>enabled: false</code> is listed with its <code>reason</code> and cannot be selected. Lazy models are fetched on first use. Licence text below is the <code>license</code> field from the manifest, shortened.</p>
@@ -69,7 +60,7 @@
     <tr><td><code>dpdfnet2-48k-hr</code>, <code>dpdfnet8-48k-hr</code></td><td>ns</td><td>48&nbsp;kHz</td><td>worker (heavy)</td><td>Apache-2.0. Full-band; no resampling.</td></tr>
     <tr><td><code>dpdfnet2-8k</code> / <code>dpdfnet8-8k</code></td><td>ns</td><td>8&nbsp;kHz</td><td>auto / worker (heavy)</td><td>Apache-2.0. Telephony bandwidth; content above 4&nbsp;kHz is removed.</td></tr>
     <tr><td><code>ulunas-16k</code></td><td>ns</td><td>16&nbsp;kHz</td><td>auto</td><td>MIT (Xiaobin-Rong/ul-unas).</td></tr>
-    <tr><td><code>dfn3-48k</code></td><td>ns</td><td>48&nbsp;kHz</td><td>worker (heavy)</td><td>MIT OR Apache-2.0 (Rikorose/DeepFilterNet). Three graphs on pulsed Tract (<code>fx_tract_pulse.wasm</code>).</td></tr>
+    <tr><td><code>dfn3-48k</code></td><td>ns</td><td>48&nbsp;kHz</td><td>worker (heavy)</td><td>MIT OR Apache-2.0 (Rikorose/DeepFilterNet). Three graphs on pulsed Tract (<code>pulsefx_audio.wasm</code>).</td></tr>
     <tr><td><code>silero-v6.3-16k</code> (default detector)</td><td>vad</td><td>16&nbsp;kHz</td><td>—</td><td>MIT (snakers4/silero-vad). Fixed threshold.</td></tr>
     <tr><td><code>silero-v6.3-16k-adaptive</code></td><td>vad</td><td>16&nbsp;kHz</td><td>—</td><td>Same weights (no second copy). Gate logic is ours; design after go-mediatoolkit (MIT).</td></tr>
     <tr><td><code>energy-adaptive-16k</code></td><td>vad</td><td>16&nbsp;kHz</td><td>—</td><td>Pure DSP, no model. Design MIT (go-mediatoolkit). Tones and music fire it.</td></tr>
@@ -77,7 +68,7 @@
   </tbody>
 </table></div>
 <p><strong>Mezon-NS weights are never shipped, committed or served.</strong> The local server returns 404 for any path containing <code>mezon</code> and for <code>weights/local-only/</code>.</p>
-<p>Hop sizes, parity figures, and per-model latency are in <code>sdk/fx-audio/README.md</code> and on the <a href="audio.html">audio API</a> page. Third-party notices: <code>sdk/fx-audio/NOTICE-THIRD-PARTY.md</code>.</p>
+<p>Hop sizes, parity figures, and per-model latency are in <code>sdk/pulsefx-audio/README.md</code> and on the <a href="audio.html">audio API</a> page. Third-party notices: <code>sdk/pulsefx-audio/NOTICE-THIRD-PARTY.md</code>.</p>
 
 <h2>DPDFNet hop timings (Node, not a browser)</h2>
 <p>Copied from <code>sdk/README.md</code>. Intel Xeon VM (8 vCPU, shared, load about 2), tract single-thread, wasm32+simd128 in Node 24/V8, per 10&nbsp;ms hop. They exclude STFT/ISTFT, resampling, worker messaging, and concurrent video inference. Re-measure in Chrome before shipping thresholds. Params and MACs are from Ceva’s model card, not re-measured here.</p>
@@ -101,12 +92,12 @@
 <ul class="compact">
   <li>Video <code>pixel_lab_web_bg.wasm</code> — 9ab8d46c…41ed (27.7&nbsp;MB)</li>
   <li><code>fx_tract_wasm.wasm</code> (audio and face, Tract CPU) — deef2450…60f2 (15.9&nbsp;MB)</li>
-  <li><code>fx_tract_pulse.wasm</code> (DeepFilterNet3) — 7ecc5c3e…a211 (19.3&nbsp;MB in the handoff write-up)</li>
+  <li><code>pulsefx_audio.wasm</code> (DeepFilterNet3) — 7ecc5c3e…a211 (19.3&nbsp;MB in the handoff write-up)</li>
   <li><code>fx_earshot.wasm</code> — 9ed82df2…a9a9</li>
 </ul>
 </div></div>
   <footer class="site">
-    <p>Local documentation draft for the FX SDK checkout. Not a public site. Sources: <code>sdk/README.md</code>, <code>sdk/fx-video/README.md</code>, <code>sdk/fx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
+    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
     <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
   </footer>
   <script src="../js/site.js" defer></script>

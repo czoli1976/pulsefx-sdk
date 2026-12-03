@@ -2,24 +2,24 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
-      "source": "/fx-video/models/:path*",
-      "destination": "/prototype/weights/:path*"
+      "source": "/pulsefx-video/models/:path*",
+      "destination": "/samples/playground/weights/:path*"
     },
     {
-      "source": "/fx-video/:path*",
-      "destination": "/sdk/fx-video/:path*"
+      "source": "/pulsefx-video/:path*",
+      "destination": "/sdk/pulsefx-video/:path*"
     },
     {
-      "source": "/fx-core/:path*",
-      "destination": "/sdk/fx-core/:path*"
+      "source": "/pulsefx-core/:path*",
+      "destination": "/sdk/pulsefx-core/:path*"
     },
     {
-      "source": "/fx-audio/:path*",
-      "destination": "/sdk/fx-audio/:path*"
+      "source": "/pulsefx-audio/:path*",
+      "destination": "/sdk/pulsefx-audio/:path*"
     },
     {
-      "source": "/fx-compositor/:path*",
-      "destination": "/sdk/fx-compositor/:path*"
+      "source": "/pulsefx-compositor/:path*",
+      "destination": "/sdk/pulsefx-compositor/:path*"
     },
     {
       "source": "/fx-inference/:path*",
@@ -33,7 +33,7 @@
   "redirects": [
     {
       "source": "/",
-      "destination": "/prototype/",
+      "destination": "/samples/playground/",
       "permanent": false
     }
   ],

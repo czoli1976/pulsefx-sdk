@@ -3,9 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex,nofollow">
   <meta name="description" content="createAudioEffects, fourteen noise-suppression models, the VAD gate, execution modes and latency.">
-  <title>Audio API — FX SDK (draft)</title>
+  <title>Audio API — PulseFX SDK (draft)</title>
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../css/site.css">
 </head>
@@ -13,21 +12,13 @@
   <a class="skip" href="#content">Skip to content</a>
   
 <aside class="draft-banner" role="note">
-  <p><span class="kicker">Local draft</span> <strong>Not published.</strong> This is a documentation preview on your machine. There is no public website, npm package, or CDN yet. Planned npm packages and CDN URLs below are marked <span class="badge planned">planned / not yet published</span>.</p>
-  <p><strong>Release blockers</strong> before any public release:</p>
-  <ul>
-    <li>The SDK has no root licence yet.</li>
-    <li>RVM, the default video model, is licensed <strong>GPL-3.0</strong>.</li>
-    <li>FastEnhancer (the default noise-suppression model) has a stated MIT licence for the code, but the <strong>weights licence is not stated</strong>. Its 48&nbsp;kHz training data includes CC BY-NC material.</li>
-    <li>The <strong>Tract logo</strong> prop needs written sign-off from the Tract maintainers before any public use. It is MIT OR Apache-2.0 artwork plus a trademark.</li>
-    <li><strong>Mezon-NS weights are never shipped</strong>, committed, or served.</li>
-  </ul>
+  <p><strong>PulseFX SDK 1.0.0.</strong> Tract is the inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
 </aside>
 
   <header class="top">
     <a class="brand" href="../index.html">
       <span class="mark">FX <em>SDK</em></span>
-      <span class="tag">local draft</span>
+      
     </a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
     <nav class="primary" id="primary-nav" aria-label="Site">
@@ -38,16 +29,16 @@
     </nav>
   </header>
   <div class="docs-layout" id="content"><aside class="docs-side" aria-label="Docs"><h2>Documentation</h2><a href="../docs/index.html">Docs home</a><a href="../docs/getting-started.html">Getting started</a><a href="../docs/video.html">Video API</a><a href="../docs/audio.html" aria-current="page">Audio API</a><a href="../docs/prop-packs.html">Prop packs</a><a href="../docs/models.html">Model catalogue</a><a href="../docs/hosting.html">Hosting and CDN</a><a href="../docs/browsers.html">Browser support</a></aside><div class="docs-body"><h1>Audio API</h1>
-<p class="lede"><code>createAudioEffects</code> in <code>fx-audio/index.mjs</code> is track in, track out: 48&nbsp;kHz in and 48&nbsp;kHz out, noise suppression on Tract wasm, with an optional voice gate. Earshot v2 is the one approved exception to “Tract only”: a tiny self-contained Rust detector compiled to its own wasm, used only as a gate.</p>
+<p class="lede"><code>createAudioEffects</code> in <code>pulsefx-audio/index.mjs</code> is track in, track out: 48&nbsp;kHz in and 48&nbsp;kHz out, noise suppression on Tract wasm, with an optional voice gate. Earshot v2 is the one approved exception to “Tract only”: a tiny self-contained Rust detector compiled to its own wasm, used only as a gate.</p>
 
 <h2>Create and process</h2>
-<pre><code>import {createAudioEffects} from '/fx-audio/index.mjs';
+<pre><code>import {createAudioEffects} from '/pulsefx-audio/index.mjs';
 
 const ctx = new AudioContext({sampleRate: 48000});
 const fx = await createAudioEffects({
   audioContext: ctx,                         // required to be 48000 Hz; created if omitted
-  wasmUrl: '/prototype/wasm/fx_tract_wasm.wasm',
-  weightsUrl: '/prototype/weights/audio/',
+  wasmUrl: '/pulsefx-audio/pulsefx_audio.wasm',
+  weightsUrl: '/samples/playground/weights/audio/',
   model: 'fastenhancer-t-48k',               // default: the manifest default
   vad: {mode: 'passthrough'},                // gate is off unless vad.enabled is true
   bufferMs: 5.33,                            // initial jitter buffer (one render quantum)
@@ -98,7 +89,7 @@ fx.setExecutionOptions({lateFraction: 0.75, lateCount: 3});
 </div>
 
 <h2>Latency and resampling</h2>
-<p>Algorithmic latency before the jitter buffer, from <code>sdk/fx-audio/README.md</code> (each model at its own minimum; device I/O is not included and has not been measured):</p>
+<p>Algorithmic latency before the jitter buffer, from <code>sdk/pulsefx-audio/README.md</code> (each model at its own minimum; device I/O is not included and has not been measured):</p>
 <div class="table-wrap"><table>
   <thead><tr><th>Models</th><th>Algorithmic latency</th></tr></thead>
   <tbody>
@@ -124,7 +115,7 @@ fx.setExecutionOptions({lateFraction: 0.75, lateCount: 3});
 </ul>
 </div></div>
   <footer class="site">
-    <p>Local documentation draft for the FX SDK checkout. Not a public site. Sources: <code>sdk/README.md</code>, <code>sdk/fx-video/README.md</code>, <code>sdk/fx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
+    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
     <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
   </footer>
   <script src="../js/site.js" defer></script>

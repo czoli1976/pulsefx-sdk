@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Rebuild sdk/fx-video/pkg/pixel_lab_web_bg.wasm from the 20 MiB parts.
+# Rebuild sdk/pulsefx-video/pkg/pixel_lab_web_bg.wasm from the 20 MiB parts.
 # The two Tract wasms already fit under 20 MiB and are stored whole.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PKG="$ROOT/sdk/fx-video/pkg"
+PKG="$ROOT/sdk/pulsefx-video/pkg"
 OUT="$PKG/pixel_lab_web_bg.wasm"
 PART0="$PKG/pixel_lab_web_bg.wasm.part.00"
 PART1="$PKG/pixel_lab_web_bg.wasm.part.01"

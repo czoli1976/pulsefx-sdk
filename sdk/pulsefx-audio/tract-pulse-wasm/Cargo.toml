@@ -1,0 +1,41 @@
+[package]
+name = "fx-tract-pulse-wasm"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Same C ABI as sdk/pulsefx-video/fx_tract_wasm.wasm (fx-mockup/samples/playground/rust/fx-tract-wasm), plus fx_load_pulsed: tract-pulse turns a
+# whole-utterance ONNX graph with a streaming axis S into a per-frame (S = 1) model with carried state, the way libDF (DeepFilterNet's
+# tract runtime) loads DeepFilterNet3. A separate binary so the shared page wasm (face worker, the other audio models) is not rebuilt.
+# Local sonos/tract checkout, read-only use: nothing is pushed.
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# sonos/tract main at b6734741f (30 Nov 2026): includes #3576 (Istft) and #3584 (export / import / reset OpState).
+# No local patch. #3585 (run_reuse) is NOT used: it is still open. Fetched read-only from GitHub; nothing is pushed.
+tract-onnx = { git = "https://github.com/sonos/tract", rev = "b6734741fe97c4277a86a4b9451d8688867dc031" }
+tract-core = { git = "https://github.com/sonos/tract", rev = "b6734741fe97c4277a86a4b9451d8688867dc031" }
+tract-pulse = { git = "https://github.com/sonos/tract", rev = "b6734741fe97c4277a86a4b9451d8688867dc031" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Host test of the steady hop. Release optimisations (no debug_assertions) without
+# the wasm LTO/abort profile, so a failing assert still unwinds.
+[profile.alloc-test]
+inherits = "release"
+lto = false
+codegen-units = 16
+panic = "unwind"
+debug = 1
+strip = false
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = "0.4"

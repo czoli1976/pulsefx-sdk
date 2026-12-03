@@ -1,13 +1,13 @@
 // Validate this prop pack against the SDK's own code: node validate.mjs (from this folder, inside sdk/public/props/packs/<pack>/).
-// Checks: schema, unique ids, files exist, sha256 matches, PNG <= 1024 px with alpha, every glb parses with fx-compositor/glb.mjs,
+// Checks: schema, unique ids, files exist, sha256 matches, PNG <= 1024 px with alpha, every glb parses with pulsefx-compositor/glb.mjs,
 // every entry passes props.mjs normaliseProp (the same check setProp runs), animation frames/sheet consistent,
 // palm blocks well-formed (palm/palm-anchor.mjs accepts them), shader files hashed, non-CC0 entries flagged with a NOTICE.
 import {readFileSync, existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const here = new URL('./', import.meta.url);
 const sdk = new URL('../../../../', here);
-const {parseGlb} = await import(new URL('fx-compositor/glb.mjs', sdk));
-const {normaliseProp, packPropSpec, MAX_STICKER_SIDE, MAX_PROPS} = await import(new URL('fx-compositor/props.mjs', sdk));
+const {parseGlb} = await import(new URL('pulsefx-compositor/glb.mjs', sdk));
+const {normaliseProp, packPropSpec, MAX_STICKER_SIDE, MAX_PROPS} = await import(new URL('pulsefx-compositor/props.mjs', sdk));
 const {palmFrame, palmPlacement} = await import(new URL('palm/palm-anchor.mjs', here));
 const fixture = JSON.parse(readFileSync(new URL('palm/fixtures/open-palm-224.json', here), 'utf8'));
 const fixtureFrame = palmFrame(fixture.landmarks ?? fixture.landmarks224 ?? fixture, 3);

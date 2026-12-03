@@ -3,9 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex,nofollow">
-  <meta name="description" content="Local draft of the FX SDK documentation and demo site. Video effects, head-locked props and noise suppression in the browser, via Tract.">
-  <title>FX SDK — local docs and demo (draft)</title>
+  <meta name="description" content="Local draft of the PulseFX SDK documentation and demo site. Video effects, head-locked props and noise suppression in the browser, via Tract.">
+  <title>PulseFX SDK — local docs and demo (draft)</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/site.css">
 </head>
@@ -13,21 +12,13 @@
   <a class="skip" href="#content">Skip to content</a>
   
 <aside class="draft-banner" role="note">
-  <p><span class="kicker">Local draft</span> <strong>Not published.</strong> This is a documentation preview on your machine. There is no public website, npm package, or CDN yet. Planned npm packages and CDN URLs below are marked <span class="badge planned">planned / not yet published</span>.</p>
-  <p><strong>Release blockers</strong> before any public release:</p>
-  <ul>
-    <li>The SDK has no root licence yet.</li>
-    <li>RVM, the default video model, is licensed <strong>GPL-3.0</strong>.</li>
-    <li>FastEnhancer (the default noise-suppression model) has a stated MIT licence for the code, but the <strong>weights licence is not stated</strong>. Its 48&nbsp;kHz training data includes CC BY-NC material.</li>
-    <li>The <strong>Tract logo</strong> prop needs written sign-off from the Tract maintainers before any public use. It is MIT OR Apache-2.0 artwork plus a trademark.</li>
-    <li><strong>Mezon-NS weights are never shipped</strong>, committed, or served.</li>
-  </ul>
+  <p><strong>PulseFX SDK 1.0.0.</strong> Tract is the inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
 </aside>
 
   <header class="top">
     <a class="brand" href="index.html">
       <span class="mark">FX <em>SDK</em></span>
-      <span class="tag">local draft</span>
+      
     </a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
     <nav class="primary" id="primary-nav" aria-label="Site">
@@ -40,7 +31,7 @@
   <main id="content"><section class="hero">
   <p class="faint">Browser effects SDK · track in, track out</p>
   <h1>Real-time video and audio effects, running on Tract.</h1>
-  <p class="lede">The FX SDK composites a virtual background or blur, locks stickers and small 3D props to a face, and suppresses microphone noise. You hand it a <code>MediaStreamTrack</code> and publish the track it returns. <code>getUserMedia</code> and the call SDK stay on your page.</p>
+  <p class="lede">The PulseFX SDK composites a virtual background or blur, locks stickers and small 3D props to a face, and suppresses microphone noise. You hand it a <code>MediaStreamTrack</code> and publish the track it returns. <code>getUserMedia</code> and the call SDK stay on your page.</p>
   <p class="hero-actions">
     <a class="btn primary" href="demo/index.html">Open the live demo</a>
     <a class="btn" href="docs/getting-started.html">Getting started</a>
@@ -68,8 +59,8 @@
 
 <h2>Use it from a page</h2>
 <p>Today the modules are served from the local checkout, not from npm. Paths below match the sample server (<code>./run.sh</code>), where the SDK root is <code>/</code>.</p>
-<pre><code>import {createVideoEffects, loadPropPack, listProps} from '/fx-video/index.mjs';
-import {createAudioEffects} from '/fx-audio/index.mjs';
+<pre><code>import {createVideoEffects, loadPropPack, listProps} from '/pulsefx-video/index.mjs';
+import {createAudioEffects} from '/pulsefx-audio/index.mjs';
 
 const stream = await navigator.mediaDevices.getUserMedia({video: true, audio: true});
 const ctx = new AudioContext({sampleRate: 48000});
@@ -86,8 +77,8 @@ listProps(pack);   // built-in props plus the pack, for a picker
 
 const audio = await createAudioEffects({
   audioContext: ctx,
-  wasmUrl: '/prototype/wasm/fx_tract_wasm.wasm',
-  weightsUrl: '/prototype/weights/audio/',
+  wasmUrl: '/pulsefx-audio/pulsefx_audio.wasm',
+  weightsUrl: '/samples/playground/weights/audio/',
   model: 'fastenhancer-t-48k',
   // Voice gate is off by default. Pass vad: {enabled: true} to turn it on.
 });
@@ -102,20 +93,20 @@ audio.setModel('gtcrn-16k');
 
 <h2>What is planned, and what is not</h2>
 <div class="callout planned">
-  <p><span class="badge planned">planned / not yet published</span> Three packages — <code>fx-core</code>, <code>fx-video</code> and <code>fx-audio</code> — with no model weights inside the tarball. A CDN of hashed paths plus a manifest, and a <code>weightsBaseUrl</code> option so you can self-host weights. A public site that reuses this sample page as the demo. None of that is published. There is no package on npm and no public CDN URL to copy.</p>
+  <p><span class="badge planned">planned / not yet published</span> Three packages — <code>pulsefx-core</code>, <code>pulsefx-video</code> and <code>pulsefx-audio</code> — with no model weights inside the tarball. A CDN of hashed paths plus a manifest, and a <code>weightsBaseUrl</code> option so you can self-host weights. A public site that reuses this sample page as the demo. None of that is published. There is no package on npm and no public CDN URL to copy.</p>
 </div>
-<p>What already works locally: ES module entry points in the checkout, <code>loadPropPack</code> from a manifest URL, wasm loaded through <code>fx-core/load-wasm.mjs</code> (SHA-256 checked, cached in Cache Storage, tolerant of a CDN sending the wrong wasm MIME type), and this draft site next to the sample page.</p>
+<p>What already works locally: ES module entry points in the checkout, <code>loadPropPack</code> from a manifest URL, wasm loaded through <code>pulsefx-core/load-wasm.mjs</code> (SHA-256 checked, cached in Cache Storage, tolerant of a CDN sending the wrong wasm MIME type), and this draft site next to the sample page.</p>
 
 <h2>Run it on this machine</h2>
-<pre><code>cd ~/fx-sdk-handoff
+<pre><code>cd .
 ./run.sh 8735          # if port 8735 is already taken, pick another
-# Test page:  http://localhost:8735/prototype/
+# Test page:  http://localhost:8735/samples/playground/
 # This site:  http://localhost:8735/site/
 # Hard-refresh (Cmd+Shift+R) after a pull so workers are not sticky.</code></pre>
-<p>The usual demo on this Mac may already be served from <code>~/fx-demo3</code> at the same port. That checkout’s server is also set up to serve <code>/site/</code> once this draft is copied there. Camera and microphone need localhost or HTTPS. Video needs WebGPU, including in workers. See <a href="docs/browsers.html">browser support</a>.</p>
+<p>The usual demo on this Mac may already be served from <code>.</code> at the same port. That checkout’s server is also set up to serve <code>/site/</code> once this draft is copied there. Camera and microphone need localhost or HTTPS. Video needs WebGPU, including in workers. See <a href="docs/browsers.html">browser support</a>.</p>
 </main>
   <footer class="site">
-    <p>Local documentation draft for the FX SDK checkout. Not a public site. Sources: <code>sdk/README.md</code>, <code>sdk/fx-video/README.md</code>, <code>sdk/fx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
+    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
     <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
   </footer>
   <script src="js/site.js" defer></script>

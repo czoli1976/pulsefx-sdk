@@ -1,5 +1,5 @@
 # Toolchain for scripts/build-derived-assets.sh.
-# tf2onnx is pinned to the version named in prototype/weights/face/PROVENANCE.md.
+# tf2onnx is pinned to the version named in samples/playground/weights/face/PROVENANCE.md.
 # TensorFlow 2.21.0 is the interpreter that release uses for TFLite import.
 tf2onnx==1.17.0
 tensorflow==2.21.0

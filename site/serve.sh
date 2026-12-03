@@ -3,7 +3,7 @@
 # For the demo iframe and the real SDK, use the checkout's ./run.sh instead.
 cd "$(dirname "$0")"
 PORT="${1:-8790}"
-echo "FX SDK docs draft: http://127.0.0.1:$PORT/"
+echo "PulseFX SDK docs draft: http://127.0.0.1:$PORT/"
 exec python3 - "$PORT" <<'PY'
 import http.server, sys
 port = int(sys.argv[1])

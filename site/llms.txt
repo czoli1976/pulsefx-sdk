@@ -1,4 +1,4 @@
-# FX SDK
+# PulseFX SDK
 
 > Local documentation draft (29 November 2026, Europe/London). Not a public site.
 > Browser track-in / track-out effects SDK: video background, blur and matting on Tract
@@ -18,18 +18,18 @@ This file describes a LOCAL checkout. There is no npm package and no public CDN.
 
 ## Planned / not yet published
 
-- npm packages `fx-core`, `fx-video`, `fx-audio` with no weights in the tarball.
+- npm packages `pulsefx-core`, `pulsefx-video`, `pulsefx-audio` with no weights in the tarball.
 - A CDN of hashed paths plus a manifest, and a `weightsBaseUrl` option.
 - A public website that reuses the sample page as the demo.
 
-Until those ship, import from the local server paths (`/fx-video/index.mjs`, `/fx-audio/index.mjs`).
+Until those ship, import from the local server paths (`/pulsefx-video/index.mjs`, `/pulsefx-audio/index.mjs`).
 
 ## Essentials
 
 - Serve: from the checkout, `./run.sh 8735` (Python 3, binds 127.0.0.1).
-- Sample page: http://localhost:8735/prototype/
+- Sample page: http://localhost:8735/samples/playground/
 - This draft: http://localhost:8735/site/
-- Video entry: `createVideoEffects({track, model, background})` from `/fx-video/index.mjs`. Requires WebGPU in workers, OffscreenCanvas, requestVideoFrameCallback.
+- Video entry: `createVideoEffects({track, model, background})` from `/pulsefx-video/index.mjs`. Requires WebGPU in workers, OffscreenCanvas, requestVideoFrameCallback.
 - Live model switch: `await fx.setModel(idOrFamily)` keeps the same `fx.track`.
 - Props: `loadPropPack(url)`, `listProps(pack)`, `await fx.setProp(pack.spec('flame'))`. Schema `fx-props/1`. Hand tracking was dropped (29 Nov 2026); live props use face anchors.
 - Audio-reactive flame (live, neon-abstract v1.3.0, off by default): `fx.setProp({...pack.spec('flame'), audioReactive: {enabled: true}})` then `fx.followAudioLevel(track, {context})`. `fx.setPropLevel(level)` sets a level by hand; `getStats().props.audio` is `{following, source, level, db, sends}`. Test page: “Flame follows audio level”, “Audio sensitivity”, `?props=flame&audioFlame=1&sens=150`. Gains are design defaults; not tested on a real microphone or a real GPU.
@@ -41,7 +41,7 @@ Until those ship, import from the local server paths (`/fx-video/index.mjs`, `/f
 ## Docs on this draft
 
 - [Home](http://localhost:8735/site/): overview and a short end-to-end snippet
-- [Live demo](http://localhost:8735/site/demo/): embeds or links `/prototype/`
+- [Live demo](http://localhost:8735/site/demo/): embeds or links `/samples/playground/`
 - [Getting started](http://localhost:8735/site/docs/getting-started.html)
 - [Video API](http://localhost:8735/site/docs/video.html)
 - [Audio API](http://localhost:8735/site/docs/audio.html)
@@ -52,10 +52,10 @@ Until those ship, import from the local server paths (`/fx-video/index.mjs`, `/f
 
 ## Source of truth in the tree (newer wins)
 
-- `sdk/fx-video/README.md`, `sdk/fx-audio/README.md`, `HANDOFF.md`, `CHANGES-BATCH.md`
-- `sdk/COMPATIBILITY.md`, `sdk/fx-inference/MANIFEST.md`, `sdk/fx-core/BACKENDS.md`
+- `sdk/pulsefx-video/README.md`, `sdk/pulsefx-audio/README.md`, `HANDOFF.md`, `CHANGES-BATCH.md`
+- `sdk/COMPATIBILITY.md`, `sdk/fx-inference/MANIFEST.md`, `sdk/pulsefx-core/BACKENDS.md`
 - `sdk/public/props/packs/neon-abstract/README.md` and `props.json`
-- `sdk/fx-audio/NOTICE-THIRD-PARTY.md`
+- `sdk/pulsefx-audio/NOTICE-THIRD-PARTY.md`
 - `sdk/README.md` is partly stale (it still says FastEnhancer is unsupported; it is the default).
 
 Do not invent benchmark numbers. Video model `performance` fields are null. Software-GPU (SwiftShader / lavapipe) figures, when quoted, must keep that label. The live page does not start on SwiftShader.

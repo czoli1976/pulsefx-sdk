@@ -1,9 +1,9 @@
-import {createPresenter} from '../fx-compositor/present.mjs';
-import {blurPlan, BLUR_SIGMA_RANGE} from '../fx-compositor/blur-plan.mjs';
-import {BackgroundSource} from '../fx-core/background-source.js';
+import {createPresenter} from '../pulsefx-compositor/present.mjs';
+import {blurPlan, BLUR_SIGMA_RANGE} from '../pulsefx-compositor/blur-plan.mjs';
+import {BackgroundSource} from '../pulsefx-core/background-source.js';
 import {compositeFrame} from './draw.js';
 import {createWebGL2Session, createWebGPUSession} from './gpu-session.js';
-import {createBackendPicker, browserProbe} from '../fx-core/backend-picker.mjs';
+import {createBackendPicker, browserProbe} from '../pulsefx-core/backend-picker.mjs';
 
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);

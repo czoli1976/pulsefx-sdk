@@ -1,0 +1,28 @@
+{
+ "method": "speech-active 20 ms frames (within 30 dB of the loudest), Welch PSD; bandwidth = lowest frequency (500 Hz steps) above which the speech holds <= -40 dB of its total energy; energyAboveDb = energy above that frequency relative to total, dB",
+ "clips": {
+  "librivox": {
+   "file": "noisy-speech-48k.wav",
+   "fileRateHz": 48000,
+   "speech": {
+    "bandwidthKHz": 11.0,
+    "energyAboveDb": {
+     "8": -13.5,
+     "12": -50.5,
+     "16": -56.6,
+     "20": -60.0
+    }
+   },
+   "source": "LibriVox \"The Look\" (MP3 source), public domain. This is the only clip shipped in the tree."
+  }
+ },
+ "noise": {
+  "bandwidthKHz": 24.0,
+  "energyAboveDb": {
+   "8": -8.8,
+   "12": -10.8,
+   "16": -13.1,
+   "20": -16.6
+  }
+ }
+}

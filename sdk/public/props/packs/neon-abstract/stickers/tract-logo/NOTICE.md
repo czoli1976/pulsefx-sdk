@@ -14,5 +14,6 @@ Everything else in this pack is CC0-1.0. This prop is not.
   face or palm effect could suggest endorsement.
 - **What was changed:** the logo was rasterised, then a blue neon glow, a pulse and a light sweep were added
   (`source/tract_logo.py`). The shapes are unchanged.
-- **Status:** FLAGGED. Fine for internal demos. Before any public or shipped use, get written OK from the
-  sonos/tract maintainers, or drop this prop. `validate.mjs` fails if this notice or the `licenseFlag` field is removed.
+- **Status:** Included in the public tree. The owner approved this on 3 December 2026.
+  The copyright licence is MIT OR Apache-2.0. The Tract name and logo remain a trademark of the Tract project; Apache-2.0 does not grant trademark rights.
+  `validate.mjs` fails if this notice or the `licenseFlag` field is removed.

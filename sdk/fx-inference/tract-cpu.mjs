@@ -1,8 +1,8 @@
 // Thin JS glue over fx_tract_wasm.wasm (tract-onnx, CPU, wasm, C ABI, no wasm-bindgen). Reused from the test page's
-// prototype/js/fx/tract.js (same exports and calls); changed only to accept wasm bytes as well as a URL, so the face
-// worker and Node tests share it, and a URL now goes through fx-core/load-wasm.mjs (Cache Storage keyed by opts.sha256,
+// samples/playground/js/fx/tract.js (same exports and calls); changed only to accept wasm bytes as well as a URL, so the face
+// worker and Node tests share it, and a URL now goes through pulsefx-core/load-wasm.mjs (Cache Storage keyed by opts.sha256,
 // MIME-resilient streaming compile). Tract is the only runtime.
-import {loadWasm} from '../fx-core/load-wasm.mjs';
+import {loadWasm} from '../pulsefx-core/load-wasm.mjs';
 export async function loadTract(source, opts = {}) {
   const {instance} = typeof source === 'string' || source instanceof URL
     ? {instance: await WebAssembly.instantiate(await loadWasm(source, opts), {})}

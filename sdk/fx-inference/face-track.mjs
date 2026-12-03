@@ -4,7 +4,7 @@
 // ported to JS so the CPU face worker needs no second wasm. One change from COD-5, listed: the camera frame is
 // OpenCV's (x right, y down, z forward) and the solve starts from a frontal face (rotation pi about x), because
 // COD-5's v = f*(-y)/z projection with an identity start is a mirrored frame (it converges to the nose pointing away).
-// Pure functions only: the worker (fx-video/face-worker.js) runs the models with tract and calls these.
+// Pure functions only: the worker (pulsefx-video/face-worker.js) runs the models with tract and calls these.
 
 /** Landmarks used for the pose solve (COD-5 POSE_INDEX). */
 export const POSE_INDEX = Object.freeze([1, 4, 6, 10, 33, 58, 61, 94, 132, 133, 136, 148, 152, 159, 168, 172, 195, 197, 199, 234, 263, 291, 323, 361, 362, 365, 377, 386, 389, 397, 454, 5]);
@@ -202,7 +202,7 @@ export function poseObservations(points) {
 
 /** Landmark sets behind each anchor name; an anchor is the mean of its landmarks (so it follows the real features under
  *  pitch and yaw, unlike a fixed offset from one point). 10 forehead top, 33/133/263/362 eye corners (blink-stable),
- *  1 nose tip, 2 nose base (subnasale), 0 upper-lip top, 152 chin. Shared with fx-compositor/props.mjs. */
+ *  1 nose tip, 2 nose base (subnasale), 0 upper-lip top, 152 chin. Shared with pulsefx-compositor/props.mjs. */
 export const ANCHOR_LANDMARKS = Object.freeze({forehead: [10], eyes: [33, 133, 263, 362], nose: [1], lip: [2, 0], chin: [152]});
 export const ANCHOR_NAMES = Object.freeze(Object.keys(ANCHOR_LANDMARKS));
 const meanOf = (points, ids, dims = 2) => { const out = new Array(dims).fill(0); for (const i of ids) for (let d = 0; d < dims; d++) out[d] += points[i * 3 + d] / ids.length; return out; };

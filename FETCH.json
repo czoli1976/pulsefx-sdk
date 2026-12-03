@@ -1,171 +1,171 @@
 [
   {
-    "path": "prototype/weights/audio/dtln_model_1.onnx",
+    "path": "samples/playground/weights/audio/dtln_model_1.onnx",
     "url": "https://raw.githubusercontent.com/breizhn/DTLN/1de1f15a8b5b7e1c44905618ff2ef70ca8277fbc/pretrained_model/model_1.onnx",
     "sha256": "22b91cae3855e5a0620e66a917ca6c82c58db0e842c770f58d86751c5e8d4ae3",
     "size": 1458237
   },
   {
-    "path": "prototype/weights/audio/dtln_model_2.onnx",
+    "path": "samples/playground/weights/audio/dtln_model_2.onnx",
     "url": "https://raw.githubusercontent.com/breizhn/DTLN/1de1f15a8b5b7e1c44905618ff2ef70ca8277fbc/pretrained_model/model_2.onnx",
     "sha256": "e20c92f9233fccf29cddf86970d0d0161a03aebccc26d6f4d5639c4d5ec2e639",
     "size": 2510010
   },
   {
-    "path": "prototype/weights/audio/baseline.onnx",
+    "path": "samples/playground/weights/audio/baseline.onnx",
     "url": "https://huggingface.co/Ceva-IP/DPDFNet/resolve/dd6818d00f50c836fed43a6243ebe49116de5964/onnx/baseline.onnx",
     "sha256": "371d26182aff0e1e0d31354e24c81f79cd57458f5a7dd003fc10a7ebf64255e0",
     "size": 8722707
   },
   {
-    "path": "prototype/weights/audio/dpdfnet2.onnx",
+    "path": "samples/playground/weights/audio/dpdfnet2.onnx",
     "url": "https://huggingface.co/Ceva-IP/DPDFNet/resolve/dd6818d00f50c836fed43a6243ebe49116de5964/onnx/dpdfnet2.onnx",
     "sha256": "4f0ee28935b4a32abecc717d745416976565834d839601acf43031094b4dc94c",
     "size": 10178747
   },
   {
-    "path": "prototype/weights/audio/dpdfnet4.onnx",
+    "path": "samples/playground/weights/audio/dpdfnet4.onnx",
     "url": "https://huggingface.co/Ceva-IP/DPDFNet/resolve/dd6818d00f50c836fed43a6243ebe49116de5964/onnx/dpdfnet4.onnx",
     "sha256": "42a386d3601922f474c4309927e1f471cce422e9bd8e3fd3967bb943bac36c01",
     "size": 11633337
   },
   {
-    "path": "prototype/weights/audio/dpdfnet8.onnx",
+    "path": "samples/playground/weights/audio/dpdfnet8.onnx",
     "url": "https://huggingface.co/Ceva-IP/DPDFNet/resolve/dd6818d00f50c836fed43a6243ebe49116de5964/onnx/dpdfnet8.onnx",
     "sha256": "899d4f23f3ff86edbffa8c537e4bcbdc49da1b4e84e0ef390611e0604a3b26cb",
     "size": 14542517
   },
   {
-    "path": "prototype/weights/audio/dpdfnet2_48khz_hr.onnx",
+    "path": "samples/playground/weights/audio/dpdfnet2_48khz_hr.onnx",
     "url": "https://huggingface.co/Ceva-IP/DPDFNet/resolve/dd6818d00f50c836fed43a6243ebe49116de5964/onnx/dpdfnet2_48khz_hr.onnx",
     "sha256": "7f0575a5cec0ba4ffd8f8bd657e06d007e4ccdd955d76faab922b9d3291dc14b",
     "size": 10493337
   },
   {
-    "path": "prototype/weights/audio/dpdfnet8_48khz_hr.onnx",
+    "path": "samples/playground/weights/audio/dpdfnet8_48khz_hr.onnx",
     "url": "https://huggingface.co/Ceva-IP/DPDFNet/resolve/dd6818d00f50c836fed43a6243ebe49116de5964/onnx/dpdfnet8_48khz_hr.onnx",
     "sha256": "7b3afbb260a08fe9af3d16e3bda992971be1e7e951d1dee7c2d235f5c43f5631",
     "size": 14857107
   },
   {
-    "path": "prototype/weights/audio/dpdfnet2_8khz.onnx",
+    "path": "samples/playground/weights/audio/dpdfnet2_8khz.onnx",
     "url": "https://huggingface.co/Ceva-IP/DPDFNet/resolve/dd6818d00f50c836fed43a6243ebe49116de5964/onnx/dpdfnet2_8khz.onnx",
     "sha256": "6218f1dbd6e4bac5768c63b7d899fe7b84b3788f2a35c4e246d4ab0946165c5d",
     "size": 10188357
   },
   {
-    "path": "prototype/weights/audio/dpdfnet8_8khz.onnx",
+    "path": "samples/playground/weights/audio/dpdfnet8_8khz.onnx",
     "url": "https://huggingface.co/Ceva-IP/DPDFNet/resolve/dd6818d00f50c836fed43a6243ebe49116de5964/onnx/dpdfnet8_8khz.onnx",
     "sha256": "c061bcc56b803fa2fa97d448a45db6d966f7d17aff1304e464455d748745ea62",
     "size": 14552127
   },
   {
-    "path": "prototype/weights/rvm_mobilenetv3_fp32.onnx",
+    "path": "samples/playground/weights/rvm_mobilenetv3_fp32.onnx",
     "url": "https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0.0/rvm_mobilenetv3_fp32.onnx",
     "sha256": "88d4531297118f595bf2fd60f6f566aec2e559393802d1f436c380f0cbbd2828",
     "size": 14975696
   },
   {
-    "path": "prototype/weights/modnet_webcam.onnx",
+    "path": "samples/playground/weights/modnet_webcam.onnx",
     "url": "https://github.com/yakhyo/modnet/releases/download/weights/modnet_webcam.onnx",
     "sha256": "de03cc16f3c91f25b7c2f0b42ea1a8d34f40a752234f3887572655e744e55306",
     "size": 25969398
   },
   {
-    "path": "prototype/weights/lp_xs.onnx",
+    "path": "samples/playground/weights/lp_xs.onnx",
     "url": "https://huggingface.co/Longpipe/longpipe/resolve/521aefefe13e238aeb8bab0916e6dfe2456bbdd1/onnx/xs/matting_landscape.onnx",
     "sha256": "75749759daa4d7e839e8aa189ce6a4e95edc72253b1f5028e833455ebae2f792",
     "size": 3613647
   },
   {
-    "path": "prototype/weights/lp_small.onnx",
+    "path": "samples/playground/weights/lp_small.onnx",
     "url": "https://huggingface.co/Longpipe/longpipe/resolve/521aefefe13e238aeb8bab0916e6dfe2456bbdd1/onnx/small/matting_landscape.onnx",
     "sha256": "e6aca89d9df1cfe26670693eaf138d615b3b74979fe613f8f0195e9f5da14a90",
     "size": 3613647
   },
   {
-    "path": "prototype/weights/lp_medium.onnx",
+    "path": "samples/playground/weights/lp_medium.onnx",
     "url": "https://huggingface.co/Longpipe/longpipe/resolve/521aefefe13e238aeb8bab0916e6dfe2456bbdd1/onnx/medium/matting_landscape.onnx",
     "sha256": "a0b385d6690b2d08c1e393ff2258b6f3b3065d8bee0f1ff0f0ce2d68a0ce0cf7",
     "size": 12959999
   },
   {
-    "path": "prototype/weights/lp_large.onnx",
+    "path": "samples/playground/weights/lp_large.onnx",
     "url": "https://huggingface.co/Longpipe/longpipe/resolve/521aefefe13e238aeb8bab0916e6dfe2456bbdd1/onnx/large/matting_landscape.onnx",
     "sha256": "2dab0b195cd712477a1549d38465e28dcca4ad05efe407c9406f08caa6c6e4da",
     "size": 14209298
   },
   {
-    "path": "prototype/weights/lp_xl.onnx",
+    "path": "samples/playground/weights/lp_xl.onnx",
     "url": "https://huggingface.co/Longpipe/longpipe/resolve/521aefefe13e238aeb8bab0916e6dfe2456bbdd1/onnx/xl/matting_landscape.onnx",
     "sha256": "9ee02f5a73df90d5b62af667eaf57ca85a4065e7fe676e845d4a28d410f56daa",
     "size": 29198204
   },
   {
-    "path": "prototype/backgrounds/video/19705424-hd_1280_720_24fps.mp4",
+    "path": "samples/playground/backgrounds/video/19705424-hd_1280_720_24fps.mp4",
     "url": "https://videos.pexels.com/video-files/19705424/19705424-hd_1280_720_24fps.mp4",
     "sha256": "71bdafe3eef135155ea779a937ab9d4a6e8a0799aedd2c92c50ed45c0b2c9477",
     "size": 41695982
   },
   {
-    "path": "prototype/weights/audio/fastenhancer_t_spec_48k.onnx",
+    "path": "samples/playground/weights/audio/fastenhancer_t_spec_48k.onnx",
     "url": "https://github.com/aask1357/fastenhancer/releases/download/onnx-48khz-v1/fastenhancer_t_spec.onnx",
     "sha256": "ebc673b4346ecbb89d2dce13718dbac46db81c57b056e3cb0c79eb767405956a",
     "size": 144919
   },
   {
-    "path": "prototype/weights/audio/fastenhancer_b_spec_48k.onnx",
+    "path": "samples/playground/weights/audio/fastenhancer_b_spec_48k.onnx",
     "url": "https://github.com/aask1357/fastenhancer/releases/download/onnx-48khz-v1/fastenhancer_b_spec.onnx",
     "sha256": "8df7941f5c9c81fdb79ccfeeb427ef7277d68821c1077eb940cc9893c0bbcac7",
     "size": 444150
   },
   {
-    "path": "prototype/weights/audio/gtcrn_simple.onnx",
+    "path": "samples/playground/weights/audio/gtcrn_simple.onnx",
     "url": "https://raw.githubusercontent.com/Xiaobin-Rong/gtcrn/502ebfab64da7c4a9af78dcb9c6ceef1ebb01c73/stream/onnx_models/gtcrn_simple.onnx",
     "sha256": "b4718df6228e7bdf1a8a435cf98f838636eb2fd331acabf86ba87c5192ebcb87",
     "size": 535190
   },
   {
-    "path": "prototype/weights/audio/ulunas_stream_simple.onnx",
+    "path": "samples/playground/weights/audio/ulunas_stream_simple.onnx",
     "url": "https://raw.githubusercontent.com/Xiaobin-Rong/ul-unas/00f7c700da43d38347f30a6ccebd86fcbc798e07/ulunas_onnx/onnx_models/ulunas_stream_simple.onnx",
     "sha256": "f2e804d54d6a88f4f82f44d86c9f1cf646db2509bfca935cfbfc5fcd8cbfac3b",
     "size": 788967
   },
   {
-    "path": "prototype/weights/mediapipe_selfie_256.onnx",
+    "path": "samples/playground/weights/mediapipe_selfie_256.onnx",
     "url": "https://huggingface.co/onnx-community/mediapipe_selfie_segmentation/resolve/be49485c8e027524be38591817fc5cd31bd9d00e/onnx/model.onnx",
     "sha256": "3241ac4ad8aa35bdaf33946776db29f7c283a413aa0b0dacb9483594b4531aad",
     "size": 462352
   },
   {
-    "path": "prototype/weights/mediapipe_selfie_landscape.onnx",
+    "path": "samples/playground/weights/mediapipe_selfie_landscape.onnx",
     "url": "https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape/resolve/2497d5bec26c626c7b3c4edc6e1fefc21b64f6c3/onnx/model.onnx",
     "sha256": "7a0adcfdb1715d3b0ff0f61486d8a181c33f4a208343a5abfccbc6540e872d24",
     "size": 462338
   },
   {
-    "path": "prototype/weights/audio/dfn3_enc.onnx",
+    "path": "samples/playground/weights/audio/dfn3_enc.onnx",
     "url": "https://github.com/Rikorose/DeepFilterNet/raw/7b14b895fe7fc42cab72b4a4c1e49c982bd6404b/models/DeepFilterNet3_onnx.tar.gz",
     "member": "tmp/export/enc.onnx",
     "sha256": "7c5399d3da8a50ebef1c1a0ae421b33376aa5e45d0e92df16da7e83c9c131916",
     "size": 1954042
   },
   {
-    "path": "prototype/weights/audio/dfn3_erb_dec.onnx",
+    "path": "samples/playground/weights/audio/dfn3_erb_dec.onnx",
     "url": "https://github.com/Rikorose/DeepFilterNet/raw/7b14b895fe7fc42cab72b4a4c1e49c982bd6404b/models/DeepFilterNet3_onnx.tar.gz",
     "member": "tmp/export/erb_dec.onnx",
     "sha256": "ab669a1d10afe20911728b33053a452071042317a90581092b325da7b2f9d895",
     "size": 3292397
   },
   {
-    "path": "prototype/weights/audio/dfn3_df_dec.onnx",
+    "path": "samples/playground/weights/audio/dfn3_df_dec.onnx",
     "url": "https://github.com/Rikorose/DeepFilterNet/raw/7b14b895fe7fc42cab72b4a4c1e49c982bd6404b/models/DeepFilterNet3_onnx.tar.gz",
     "member": "tmp/export/df_dec.onnx",
     "sha256": "23114ce3b0f6464b763ee62f7bb8aab6b2a129a21eabd5bcfe59413db05f278a",
     "size": 3340803
   },
   {
-    "path": "prototype/weights/pp_humanseg_v2.onnx",
+    "path": "samples/playground/weights/pp_humanseg_v2.onnx",
     "url": "https://tract-test-assets.tract.rs/segmentation/pp-humanseg-v2/pp_humanseg_v2_lite_256x144_person.onnx",
     "sha256": "6734ac175ca3c3d94bf1dfb7e253573c84a602b8b49d27499d256b73faa476f7",
     "size": 3831310

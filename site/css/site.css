@@ -1,4 +1,4 @@
-/* FX SDK local docs draft. System fonts only: the demo server sends COEP require-corp, so remote fonts would be blocked. */
+/* PulseFX SDK local docs draft. System fonts only: the demo server sends COEP require-corp, so remote fonts would be blocked. */
 :root {
   --bg: #101218;
   --bg-elev: #181c25;

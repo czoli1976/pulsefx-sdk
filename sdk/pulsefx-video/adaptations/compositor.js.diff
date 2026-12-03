@@ -1,0 +1,177 @@
+@@ -9,2 +9,5 @@ const {MotionWarp} = await import(`./motion.js?stamp=${stamp}`);
+-const {presentationKey, ringSlot, shownPicture} = await import(`./pairing.mjs?stamp=${stamp}`);
+-const {BLEND_KEEP, SHOW_BACKGROUND, SHOW_PERSON} = await import(`./mask-hold.mjs?stamp=${stamp}`);
++const {presentationKey, ringSlot, shownPicture} = await import(`../pulsefx-compositor/pairing.mjs?stamp=${stamp}`);
++const {BLEND_KEEP, SHOW_BACKGROUND, SHOW_PERSON} = await import(`../pulsefx-compositor/mask-hold.mjs?stamp=${stamp}`);
++// fx-sdk adaptation (listed): logo overlay placement/options and its WGSL (pulsefx-compositor/overlay.mjs, shaders/overlay.wgsl).
++const {BLENDS, MAX_SIDE, OVERLAY_DEFAULTS, normaliseOverlay, overlayRect} = await import(`../pulsefx-compositor/overlay.mjs?stamp=${stamp}`);
++const OVERLAY = await (await fetch(new URL('../pulsefx-compositor/shaders/overlay.wgsl', import.meta.url))).text();
+@@ -244,0 +248,8 @@ function averageColour(source) {
++function bytesEqual(a, b) {
++  const aa = a instanceof ArrayBuffer ? new Uint8Array(a) : new Uint8Array(a);
++  const bb = b instanceof ArrayBuffer ? new Uint8Array(b) : (b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b));
++  const x = aa, y = new Uint8Array(b);
++  if (x.byteLength !== y.byteLength) return false;
++  for (let i = 0; i < x.byteLength; i++) if (x[i] !== y[i]) return false;
++  return true;
++}
+@@ -250 +261,3 @@ export class Compositor {
+-    context.configure({device,format,alphaMode:'opaque'});
++    // fx-sdk adaptation (listed): + COPY_SRC, so the overlay pass can copy the logo's rectangle of the composited frame.
++    // P4: COPY_SRC only when overlay needs a under-copy of the canvas.
++    context.configure({device,format,alphaMode:'opaque',usage:GPUTextureUsage.RENDER_ATTACHMENT});
+@@ -258 +271,3 @@ export class Compositor {
+-    return new Compositor(device,maskTexture,canvas,context,composite,blurLow,blurHigh,downsample,hold);
++    const compositor = new Compositor(device,maskTexture,canvas,context,composite,blurLow,blurHigh,downsample,hold);
++    Object.assign(compositor, {format, overlayPipeline: await pipeline(OVERLAY, format), canvasCopySrc: false});   // fx-sdk: overlay pass; P4 COPY_SRC lazy
++    return compositor;
+@@ -271,0 +287,4 @@ export class Compositor {
++    this.lastParamsBytes = null; // P6: skip writeBuffer when unchanged
++    this.blurViewCache = new WeakMap(); // P6: reuse texture views
++    this.outputView = null;
++    this.outputTex = null;
+@@ -306 +325,2 @@ export class Compositor {
+-  setImage(bitmap) {
++  // fx-sdk adaptation (listed): `video: true` (a video background frame) reads the ambient colour back only every 15th frame.
++  setImage(bitmap, {video = false} = {}) {
+@@ -307,0 +328,2 @@ export class Compositor {
++    const readAmbient = !video || (this.videoFrames = (this.videoFrames ?? -1) + 1) % 15 === 0;
++    if (!video) this.videoFrames = -1;
+@@ -326 +348 @@ export class Compositor {
+-    this.imageAmbient = averageColour(this.imageCanvas);
++    if (readAmbient) this.imageAmbient = averageColour(this.imageCanvas);
+@@ -337,0 +360,2 @@ export class Compositor {
++      this.holdBindCache = new Map();
++      this.holdMaskView = null;
+@@ -355,0 +380,2 @@ export class Compositor {
++    this.holdBindCache = new Map();
++    this.holdMaskView = null;
+@@ -360,5 +386,11 @@ export class Compositor {
+-    const group = this.device.createBindGroup({layout: this.holdPipeline.getBindGroupLayout(0), entries: [
+-      {binding: 0, resource: this.maskTexture.createView()},
+-      {binding: 1, resource: previous.createView()},
+-      {binding: 2, resource: {buffer: this.holdParams}},
+-    ]});
++    if (!this.holdMaskView) this.holdMaskView = this.maskTexture.createView();
++    const key = `${this.textureId(previous)}:${seed ? 1 : 0}`;
++    let group = this.holdBindCache.get(key);
++    if (!group) {
++      group = this.device.createBindGroup({layout: this.holdPipeline.getBindGroupLayout(0), entries: [
++        {binding: 0, resource: this.holdMaskView},
++        {binding: 1, resource: previous.createView()},
++        {binding: 2, resource: {buffer: this.holdParams}},
++      ]});
++      this.holdBindCache.set(key, group);
++    }
+@@ -394 +426,3 @@ export class Compositor {
+-  setBlur(level = 'high') {
++  // fx-sdk adaptation (listed): 'custom' runs the High blur (8× shrink, same kernel) with its sample spacing scaled by
++  // strength / 50, strength 0 to 100 (50 = High exactly, 0 = shrink only, 100 = twice High's spacing).
++  setBlur(level = 'high', strength = 50) {
+@@ -396 +430,2 @@ export class Compositor {
+-    this.blurLevel = level === 'low' ? 'low' : 'high';
++    this.blurLevel = level === 'low' ? 'low' : level === 'custom' ? 'custom' : 'high';
++    const spacing = this.blurLevel === 'custom' ? Math.max(0, Math.min(100, Number(strength) || 0)) / 50 : 1;
+@@ -401,2 +436,2 @@ export class Compositor {
+-    write(this.reducedStep, [1 / width, 0]);
+-    write(this.reducedDown, [0, 1 / height]);
++    write(this.reducedStep, [spacing / width, 0]);
++    write(this.reducedDown, [0, spacing / height]);
+@@ -420,0 +456 @@ export class Compositor {
++      this.blurViewCache = new WeakMap();
+@@ -532 +568,5 @@ export class Compositor {
+-    this.device.queue.writeBuffer(this.params,0,params);
++    const paramsBytes = new Uint8Array(params);
++    if (!this.lastParamsBytes || !bytesEqual(this.lastParamsBytes, paramsBytes)) {
++      this.device.queue.writeBuffer(this.params,0,params);
++      this.lastParamsBytes = paramsBytes.slice();
++    }
+@@ -537,2 +577,7 @@ export class Compositor {
+-    const pass=(attachment,pipeline,bind)=>{
+-      const render=encoder.beginRenderPass({colorAttachments:[{view:attachment,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1]}]});
++    const viewOf = (tex) => {
++      let v = this.blurViewCache.get(tex);
++      if (!v) { v = tex.createView(); this.blurViewCache.set(tex, v); }
++      return v;
++    };
++    const pass=(attachmentView,pipeline,bind)=>{
++      const render=encoder.beginRenderPass({colorAttachments:[{view:attachmentView,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1]}]});
+@@ -544,3 +589,3 @@ export class Compositor {
+-      pass(shrunk.createView(), this.downsample, this.downFrom(source));
+-      pass(horizontal.createView(), this.activeBlur, this.reducedFrom(shrunk, 'h'));
+-      pass(shrunk.createView(), this.activeBlur, this.reducedFrom(horizontal, 'v'));
++      pass(viewOf(shrunk), this.downsample, this.downFrom(source));
++      pass(viewOf(horizontal), this.activeBlur, this.reducedFrom(shrunk, 'h'));
++      pass(viewOf(shrunk), this.activeBlur, this.reducedFrom(horizontal, 'v'));
+@@ -549 +594,5 @@ export class Compositor {
+-    pass(this.context.getCurrentTexture().createView(),this.composite,this.compositeFrom(source, flow, currentLuma, boundKey, boundFrame, blurTexture, maskSource));
++    const outTex = this.context.getCurrentTexture();
++    if (this.outputTex !== outTex) { this.outputTex = outTex; this.outputView = outTex.createView(); }
++    pass(this.outputView,this.composite,this.compositeFrom(source, flow, currentLuma, boundKey, boundFrame, blurTexture, maskSource));
++    const props = view === 'mask' || !this.props ? {enabled: false} : this.props.encode(encoder, this.context.getCurrentTexture(), maskSource);   // fx-sdk: head-locked props pass (pulsefx-compositor/prop-pass.mjs), before the logo; maskSource: 'behind the person' props
++    const overlay = this.encodeOverlay(encoder);   // fx-sdk: final pass, on every drawn frame (live, held, warped, mask view)
+@@ -551 +600,63 @@ export class Compositor {
+-    return {warped, held, synced, presented: presentationKey(picture)};
++    return {warped, held, synced, presented: presentationKey(picture), overlay, props};
++  }
++
++  // ---- fx-sdk adaptation (listed): logo overlay, pulsefx-compositor/DESIGN.md. One logo, uploaded once; toggling only flips
++  // a flag (no re-upload, no pipeline rebuild). The pass copies the logo's rectangle of the frame just composited
++  // (a pass cannot sample its own target) and draws a quad over that rectangle only.
++  ensureCanvasCopySrc() {
++    if (this.canvasCopySrc) return;
++    this.context.configure({device: this.device, format: this.format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC});
++    this.canvasCopySrc = true;
++  }
++
++  setOverlay({bitmap, anchor, offset, size, opacity, blend, enabled} = {}) {
++    this.ensureCanvasCopySrc();
++    const opts = normaliseOverlay({anchor, offset, size, opacity, blend}, this.overlay?.opts ?? OVERLAY_DEFAULTS);
++    if (bitmap) {
++      if (!(bitmap.width > 0 && bitmap.height > 0)) throw new Error('The logo has no pixels.');
++      if (Math.max(bitmap.width, bitmap.height) > MAX_SIDE) throw new RangeError(`The logo is ${bitmap.width}×${bitmap.height}; its longer side is capped at ${MAX_SIDE} px.`);
++      this.overlayTexture?.destroy();
++      this.overlayTexture = this.device.createTexture({size: [bitmap.width, bitmap.height], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT});
++      this.device.queue.copyExternalImageToTexture({source: bitmap}, {texture: this.overlayTexture, premultipliedAlpha: false}, [bitmap.width, bitmap.height]);
++      this.overlayLogo = {width: bitmap.width, height: bitmap.height};
++      this.overlayBind = null;
++    }
++    if (!this.overlayTexture) throw new Error('setOverlay needs a logo bitmap first.');
++    this.overlay = {opts, enabled: enabled ?? this.overlay?.enabled ?? true};
++    const rect = overlayRect({frameWidth: this.width, frameHeight: this.height, logoWidth: this.overlayLogo.width, logoHeight: this.overlayLogo.height, ...opts});
++    if (!this.overlayUnder || this.overlayUnder.width !== rect.width || this.overlayUnder.height !== rect.height) {
++      this.overlayUnder?.destroy();
++      this.overlayUnder = this.device.createTexture({size: [rect.width, rect.height], format: this.format, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
++      this.overlayBind = null;
++    }
++    this.overlayRectPx = rect;
++    if (!this.overlayParams) this.overlayParams = this.device.createBuffer({size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
++    const params = new ArrayBuffer(32);
++    new Float32Array(params, 0, 6).set([rect.x, rect.y, rect.width, rect.height, this.width, this.height]);
++    new Uint32Array(params, 24, 1)[0] = BLENDS[opts.blend];
++    new Float32Array(params, 28, 1)[0] = opts.opacity;
++    this.device.queue.writeBuffer(this.overlayParams, 0, params);
++    if (!this.overlayBind) this.overlayBind = this.device.createBindGroup({layout: this.overlayPipeline.getBindGroupLayout(0), entries: [
++      {binding: 0, resource: this.sampler}, {binding: 1, resource: this.overlayUnder.createView()},
++      {binding: 2, resource: this.overlayTexture.createView()}, {binding: 3, resource: {buffer: this.overlayParams}}]});
++  }
++
++  clearOverlay() {
++    this.overlayTexture?.destroy(); this.overlayUnder?.destroy();
++    this.overlayTexture = this.overlayUnder = this.overlayBind = this.overlayLogo = this.overlayRectPx = null;
++    this.overlay = null;
++  }
++
++  overlayState() {
++    return {enabled: Boolean(this.overlay?.enabled && this.overlayTexture), resident: Boolean(this.overlayTexture), blend: this.overlay?.opts.blend ?? null,
++      rect: this.overlayRectPx ?? null, logo: this.overlayLogo ?? null, opacity: this.overlay?.opts.opacity ?? null, anchor: this.overlay?.opts.anchor ?? null};
++  }
++
++  encodeOverlay(encoder) {
++    if (!this.overlay?.enabled || !this.overlayBind) return {enabled: false};
++    const started = performance.now();
++    const target = this.context.getCurrentTexture(), r = this.overlayRectPx;
++    encoder.copyTextureToTexture({texture: target, origin: {x: r.x, y: r.y}}, {texture: this.overlayUnder}, [r.width, r.height]);
++    const render = encoder.beginRenderPass({colorAttachments: [{view: target.createView(), loadOp: 'load', storeOp: 'store'}]});
++    render.setPipeline(this.overlayPipeline); render.setBindGroup(0, this.overlayBind); render.draw(6); render.end();
++    return {enabled: true, blend: this.overlay.opts.blend, width: r.width, height: r.height, encodeMs: performance.now() - started};

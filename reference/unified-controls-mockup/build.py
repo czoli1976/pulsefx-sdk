@@ -2,7 +2,7 @@
 """Generate mockup.html for the unified-controls FX panel mockup."""
 from pathlib import Path
 
-OUT = Path("/workspace/fx-mockups/unified-controls/mockup.html")
+OUT = Path("./mockup.html")
 
 CSS = r"""
 :root {
@@ -519,7 +519,7 @@ html = f"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=1520">
-<title>FX SDK · unified controls mockup</title>
+<title>PulseFX SDK · unified controls mockup</title>
 <style>{CSS}</style>
 </head>
 <body>

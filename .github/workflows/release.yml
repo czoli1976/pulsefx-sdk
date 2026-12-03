@@ -1,0 +1,35 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: build wasm
+        run: ./scripts/build-wasm.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: unit tests
+        run: ./test.sh
+      - name: source bundle without weights
+        run: |
+          git archive --format=tar.gz --prefix=pulsefx-sdk/ -o pulsefx-sdk-source.tar.gz HEAD
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            sdk/pulsefx-audio/pulsefx_audio.wasm
+            sdk/pulsefx-audio/fx_earshot.wasm
+            sdk/pulsefx-video/fx_tract_wasm.wasm
+            sdk/pulsefx-video/pkg/pixel_lab_web_bg.wasm
+            sdk/pulsefx-video/pkg/pixel_lab_web.js
+            SHA256SUMS
+            pulsefx-sdk-source.tar.gz

@@ -1,15 +1,18 @@
 {
-  "name": "fx-playground",
+  "name": "pulsefx-sdk",
+  "version": "1.0.0",
   "private": true,
+  "description": "Source-only browser video and audio effects SDK. Not published to npm. private is true so npm publish is refused.",
+  "license": "Apache-2.0",
   "files": [
     "index.html",
     "vercel.json",
     "prototype",
     "sdk",
-    "fx-video",
-    "fx-core",
-    "fx-audio",
-    "fx-compositor",
+    "pulsefx-video",
+    "pulsefx-core",
+    "pulsefx-audio",
+    "pulsefx-compositor",
     "fx-inference",
     "public"
   ]

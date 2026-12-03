@@ -2,7 +2,7 @@
 // adapter's features and limits. The default is off, so device creation does
 // not request the feature unless inference.subgroupMatrices is true.
 
-import {cooperativeSupport, usesCooperative} from '../fx-core/cooperative.mjs';
+import {cooperativeSupport, usesCooperative} from '../pulsefx-core/cooperative.mjs';
 
 export const SUBGROUP_MATRIX_FEATURE = 'chromium-experimental-subgroup-matrix';
 export const SHADER_F16 = 'shader-f16';
