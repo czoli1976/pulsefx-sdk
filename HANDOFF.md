@@ -296,4 +296,6 @@ See `AGENTS.md` (same list): tract only (Earshot v2 the one approved exception);
 
 16. **Tract Istft and state APIs (30 Nov)**: merged sonos/tract #3576 / #3584 at main `b6734741f`, no local patch; inverse STFT + OLA moved from JS into Tract Istft sessions, `fx_state_export` / `import` / `reset`; JS `irfft` deleted; real-audio A/B max |diff| ≤ 4.47e-7, SNR ≥ 123 dB; 326 tests on the box.
 
+17. **Prop blend multiply (3 Dec)**: face paint and 3D mesh (not stickers, not fur). Fixed-function `src * dst` with shader factor `mix(1, colour, alpha)` (same as the logo overlay's multiply; no scene copy). Angine yarn hair (`angine-white-braids`, `angine-white-braids-back`) uses it; the white dotted mask stays alpha. Page control "Face paint blend", default alpha. `./test.sh` here (Node v22.23.5): 341 pass, 10 skip, 1 fail (missing `dfn3_enc.onnx`, not this change).
+
 Patch folders `props-fix/` and `props-speed/` in `~/fx-demo3` were already applied and are not copied.

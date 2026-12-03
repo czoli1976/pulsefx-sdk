@@ -23,6 +23,9 @@
 // Angine detail pass (1 Dec 2026): glb and face-paint textures are mipmapped (levels made with createImageBitmap resize, so no
 // extra pipeline) and sampled with mips + 4x anisotropy (prop.wgsl / prop-behind.wgsl / face-paint.wgsl use textureSample), so
 // 2048 px textures stay crisp up close and do not shimmer far away; face paint textures may be 2048 px.
+// Multiply blend (3 Dec 2026): face paint and 3D mesh (not stickers, not fur). Extra pipelines blend src*dst
+// (srcFactor 'dst', dstFactor 'zero'); the fragment shader writes mix(1, colour, alpha), so white and zero alpha leave the
+// framebuffer unchanged and the pass does not copy the scene. Angine yarn hair (front and back) is blend 'multiply'.
 const stamp = new URL(import.meta.url).searchParams.get('stamp') || Date.now();
 const {normaliseProp, stickerPlacement, meshModel, projection, mat4Mul, mat4FromRt, canonicalAnchor, animationFrame, reactiveLevel, MAX_PROPS, MAX_STICKER_SIDE,
   facePaintTriangles, vertexNormals, facePaintVertices, behindEllipse, PAINT_VERTICES, springStep, springPoints, rotateAbout} = await import(`./props.mjs?stamp=${stamp}`);
@@ -49,29 +52,36 @@ export class PropPass {
     const [stickerCode, propCode, occCode, paintCode, behindCode, furCode] = await Promise.all([shader('prop-sticker.wgsl'), shader('prop.wgsl'), shader('prop-occluder.wgsl'), shader('face-paint.wgsl'), shader('prop-behind.wgsl'), shader('prop-fur.wgsl')]);
     const depthStencil = write => ({format: DEPTH, depthWriteEnabled: write, depthCompare: write === null ? 'always' : 'less'});
     const blend = {color: {srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add'}, alpha: {srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add'}};
+    // src.rgb * dst.rgb. The multiply fragment entry writes mix(1, colour, alpha); the alpha channel stays the framebuffer's.
+    const multiply = {color: {srcFactor: 'dst', dstFactor: 'zero', operation: 'add'}, alpha: {srcFactor: 'zero', dstFactor: 'one', operation: 'add'}};
     const sticker = device.createShaderModule({code: stickerCode}), prop = device.createShaderModule({code: propCode}), occ = device.createShaderModule({code: occCode});
     const meshVertex = {module: prop, entryPoint: 'vs', buffers: [{arrayStride: 32, attributes: [{shaderLocation: 0, offset: 0, format: 'float32x3'}, {shaderLocation: 1, offset: 12, format: 'float32x3'}, {shaderLocation: 2, offset: 24, format: 'float32x2'}]}]};
     const behind = device.createShaderModule({code: `${propCode}\n${behindCode}`}), paint = device.createShaderModule({code: paintCode});
     const behindVertex = {...meshVertex, module: behind};
     const furModule = device.createShaderModule({code: `${propCode}\n${behindCode}\n${furCode}`});
-    const [stickerPipe, meshOpaque, meshBlend, occPipe, meshBehind, meshBehindBlend, paintPipe, furPipe, meshDepth] = await Promise.all([
+    const paintVertex = {module: paint, entryPoint: 'vs', buffers: [
+      {arrayStride: 12, attributes: [{shaderLocation: 0, offset: 0, format: 'float32x2'}, {shaderLocation: 1, offset: 8, format: 'float32'}]},
+      {arrayStride: 8, attributes: [{shaderLocation: 2, offset: 0, format: 'float32x2'}]}]};
+    const paintPrim = {topology: 'triangle-list', cullMode: 'none'};
+    const paintDepth = {format: DEPTH, depthWriteEnabled: false, depthCompare: 'always'};
+    const [stickerPipe, meshOpaque, meshBlend, meshMultiply, occPipe, meshBehind, meshBehindBlend, meshBehindMultiply, paintPipe, paintMultiply, furPipe, meshDepth] = await Promise.all([
       device.createRenderPipelineAsync({label: 'props sticker', layout: 'auto', vertex: {module: sticker, entryPoint: 'vs'}, fragment: {module: sticker, entryPoint: 'fs', targets: [{format, blend}]}, primitive: {topology: 'triangle-list'}, depthStencil: {format: DEPTH, depthWriteEnabled: false, depthCompare: 'always'}}),
       device.createRenderPipelineAsync({label: 'props mesh opaque', layout: 'auto', vertex: meshVertex, fragment: {module: prop, entryPoint: 'fs', targets: [{format, blend}]}, primitive: {topology: 'triangle-list', cullMode: 'none'}, depthStencil: depthStencil(true)}),
       device.createRenderPipelineAsync({label: 'props mesh blend', layout: 'auto', vertex: meshVertex, fragment: {module: prop, entryPoint: 'fs', targets: [{format, blend}]}, primitive: {topology: 'triangle-list', cullMode: 'none'}, depthStencil: depthStencil(false)}),
+      device.createRenderPipelineAsync({label: 'props mesh multiply', layout: 'auto', vertex: meshVertex, fragment: {module: prop, entryPoint: 'fs_multiply', targets: [{format, blend: multiply}]}, primitive: {topology: 'triangle-list', cullMode: 'none'}, depthStencil: depthStencil(true)}),
       device.createRenderPipelineAsync({label: 'props face occluder', layout: 'auto', vertex: {module: occ, entryPoint: 'vs', buffers: [{arrayStride: 12, attributes: [{shaderLocation: 0, offset: 0, format: 'float32x3'}]}]}, fragment: {module: occ, entryPoint: 'fs', targets: [{format, writeMask: 0}]}, primitive: {topology: 'triangle-list', cullMode: 'none'}, depthStencil: depthStencil(true)}),
       device.createRenderPipelineAsync({label: 'props mesh behind person', layout: 'auto', vertex: behindVertex, fragment: {module: behind, entryPoint: 'fs_behind', targets: [{format, blend}]}, primitive: {topology: 'triangle-list', cullMode: 'none'}, depthStencil: depthStencil(true)}),
       device.createRenderPipelineAsync({label: 'props mesh behind person blend', layout: 'auto', vertex: behindVertex, fragment: {module: behind, entryPoint: 'fs_behind', targets: [{format, blend}]}, primitive: {topology: 'triangle-list', cullMode: 'none'}, depthStencil: depthStencil(false)}),
-      device.createRenderPipelineAsync({label: 'props face paint', layout: 'auto', vertex: {module: paint, entryPoint: 'vs', buffers: [
-        {arrayStride: 12, attributes: [{shaderLocation: 0, offset: 0, format: 'float32x2'}, {shaderLocation: 1, offset: 8, format: 'float32'}]},
-        {arrayStride: 8, attributes: [{shaderLocation: 2, offset: 0, format: 'float32x2'}]}]},
-        fragment: {module: paint, entryPoint: 'fs', targets: [{format, blend}]}, primitive: {topology: 'triangle-list', cullMode: 'none'}, depthStencil: {format: DEPTH, depthWriteEnabled: false, depthCompare: 'always'}}),
+      device.createRenderPipelineAsync({label: 'props mesh behind multiply', layout: 'auto', vertex: behindVertex, fragment: {module: behind, entryPoint: 'fs_behind_multiply', targets: [{format, blend: multiply}]}, primitive: {topology: 'triangle-list', cullMode: 'none'}, depthStencil: depthStencil(true)}),
+      device.createRenderPipelineAsync({label: 'props face paint', layout: 'auto', vertex: paintVertex, fragment: {module: paint, entryPoint: 'fs', targets: [{format, blend}]}, primitive: paintPrim, depthStencil: paintDepth}),
+      device.createRenderPipelineAsync({label: 'props face paint multiply', layout: 'auto', vertex: paintVertex, fragment: {module: paint, entryPoint: 'fs_multiply', targets: [{format, blend: multiply}]}, primitive: paintPrim, depthStencil: paintDepth}),
       device.createRenderPipelineAsync({label: 'props fur', layout: 'auto', vertex: {...meshVertex, module: furModule, entryPoint: 'vs_fur'}, fragment: {module: furModule, entryPoint: 'fs_fur', targets: [{format, blend}]}, primitive: {topology: 'triangle-list', cullMode: 'back', frontFace: 'ccw'}, depthStencil: depthStencil(true)}),
       device.createRenderPipelineAsync({label: 'props mesh depth', layout: 'auto', vertex: meshVertex, fragment: {module: prop, entryPoint: 'fs', targets: [{format, writeMask: 0}]}, primitive: {topology: 'triangle-list', cullMode: 'none'}, depthStencil: depthStencil(true)}),
     ]);
     const tShaders = performance.now();
-    const pass = new PropPass(device, {stickerPipe, meshOpaque, meshBlend, occPipe, meshBehind, meshBehindBlend, paintPipe, furPipe, meshDepth}, width, height, canonical);
+    const pass = new PropPass(device, {stickerPipe, meshOpaque, meshBlend, meshMultiply, occPipe, meshBehind, meshBehindBlend, meshBehindMultiply, paintPipe, paintMultiply, furPipe, meshDepth}, width, height, canonical);
     pass.format = format;
-    pass.load.createMs = Math.round((performance.now() - t0) * 10) / 10;   // shader fetch + 9 pipelines
+    pass.load.createMs = Math.round((performance.now() - t0) * 10) / 10;   // shader fetch + 12 pipelines
     return pass;
   }
 
@@ -153,7 +163,7 @@ export class PropPass {
       this.release(prev);
       entry.parts = model.parts.map(part => {
         const uniform = this.device.createBuffer({size: 176, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
-        const pipe = part.occluder ? this.pipes.meshDepth : part.blend ? this.pipes.meshBlend : this.pipes.meshOpaque;
+        const pipe = part.occluder ? this.pipes.meshDepth : opts.blend === 'multiply' ? this.pipes.meshMultiply : part.blend ? this.pipes.meshBlend : this.pipes.meshOpaque;
         const p = {...part, pipe, uniform, count: part.indices.length, indexFormat: part.indices instanceof Uint16Array ? 'uint16' : 'uint32',
           vbuf: this.buffer(part.vertices, GPUBufferUsage.VERTEX), ibuf: this.buffer(part.indices, GPUBufferUsage.INDEX)};
         p.bind = this.meshBind(pipe, p);
@@ -176,20 +186,30 @@ export class PropPass {
       entry.texture = this.device.createTexture({size: [bitmap.width, bitmap.height], mipLevelCount: levels, format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT});
       this.device.queue.copyExternalImageToTexture({source: bitmap}, {texture: entry.texture, premultipliedAlpha: false}, [bitmap.width, bitmap.height]);
       if (levels > 1) entry.textures = createImageBitmap(bitmap).then(copy => this.fillMips(entry.texture, copy, levels).finally(() => copy.close?.())).then(() => {
-        entry.bind = this.device.createBindGroup({layout: this.pipes.paintPipe.getBindGroupLayout(0), entries: [
-          {binding: 0, resource: this.sampler}, {binding: 1, resource: entry.texture.createView()}, {binding: 2, resource: {buffer: entry.uniform}}]});
+        entry.mipsReady = true;
+        this.bindPaint(entry);
       });
       entry.uniform = this.device.createBuffer({size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
       entry.posBuf = this.device.createBuffer({size: PAINT_VERTICES * 12, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST});
       entry.data = new Float32Array(PAINT_VERTICES * 3);
-      entry.bind = this.device.createBindGroup({layout: this.pipes.paintPipe.getBindGroupLayout(0), entries: [
-        {binding: 0, resource: this.sampler}, {binding: 1, resource: entry.texture.createView({baseMipLevel: 0, mipLevelCount: 1})}, {binding: 2, resource: {buffer: entry.uniform}}]});
+      entry.opts = opts;
+      entry.mipsReady = levels <= 1;
+      this.bindPaint(entry);
     } else if (!prev) throw new Error(`setProp "${opts.id}" needs a ${opts.type === 'mesh' ? '.glb' : 'bitmap'} the first time`);
     if (!bitmap && entry.texture && opts.animation !== prev?.opts.animation) {
       const a = opts.animation, t = entry.texture;
       entry.aspect = a ? (t.width / a.cols) / (t.height / a.rows) : t.width / t.height;
     }
     entry.opts = opts;
+    if (prev && entry.parts && opts.blend !== prev.opts.blend) {
+      for (const p of entry.parts) {
+        if (p.occluder) continue;
+        p.pipe = opts.blend === 'multiply' ? this.pipes.meshMultiply : p.blend ? this.pipes.meshBlend : this.pipes.meshOpaque;
+        p.bind = this.meshBind(p.pipe, p);
+        p.bindBehind = undefined;
+      }
+    }
+    if (prev && entry.kind === 'facepaint' && entry.texture && entry.uniform && opts.blend !== prev.opts.blend) this.bindPaint(entry);
     if (!opts.spring) entry.spring = null;
     if (entry.kind !== opts.type) throw new Error(`prop "${opts.id}" is a ${entry.kind}; clear it before changing its type`);
     this.props.set(opts.id, entry);
@@ -287,6 +307,14 @@ export class PropPass {
     }));
   }
 
+  /** Bind group 0 of a face-paint prop on the pipeline for its blend. Until the mip chain is filled, only level 0 is visible. */
+  bindPaint(entry) {
+    const pipe = entry.opts.blend === 'multiply' ? this.pipes.paintMultiply : this.pipes.paintPipe;
+    const resource = entry.mipsReady ? entry.texture.createView() : entry.texture.createView({baseMipLevel: 0, mipLevelCount: 1});
+    entry.bind = this.device.createBindGroup({layout: pipe.getBindGroupLayout(0), entries: [
+      {binding: 0, resource: this.sampler}, {binding: 1, resource}, {binding: 2, resource: {buffer: entry.uniform}}]});
+  }
+
   /** Bind group 0 of a mesh part on `pipe`: its embedded texture once decoded, else the 1x1 white. */
   meshBind(pipe, p) {
     return this.device.createBindGroup({layout: pipe.getBindGroupLayout(0), entries: [
@@ -346,7 +374,7 @@ export class PropPass {
         colorAttachments: [{view: target.createView(), loadOp: 'load', storeOp: 'store'}],
         depthStencilAttachment: {view: this.depth.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'discard'}});
       for (const e of paints) {
-        pass.setPipeline(this.pipes.paintPipe); pass.setBindGroup(0, e.bind);
+        pass.setPipeline(e.opts.blend === 'multiply' ? this.pipes.paintMultiply : this.pipes.paintPipe); pass.setBindGroup(0, e.bind);
         pass.setVertexBuffer(0, e.posBuf); pass.setVertexBuffer(1, this.paint.uvBuf); pass.setIndexBuffer(this.paint.idxBuf, 'uint16'); pass.drawIndexed(this.paint.count); draws++;
       }
       if (meshes.length && this.head.pose && this.occBind) {
@@ -365,9 +393,9 @@ export class PropPass {
         }
         if (p.occluder) { pass.setPipeline(p.pipe); pass.setBindGroup(0, p.bind); }
         else if (e.opts.occludeByMask === 'behind' && behindBind) {
-          const pipe = p.blend ? this.pipes.meshBehindBlend : this.pipes.meshBehind;
+          const pipe = e.opts.blend === 'multiply' ? this.pipes.meshBehindMultiply : p.blend ? this.pipes.meshBehindBlend : this.pipes.meshBehind;
           p.bindBehind ??= this.meshBind(pipe, p);
-          pass.setPipeline(pipe); pass.setBindGroup(0, p.bindBehind); pass.setBindGroup(1, p.blend ? this.behindBindFor(mask, pipe) : behindBind);
+          pass.setPipeline(pipe); pass.setBindGroup(0, p.bindBehind); pass.setBindGroup(1, (e.opts.blend === 'multiply' || p.blend) ? this.behindBindFor(mask, pipe) : behindBind);
         } else { pass.setPipeline(p.pipe); pass.setBindGroup(0, p.bind); }
         pass.setVertexBuffer(0, p.vbuf); pass.setIndexBuffer(p.ibuf, p.indexFormat); pass.drawIndexed(p.count); draws++;
       }

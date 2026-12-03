@@ -413,3 +413,15 @@ Items 1 and 2 of `TRACT_IMPROVEMENTS.md` are merged upstream and now used. Nothi
 
 **f16 accumulation (on the phone, not yet measured):** the fp16 RVM file was prepared with f32 conv/matmul accumulators. Local wasm from 7585828, built on this Mac in 2m 01s (68 crates), sets `TRACT_WGPU_ALLOW_F16_ACCUMULATION` while that fp16 graph is prepared. fp32 RVM is unchanged. Ratio stays auto. `pixel_lab_web_bg.wasm` 27747363 bytes, sha256 `9ab8d46cc7ea28d60057eb6faf64de70129f37acb45ea4b3e7cb042678ff41ed`.
 
+## 3 Dec 2026 — prop blend multiply (face paint and 3D mesh)
+
+**Face paint and mesh.** `blend: 'multiply'` is accepted for `facepaint` and for 3D mesh props (`render` not `fur`). Stickers and fur still throw "not built yet". `soft-light` and `occludeByMask: 'front'` are unchanged.
+
+**How it composites.** A separate pipeline per path uses fixed-function blend `srcFactor: 'dst'`, `dstFactor: 'zero'` (result = source × destination). The fragment shader writes `mix(1, colour, alpha)`, the same factor as the logo overlay's multiply (`base * mix(1, paint, a)`), so white paint and zero alpha leave the framebuffer unchanged. No copy of the scene. Face-paint multiply does not apply the synthetic shade or the 1.06 gain (those darken the paint itself). Mesh multiply uses the albedo (texture × material colour), not the Lambert term, so the picture's own shading shows through. Depth test and depth write stay as for an opaque mesh, so overlapping strands do not stack the multiply to black.
+
+**Angine white hair.** The dotted mask (`angine-white-face`) has no hair in the texture (white base, black dots, gold $, gold lips) and stays `alpha`: multiply of white would erase the mask. The hair is the ochre yarn-curtain meshes `angine-white-braids` (in front) and `angine-white-braids-back` (`occludeByMask: 'behind'`). Both builtins are now `blend: 'multiply'`. Hat, nose and the black look stay alpha.
+
+**Page.** Props section: "Face paint blend" (Alpha / Multiply), enabled for Clown and Angine white, default Alpha. `?paintBlend=multiply` selects it. Angine yarn hair does not follow that control; it always multiplies.
+
+**Tests.** `./test.sh` on this machine (Node v22.23.5, 3 Dec 2026): 352 tests, 341 pass, 10 skip, 1 fail. The failure is `warmed pulsed hop allocates no JS heap buffers` (`ENOENT` on `prototype/weights/audio/dfn3_enc.onnx`), a weight that is not in this tree. Prop tests covering multiply (`props.test.mjs`, `prop-pass.test.mjs`, `angine.test.mjs`) passed.
+

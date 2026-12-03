@@ -19,6 +19,11 @@ test('ANGINE_SETS: two looks of built-in props, each within MAX_PROPS; every par
     for (const id of ids) { const p = normaliseProp({id}); assert.ok(BUILTIN_PROPS[id]); assert.equal(p.id, id); assert.match(p.src, /^public\/props\/angine\//); }
   }
   assert.equal(normaliseProp({id: 'angine-white-face'}).type, 'facepaint');
+  assert.equal(normaliseProp({id: 'angine-white-face'}).blend, 'alpha', 'white mask stays alpha: multiply of white would erase it');
+  assert.equal(normaliseProp({id: 'angine-white-braids'}).blend, 'multiply');
+  assert.equal(normaliseProp({id: 'angine-white-braids-back'}).blend, 'multiply');
+  assert.equal(normaliseProp({id: 'angine-white-hat'}).blend, 'alpha');
+  assert.equal(normaliseProp({id: 'angine-white-nose'}).blend, 'alpha');
   assert.equal(normaliseProp({id: 'angine-white-hat'}).occludeByMask, 'none', 'over the person: the hat is mostly above the head ellipse');
   assert.ok(normaliseProp({id: 'angine-white-hat'}).tilt > 0, 'hat tilted forward');
   assert.equal(normaliseProp({id: 'angine-black-hood'}).occludeByMask, 'none');
@@ -135,7 +140,7 @@ test('PropPass: textured glb parts get their decoded texture, occluders use the 
   assert.equal(log.uploads, 2 * 10, 'two textures, 10 mip levels each (512 px stub)');
   const braids = pass.props.get('angine-white-braids').parts;
   assert.equal(braids[0].pipe.label, 'props mesh depth');
-  assert.deepEqual(braids.slice(1).map(p => p.pipe.label), ['props mesh opaque'], 'front yarn curtain');
+  assert.deepEqual(braids.slice(1).map(p => p.pipe.label), ['props mesh multiply'], 'front yarn curtain multiplies onto whatever is under it');
   assert.ok(pass.props.get('angine-black-nose').parts[0].tex, 'texture bound');
   const head = x => ({tracked: true, frame: {anchors: {forehead: [640, 200], eyes: [640, 300], nose: [640, 360], chin: [640, 450]}, roll: 0, faceWidth: 300, eyeSpan: 180},
     pose: {R: [1, 0, 0, 0, -1, 0, 0, 0, -1], t: [x, 0, 60]}, camera: {focal: 1280, cx: 640, cy: 360}});
@@ -143,7 +148,7 @@ test('PropPass: textured glb parts get their decoded texture, occluders use the 
   pass.setHead(head(0));
   let r = pass.encode(enc(), {createView: () => ({})});
   assert.deepEqual(r.springs, [{id: 'angine-black-nose', deg: 0}]);
-  assert.deepEqual(log.passes.at(-1), ['props face occluder', 'props mesh depth', 'props mesh opaque', 'props mesh opaque']);
+  assert.deepEqual(log.passes.at(-1), ['props face occluder', 'props mesh depth', 'props mesh multiply', 'props mesh opaque']);
   await new Promise(res => setTimeout(res, 40));
   pass.setHead(head(4));
   r = pass.encode(enc(), {createView: () => ({})});

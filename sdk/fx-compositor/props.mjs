@@ -4,7 +4,7 @@
 
 export const PROP_TYPES = Object.freeze(['sticker', 'mesh', 'facepaint']);   // facepaint: one UV texture on the live landmark mesh (clown batch)
 export const PROP_ANCHORS = Object.freeze(['forehead', 'eyes', 'nose', 'lip', 'chin']);
-export const PROP_BLENDS = Object.freeze(['alpha']);            // multiply / soft-light: not built yet
+export const PROP_BLENDS = Object.freeze(['alpha', 'multiply']); // soft-light: not built yet. multiply: face paint and 3D mesh (not stickers, not fur)
 // 'behind' (clown batch, 1 Dec 2026): a 3D prop is hidden where the person mask covers it, except inside a head ellipse
 // (BEHIND_HEAD), so a wig stays on the head but goes behind shoulders and raised hands. 3D props only.
 export const PROP_OCCLUSION = Object.freeze(['none', 'behind']);
@@ -75,16 +75,18 @@ export const BUILTIN_PROPS = Object.freeze({
   //  * White (Khn): dotted white face paint with gold $ eyes and gold lips (eye and mouth stay holes: the real eyes show);
   //    tall square hat widening to a flat top with a gold triangle, tilted forward (drawn over the person: most of it is above
   //    BEHIND_HEAD's ellipse, where 'behind' would let the real hair show through); long straight white dotted nose out of the face;
-  //    thick plaited braids (herringbone texture, band, tassel): 8 in front over the shoulders onto the chest, 10 at the back
-  //    'behind' the person with a yarn backing sheet per side (no real hair between them); each glb has a depth-only head.
+  //    yarn hair (v3 curtain of thin ochre strands): in front over the shoulders onto the chest, and at the back
+  //    'behind' the person; each glb has a depth-only head. The strands use blend 'multiply' so they darken whatever is
+  //    under them (the face, when they cross it) instead of sitting on as an opaque overlay. The white dotted mask stays
+  //    alpha: multiply of white would leave the skin unchanged and the mask would disappear.
   //  * Black (Klek): rigid opaque hood (black, white dots) over the whole head and face, flaring over the shoulders, painted
   //    gold-trimmed slit at eye level and gold diamonds, gold tip; nothing of the real face shows. Droopy nose on a damped
   //    spring (`spring`), so it swings with head movement.
   'angine-white-face': Object.freeze({type: 'facepaint', src: 'public/props/angine/angine-white-face.png?v=7', anchor: 'nose', offset: Object.freeze({x: 0, y: 0}), scale: 1, opacity: 0.97, order: -10, label: 'Angine white: dotted mask, gold $ eyes and lips (face paint)'}),
   'angine-white-hat': Object.freeze({type: 'mesh', src: 'public/props/angine/angine-white-hat.glb?v=7', anchor: 'forehead', offset: Object.freeze({x: 0, y: 0, z: 0}), scale: 1.0, tilt: 0.17, specular: 0.35, order: 3, label: 'Angine white: square hat with gold triangle (3D)'}),
   'angine-white-nose': Object.freeze({type: 'mesh', src: 'public/props/angine/angine-white-nose.glb?v=7', anchor: 'nose', offset: Object.freeze({x: 0, y: 0, z: 0}), scale: 1.0, tilt: 0, specular: 0.4, order: 2, label: 'Angine white: long sideways nose (3D)'}),
-  'angine-white-braids': Object.freeze({type: 'mesh', src: 'public/props/angine/angine-white-braids.glb?v=7', anchor: 'forehead', offset: Object.freeze({x: 0, y: 0, z: 0}), scale: 1.0, tilt: 0, specular: 0.45, order: 1, label: 'Angine white: plaited braids in front, over the shoulders (3D)'}),
-  'angine-white-braids-back': Object.freeze({type: 'mesh', src: 'public/props/angine/angine-white-braids-back.glb?v=7', anchor: 'forehead', offset: Object.freeze({x: 0, y: 0, z: 0}), scale: 1.0, tilt: 0, specular: 0.35, occludeByMask: 'behind', order: 0, label: 'Angine white: plaited braids at the back, behind the shoulders (3D)'}),
+  'angine-white-braids': Object.freeze({type: 'mesh', src: 'public/props/angine/angine-white-braids.glb?v=7', anchor: 'forehead', offset: Object.freeze({x: 0, y: 0, z: 0}), scale: 1.0, tilt: 0, specular: 0.45, blend: 'multiply', order: 1, label: 'Angine white: yarn hair in front, over the shoulders (3D, multiply)'}),
+  'angine-white-braids-back': Object.freeze({type: 'mesh', src: 'public/props/angine/angine-white-braids-back.glb?v=7', anchor: 'forehead', offset: Object.freeze({x: 0, y: 0, z: 0}), scale: 1.0, tilt: 0, specular: 0.35, blend: 'multiply', occludeByMask: 'behind', order: 0, label: 'Angine white: yarn hair at the back, behind the shoulders (3D, multiply)'}),
   'angine-black-hood': Object.freeze({type: 'mesh', src: 'public/props/angine/angine-black-hood.glb?v=7', anchor: 'forehead', offset: Object.freeze({x: 0, y: 0, z: 0}), scale: 1.0, tilt: 0, specular: 0.5, order: 1, label: 'Angine black: full dotted hood with painted slit (3D)'}),
   'angine-black-nose': Object.freeze({type: 'mesh', src: 'public/props/angine/angine-black-nose.glb?v=7', anchor: 'forehead', offset: Object.freeze({x: 0, y: 5.74, z: 3.1}), scale: 1.0, tilt: 0, specular: 0.9, order: 2, spring: Object.freeze({stiffness: 60, damping: 3.9, lengthCm: 9.5, maxDeg: 35}), label: 'Angine black: droopy nose on a spring (3D)'}),
 });
@@ -234,6 +236,8 @@ export function normaliseProp(next = {}, previous) {
   if (!PROP_TYPES.includes(o.type)) throw new RangeError(`prop type must be one of ${PROP_TYPES.join(', ')}`);
   if (!PROP_ANCHORS.includes(o.anchor)) throw new RangeError(`prop anchor must be one of ${PROP_ANCHORS.join(', ')}`);
   if (!PROP_BLENDS.includes(o.blend)) throw new RangeError(`prop blend "${o.blend}" is not built yet (only ${PROP_BLENDS.join(', ')})`);
+  if (o.blend === 'multiply' && o.type !== 'facepaint' && o.type !== 'mesh') throw new RangeError(`prop blend "multiply" is not built yet for ${o.type} props (only face paint and 3D mesh)`);
+  if (o.blend === 'multiply' && o.render === 'fur') throw new RangeError('prop blend "multiply" is not built yet for fur props');
   if (!PROP_OCCLUSION.includes(o.occludeByMask)) throw new RangeError(`occludeByMask "${o.occludeByMask}" is not built yet (only ${PROP_OCCLUSION.join(', ')})`);
   if (o.occludeByMask === 'behind' && o.type !== 'mesh') throw new RangeError("occludeByMask 'behind' is built for 3D (mesh) props only");
   if (typeof o.specular !== 'number' || !(o.specular >= 0 && o.specular <= 4)) throw new RangeError('prop specular must be a number from 0 to 4');
