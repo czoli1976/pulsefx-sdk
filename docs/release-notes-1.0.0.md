@@ -88,3 +88,4 @@ FastEnhancer's weights licence is not stated (48 kHz training data includes CC B
 5. Colour strings other than `#RRGGBB` (`docs/api-reference.md`, `docs/getting-started.md`).
 6. Error string when a Longpipe model starts without `shader-f16` (`docs/api-reference.md`).
 7. Nested keys of `getStats().audio.model` and `getStats().audio.vad` beyond the fields named in the API reference.
+8. Playground demo spec not yet in the page (`docs/getting-started.md`): the name Mission control, the simple default view, the "I am a nerd" toggle, nerd-mode placement of the `setModel` pickers, whether the audio model list is one of those pickers, showing the "raw source" element during warm-up, and a frame-budget detail view opened from the simple view. The current float's four cards are not listed in the spec.

@@ -73,6 +73,48 @@ The server maps `/pulsefx/`, `/pulsefx-video/`, `/pulsefx-audio/`, `/pulsefx-cor
 
 A page has to be loaded from that origin. The import URL `/pulsefx/index.mjs` is the mapping above, not a path that works from `file://`.
 
+## Playground demo
+
+The demo spec for the sample page at http://localhost:8735/samples/playground/ (`samples/playground/`). A line is a TODO when this tree does not implement that part of the spec yet.
+
+### Mission control
+
+The spec names this demo Mission control.
+
+**TODO:** no file in this tree uses that name. The page title in `samples/playground/index.html` is "PulseFX — Playground".
+
+### Simple view and "I am a nerd"
+
+The spec's default is a simple view. A control labelled "I am a nerd" opens the detailed controls.
+
+**TODO:** the page has no control with that label and no second layout. The sidebar (source, segmentation model, background, and the rest of that file) is in the document on load. The header buttons STATS, VIDEO, and AUDIO start selected, so the Video budget float is on the stage from the start.
+
+### Live model switching
+
+The spec puts live model pickers in the nerd view. A change calls `setModel` on the running session.
+
+What this tree does: while the camera is running, changing `<select id="model">` calls `fx.setModel(id)` (`samples/playground/js/app.js`, `switchModel`). The video session loads the new model beside the current one and swaps after the new model's first composited frame. The latest call wins. An earlier call rejects with `AbortError`. The output track stays the same. That `fx` is the object from `createVideoEffects`. `PulseFX.setModel` calls the same method.
+
+**TODO:** those pickers are not behind an "I am a nerd" toggle. **TODO:** the spec does not say whether the audio model list is one of those pickers. The audio panel's `<select id="fxaModel">` calls `setModel` on the audio engine (`samples/playground/js/audio-panel.js`), which is a different object from `PulseFX.setModel`.
+
+### Warm-up
+
+The spec: the raw camera feed shows until the pipeline is ready.
+
+The video session paints the camera onto the output canvas while `status` is `'passthrough'`, and sets `'ready'` on the first masked composite (`drawCamera` and `markReady` in `sdk/pulsefx-video/video-effects.mjs`). `PulseFX.status` reads that value. `PulseFX.ready` resolves on the same transition.
+
+**TODO:** the page does not reveal the element captioned "raw source" (`#rawView`, `<video id="cam">`) during that wait. Its CSS stays hidden unless the view is SIDE BY SIDE. The "Effects on" switch can show the raw track in the processed tile; that switch is manual.
+
+### Frame budget detail view
+
+The spec includes a frame-budget detail view.
+
+`frameBudget` in `sdk/pulsefx-core/inspector.mjs` adds mask-inference time and composite time and compares the sum with one camera frame. The frame interval is `1000 / cameraFps` when `cameraFps > 0`. The text is the used time and that interval, in milliseconds. `over` is true when the sum is greater than the interval. With no samples the text is `— / — ms`, or `— / <interval> ms` when the camera rate is known. The test in `sdk/pulsefx-core/inspector.test.mjs` is named "the frame budget is inference plus compositing against one captured frame".
+
+The page copies `budget.text` into `#budgetText` and drives `#budgetBar` from `fill` and `over`. That row sits in the float titled "Video budget", with cards for Ingest, Mask inference, Compositing, and Output (`samples/playground/index.html`, `samples/playground/js/app.js`).
+
+**TODO:** a detail view that the simple view opens. The float is present from load. **TODO:** the spec does not list those four cards. They are the current float, not an extra requirement read from the spec.
+
 ## First effect: background blur
 
 `getUserMedia` stays in the page. `PulseFX.create` takes the stream and returns a new one.
