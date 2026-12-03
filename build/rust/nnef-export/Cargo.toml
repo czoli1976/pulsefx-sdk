@@ -8,6 +8,7 @@ publish = false
 # Read-only sonos/tract pin. Nothing is pushed.
 [dependencies]
 flate2 = "1"
+tract-core = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305" }
 tract-nnef = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305" }
 tract-onnx = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305" }
 tract-pulse = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305" }

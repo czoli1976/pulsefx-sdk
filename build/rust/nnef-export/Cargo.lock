@@ -462,6 +462,7 @@ name = "nnef-export"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "tract-core",
  "tract-nnef",
  "tract-onnx",
  "tract-pulse",
