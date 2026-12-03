@@ -413,3 +413,14 @@ Items 1 and 2 of `TRACT_IMPROVEMENTS.md` are merged upstream and now used. Nothi
 
 **f16 accumulation (on the phone, not yet measured):** the fp16 RVM file was prepared with f32 conv/matmul accumulators. Local wasm from 7585828, built on this Mac in 2m 01s (68 crates), sets `TRACT_WGPU_ALLOW_F16_ACCUMULATION` while that fp16 graph is prepared. fp32 RVM is unchanged. Ratio stays auto. `pixel_lab_web_bg.wasm` 27747363 bytes, sha256 `9ab8d46cc7ea28d60057eb6faf64de70129f37acb45ea4b3e7cb042678ff41ed`.
 
+## Playground: remove dropped and unimplemented controls (3 Dec 2026)
+
+The sample page no longer shows controls the code already marked as dropped, backlog, or placeholder. Working features and the owner's defaults are unchanged: RVM fp16 (`rvm`) stays the default, Smooth mask edges stays off, Hold uncertain mask stays hidden for RVM, R stays auto, voice gate stays off, Move mask with camera stays unchecked, cooperative matrices stay opt-in, flame audio-follow stays off, logo and props stay off until Show.
+
+- **Removed, `prototype/index.html`:** the Props row "Props on the palm (hand tracking)" (`disabled`, tag `dropped`). Hand tracking was dropped by the owner on 29 Nov 2026; `palm/HAND-TRACKING.md` is a proposal only. The checkbox had no id and no script. The `.tag.nom` rule went with it (only that row and the Provider heading used it).
+- **Removed, `prototype/index.html`:** the whole Provider section, tagged `fx-adapters: backlog`. LiveKit, Vonage and Twilio options were `disabled` and labelled "not on main"; Agora was `disabled` and labelled "maybe/later". "Local loopback (this page)" was the only enabled option and nothing in `prototype/js` read `#provider` (the page always runs locally). The note said "No connection is made to any provider."
+- **Removed, `prototype/PATCHES.md`:** the file was the single line `PATCHES placeholder` and was not loaded. The comment in `prototype/js/fx/gpu-session.js` (legacy, not loaded by the page) no longer points at it.
+- **Not removed:** logo overlay blend Alpha / Multiply / Soft light (implemented in `overlay.wgsl`). The "FX placeholder" logo option is a generated transparent logo, not a stub. `sdk/demo` WebGL2 session stays. No `importExternalTexture` toggle was on this tree. Palm blocks in `neon-abstract/props.json` stay as proposal data; `packPropSpec` ignores them and the face-anchored flame and tract-logo still load.
+- **Left untouched on purpose:** `sdk/fx-compositor` prop blend and occlusion (`PROP_BLENDS`, `multiply` / `soft-light`, `occludeByMask`, and their tests) and the clown wig / spring code. Those are not playground controls, and other branches are changing them.
+- **Docs:** `HANDOFF.md`, this file, `sdk/fx-video/README.md` (the "not built" hand-tracking line now says the playground has no control for it). No PixelLab file changed. No model weights changed.
+

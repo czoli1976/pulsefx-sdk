@@ -88,7 +88,7 @@ flowchart LR
 | `prototype/audio-samples/` | noisy/clean test clips, `samples.json`, `README.md`, `src/` generators |
 | `prototype/backgrounds/` | still and video backgrounds |
 | `prototype/test-audio/` | headless Chrome checks + `shots/` |
-| `prototype/js/fx/`, `prototype/js/workers/seg-worker.js`, `tools-extract.py`, `PATCHES.md`, `PIXELLAB-PORT.md`, `index.html.audio.patch` | legacy / historical, not loaded by the current page |
+| `prototype/js/fx/`, `prototype/js/workers/seg-worker.js`, `tools-extract.py`, `PIXELLAB-PORT.md`, `index.html.audio.patch` | legacy / historical, not loaded by the current page |
 | `build/rust/fx-tract-wasm/` | source of `prototype/wasm/fx_tract_wasm.wasm` (copied from the build box, was not in `~/fx-demo3`) |
 | `reference/unified-controls-mockup/` | design mockups only (not wired into the page): unified Off+options blocks, status pills beside dropdowns, red "live" pill |
 
@@ -266,7 +266,8 @@ See `AGENTS.md` (same list): tract only (Earshot v2 the one approved exception);
 - Optional from the resampling audit: direct 48↔8 kHz for 8 kHz models with the VAD off (small saving), a unit test for the 2:1 filter, request 48 kHz from the mic.
 
 - **Prop packs (face props batch, 29 Nov):** `loadPropPack(url)` / `listProps()` (`fx-compositor/prop-pack.mjs`) read fx-props/1 `props.json`; animated sprite-sheet stickers are live; `render: 'flame'` draws `fx-compositor/shaders/flame.wgsl` via `flame-pass.mjs` inside `PropPass` (no PixelLab change) above the forehead, with the sprite sheet as fallback (`getStats().props.flame`). Limits: one shader flame per frame; placement tuned on the sample clip only; timings are software-GPU (lavapipe) only; not walked in the Mac browser.
-- **Hand tracking: dropped by the owner (29 Nov).** `palm` blocks in the pack are a proposal only (`neon-abstract/palm/HAND-TRACKING.md`); flame and tract-logo draw on the forehead. The flame follows the call audio level (audio flame batch): `fx.followAudioLevel(track)` (`fx-core/audio-level.mjs`, read-only AnalyserNode tap, 40 ms attack / 350 ms release) + prop option `audioReactive`; page toggle "Flame follows audio level" + sensitivity. Gains are design choices; not yet tried on a real mic or a real GPU.
+- **Hand tracking: dropped by the owner (29 Nov).** `palm` blocks in the pack are a proposal only (`neon-abstract/palm/HAND-TRACKING.md`); flame and tract-logo draw on the forehead. The playground no longer shows the greyed "Props on the palm" row (removed 3 Dec 2026). The flame follows the call audio level (audio flame batch): `fx.followAudioLevel(track)` (`fx-core/audio-level.mjs`, read-only AnalyserNode tap, 40 ms attack / 350 ms release) + prop option `audioReactive`; page toggle "Flame follows audio level" + sensitivity. Gains are design choices; not yet tried on a real mic or a real GPU.
+- **Playground stubs removed (3 Dec 2026).** The Provider select (`fx-adapters: backlog`, disabled LiveKit / Vonage / Twilio / Agora options, and an unwired "Local loopback" option) is gone. `prototype/PATCHES.md` (a one-line placeholder, not loaded) is gone. Call SDKs still stay page-side: publish `fx.track` yourself. No zero-copy `importExternalTexture` toggle was on this tree.
 
 **Backlog / tract improvement ideas** (ideas, not commitments): the nine items requested for the SDK (iSTFT + OLA and streaming-state get/set/reset are **merged upstream** as [#3576](https://github.com/sonos/tract/pull/3576) / [#3584](https://github.com/sonos/tract/pull/3584) and used since 30 Nov; state blobs cannot cross wasm instances, so model switches still use preroll replay; allocation-free AudioWorklet run (upstream `run_reuse` is [#3585](https://github.com/sonos/tract/pull/3585), still open and not used), publish `pixel-lab-web`, GPU mask post-processing in `WgpuMask`, browser stats/profiling API, zero-copy `VideoFrame` / `GPUExternalTexture` in, automatic f16/f32 with per-model override, device-loss recovery) are specified in [TRACT_IMPROVEMENTS.md](TRACT_IMPROVEMENTS.md). Also still open, not in that brief: a polyphase resampler op so 16/8 kHz models are 48 in / 48 out; non-stalling load (async optimise or serialised optimised model — discussed with item 3 in that file).
 
@@ -295,5 +296,7 @@ See `AGENTS.md` (same list): tract only (Earshot v2 the one approved exception);
 15. **Tract Item 3 (29 Nov)**: allocation-free synchronous run (local `run_reuse` patch, since replaced).
 
 16. **Tract Istft and state APIs (30 Nov)**: merged sonos/tract #3576 / #3584 at main `b6734741f`, no local patch; inverse STFT + OLA moved from JS into Tract Istft sessions, `fx_state_export` / `import` / `reset`; JS `irfft` deleted; real-audio A/B max |diff| ≤ 4.47e-7, SNR ≥ 123 dB; 326 tests on the box.
+
+17. **Playground stubs removed (3 Dec 2026)**: the greyed "Props on the palm (hand tracking)" row, the Provider backlog select, and the one-line `prototype/PATCHES.md` placeholder. Working controls and owner defaults are unchanged.
 
 Patch folders `props-fix/` and `props-speed/` in `~/fx-demo3` were already applied and are not copied.
