@@ -549,7 +549,7 @@ def make_video(noisy, segs, dur):
         f"[1:a]showwaves=s=1280x280:mode=cline:rate=15:scale=sqrt:colors=0x7ec8e3[wv];"
         f"[bg][wv]overlay=0:360[v1];"
         f"[v1]drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:"
-        f"text='PulseFX SDK  ·  hard-cases noise suppression test':"
+        f"text='PulseFX  ·  hard-cases noise suppression test':"
         f"x=48:y=48:fontsize=32:fontcolor=white@0.92,"
         f"drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:"
         f"text='48 kHz mono  ·  known per-segment SNRs  ·  56 s':"

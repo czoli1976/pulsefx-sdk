@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PulseFX Playground</title>
+<title>PulseFX — Playground</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
   :root { --bg:#151515; --fg:#ececec; --muted:#9a9a9a; --line:#333; --accent:#6c9cf0; --panel:#1e1e1e; --warn:#e08a52; --spark:#3ddc97; --danger:#e05c5c; --purple:#b89af0; }
   * { box-sizing:border-box; }
@@ -137,7 +138,7 @@
 <body>
 <div class="app" id="app">
   <header>
-    <span class="brand">PulseFX Playground<small id="ver">0.1.0</small></span>
+    <span class="brand">PulseFX<small>Playground</small><small id="ver"></small></span>
     <span class="pill gpu" id="pGpu" title="Inference (tract-wgpu) and compositing both run on WebGPU"><b>GPU</b>WebGPU</span>
     <span class="pill" id="pFps"><b>FPS</b>—</span>
     <span class="pill" id="pFrame"><b>frame</b>—</span>
@@ -230,7 +231,7 @@
       <h2>Logo overlay</h2>
       <label class="row">Show logo <span class="switch"><input type="checkbox" id="ovOn"><span></span></span></label>
       <div id="ovBody" class="disabled">
-        <label class="row">Logo <select id="ovLogo" style="width:62%"><option value="placeholder">FX placeholder (PNG, alpha)</option><option value="sonos">sonos.jpg (opaque)</option></select></label>
+        <label class="row">Logo <select id="ovLogo" style="width:62%"><option value="placeholder">PulseFX placeholder (PNG, alpha)</option><option value="sonos">sonos.jpg (opaque)</option></select></label>
         <label class="row">Blend <span class="seg" id="ovBlend"><button data-v="alpha" class="on">Alpha</button><button data-v="multiply">Multiply</button><button data-v="soft-light">Soft light</button></span></label>
         <label class="row">Anchor <select id="ovAnchor" style="width:62%"></select></label>
         <label class="row">Size <input type="range" id="ovSize" min="16" max="200" value="48" style="width:50%"><span id="ovSizeVal" style="font:12px ui-monospace,monospace;width:46px;text-align:right">48 px</span></label>
@@ -285,13 +286,12 @@
   </aside>
 </div>
 <script>
-/* PixelLab's loader asks for pixel_lab_web_bg.wasm. Git stores that file as 20 MiB parts.
-   Serve the joined bytes from the parts so a static host does not need the reassembled file. */
+/* If pulsefx_video_bg.wasm is only present as .part.00 and .part.01, join them. */
 (() => {
   const orig = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : (input && input.url) || '';
-    if (url.includes('pixel_lab_web_bg.wasm') && !url.includes('.part.') && !url.includes('.sha256') && !url.includes('.d.ts')) {
+    if (url.includes('pulsefx_video_bg.wasm') && !url.includes('.part.') && !url.includes('.sha256') && !url.includes('.d.ts')) {
       const [a, b] = await Promise.all([orig(url + '.part.00'), orig(url + '.part.01')]);
       if (a.ok && b.ok) {
         const ba = new Uint8Array(await a.arrayBuffer());

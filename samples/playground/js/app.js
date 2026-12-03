@@ -317,7 +317,7 @@ async function logoSource() {
     const c = new OffscreenCanvas(320, 120), g = c.getContext('2d');
     g.fillStyle = 'rgba(12,35,102,0.78)'; g.beginPath(); g.roundRect(4, 4, 312, 112, 22); g.fill();
     g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 5; g.beginPath(); g.arc(62, 60, 30, 0, Math.PI * 2); g.stroke();
-    g.fillStyle = '#fff'; g.font = '700 46px system-ui, sans-serif'; g.textBaseline = 'middle'; g.fillText('PulseFX SDK', 110, 52);
+    g.fillStyle = '#fff'; g.font = '700 46px system-ui, sans-serif'; g.textBaseline = 'middle'; g.fillText('PulseFX', 110, 52);
     g.font = '500 20px system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,0.75)'; g.fillText('placeholder logo', 112, 90);
     placeholderLogo = await createImageBitmap(c);
   }
@@ -536,7 +536,7 @@ async function start() {
     log.info(`loading ${m.name}…`);
     overlayLoaded = null; propLoaded = null;
     fx = await createVideoEffects({
-      face: {urls: {wasmUrl: '/pulsefx-video/fx_tract_wasm.wasm'}, landmarker: $('prModel')?.value},   // test page: tract CPU wasm already served from samples/playground/wasm
+      face: {urls: {wasmUrl: '/pulsefx-video/pulsefx_video_face.wasm'}, landmarker: $('prModel')?.value},
       track, model: m.id, shaderF16, background: b.mode === 'blur' || b.mode === 'colour' ? b : {mode: 'blur', blur: 'high'}, canvas: out, logLevel: getLogLevel(),
       refine: refineTouched ? $('refine').checked : undefined, hold: $('hold').checked, view: view() === 'mask' ? 'mask' : 'composited', motion: $('motion').checked, harmonize: $('harmonize').checked,
       f16: $('f16').checked, sharedDevice: $('shared').checked, cooperative: $('coop').checked,
