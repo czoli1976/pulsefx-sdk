@@ -302,7 +302,7 @@ export class AudioPipeline {
     const sh = this.shadow, t0 = now(); let p = null; try { p = sh.vad.run(sh.buf); } catch { p = null; }
     sh.ms.push(now() - t0); sh.p = p; sh.hist.push({i: this.n, p: p == null ? null : +p.toFixed(3)}); if (sh.hist.length > 64) sh.hist.shift();
   }
-  /** (Re)initialise everything that depends on the VAD engine's frame size: 32 ms chunks of 512 (Silero) or 16 ms chunks of 256 (Earshot). */
+  /** (Re)initialise everything that depends on the VAD engine's frame size: 32 ms chunks of 512 (Silero), or that engine's own chunk. */
   vadCounters() { this.vadMs = new RollingStat(); this.vadHistory = []; this.vadErrors = 0; this.vadFill = 0; }
   /** Swap the VAD engine (or remove it with null). The gate restarts open (fail open until the first decision); statistics restart. */
   setVad(vad, reset = true) {

@@ -22,7 +22,7 @@ test('denoise selects the models.json default, which is DeepFilterNet3', () => {
 
 test('the voice gate is not in this release', () => {
   assert.throws(() => resolvePlan({vad: true}), /voice gate is not in this release/);
-  assert.throws(() => resolvePlan({audio: 'denoise', vad: 'earshot-v2'}), /voice gate is not in this release/);
+  assert.throws(() => resolvePlan({audio: 'denoise', vad: 'silero-v6.3-16k'}), /voice gate is not in this release/);
   assert.equal(typeof PulseFX.setVad, 'undefined');
 });
 

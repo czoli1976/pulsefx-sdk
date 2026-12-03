@@ -1,6 +1,6 @@
 import {createLogger} from './logger.mjs';
 
-// Shared Wasm loader for every Tract / segmenter / Earshot wasm the SDK fetches.
+// Shared Wasm loader for every Tract / segmenter wasm the SDK fetches.
 //
 //   const module = await loadWasm(url, {sha256, cacheName, version, log});   // -> compiled WebAssembly.Module
 //

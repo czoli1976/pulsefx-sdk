@@ -35,7 +35,6 @@ Until those ship, import from the local server paths (`/pulsefx-video/index.mjs`
 - Audio-reactive flame (live, neon-abstract v1.3.0, off by default): `fx.setProp({...pack.spec('flame'), audioReactive: {enabled: true}})` then `fx.followAudioLevel(track, {context})`. `fx.setPropLevel(level)` sets a level by hand; `getStats().props.audio` is `{following, source, level, db, sends}`. Test page: “Flame follows audio level”, “Audio sensitivity”, `?props=flame&audioFlame=1&sens=150`. Gains are design defaults; not tested on a real microphone or a real GPU.
 - Audio entry: `createAudioEffects({audioContext, wasmUrl, weightsUrl, model})` then `await fx.process(micTrack)`. AudioContext must be 48000 Hz.
 - Voice gate is off by default. With an NS model selected, the model always runs; the VAD only gates its output.
-- Earshot v2 is the one approved exception to “Tract only” (optional VAD, its own wasm).
 - Default video model: RVM (GPL-3.0), refine off, hold unsupported. Default NS model: `fastenhancer-t-48k`.
 
 ## Docs on this draft

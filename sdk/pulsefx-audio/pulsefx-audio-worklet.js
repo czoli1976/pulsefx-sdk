@@ -18,7 +18,7 @@
 // latency never changes and audio never stops; the shortfall is counted as an under-run.
 import {AdaptiveBuffer} from './jitter.mjs';
 import {AudioPipeline} from './pipeline.mjs';
-import {createEngine, SileroVad, EarshotVad, EnergyVad, VadAlias} from './engines.mjs';
+import {createEngine, SileroVad, EnergyVad, VadAlias} from './engines.mjs';
 import {loadTractHost} from './tract-host.mjs';
 const HAS_PERF = typeof globalThis.performance?.now === 'function';
 const clock = HAS_PERF ? () => performance.now() : () => Date.now();
@@ -80,8 +80,7 @@ class FxAudioProcessor extends AudioWorkletProcessor {
   async buildVad(v, tract) {
     if (!v) return null;
     const base = v.baseDef || v.def; let det;
-    if (base.engine === 'earshot-wasm') det = new EarshotVad(await WebAssembly.instantiate(v.earshotModule, {}), base);
-    else if (base.engine === 'dsp-energy') { det = new EnergyVad(base); if (v.params) det.set(v.params); }
+    if (base.engine === 'dsp-energy') { det = new EnergyVad(base); if (v.params) det.set(v.params); }
     else det = new SileroVad(tract, v.files[0], base);
     return v.def.instanceOf ? new VadAlias(det, v.def) : det;
   }

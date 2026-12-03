@@ -1,6 +1,6 @@
 # Third-party notices (pulsefx-audio)
 
-Model weights, their sources, checksums and licences are listed per entry in `models.json` (Silero VAD: MIT; Earshot v2 crate: MIT OR Apache-2.0;
+Model weights, their sources, checksums and licences are listed per entry in `models.json` (Silero VAD: MIT;
 DPDFNet: Apache-2.0; UL-UNAS: MIT; FastEnhancer, GTCRN, DTLN as stated there). This file lists code and design that were taken from elsewhere.
 
 ## go-mediatoolkit `vad` (design reference for the adaptive gate)

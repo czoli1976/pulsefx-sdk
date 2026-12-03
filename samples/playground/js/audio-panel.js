@@ -195,7 +195,7 @@ function fillCmp() {
   const cur = vadById($('fxaVadEngine').value), keep = $('fxaVadCmpEngine').value;
   const opts = vadList().filter(v => v.enabled && v.base !== cur?.base);
   $('fxaVadCmpEngine').innerHTML = opts.map(v => `<option value="${v.id}">${v.label.replace(/ \(.*$/, '')}</option>`).join('');
-  $('fxaVadCmpEngine').value = opts.some(v => v.id === keep) ? keep : (opts.find(v => v.engine === 'earshot-wasm') || opts[0])?.id || '';
+  $('fxaVadCmpEngine').value = opts.some(v => v.id === keep) ? keep : (opts[0]?.id || '');
 }
 function setProbLabel() { if (S.scope?.probLab) S.scope.probLab.textContent = `VAD probability (bar height = p): top = ${$('fxaVadEngine').value} (gate), bottom = ${$('fxaVadCmp').checked ? otherVad() : 'comparison off'}`; }
 /** Put an engine's gate defaults into the controls: threshold, the adaptive sliders (shown only for gateMode 'adaptive'), threshold disabled for a binary detector. */
@@ -209,7 +209,7 @@ function applyGateUi(g, def) {
 }
 function vadInfo() {
   const el = $('fxaVadInfo'), v = vadById($('fxaVadEngine').value); if (!el || !v) return;
-  const what = v.engine === 'earshot-wasm' ? 'Rust crate compiled to its own wasm (not Tract)' : v.engine === 'dsp-energy' ? 'pure DSP, no model, binary decision (design after go-mediatoolkit, MIT)' : 'Silero v6.3 on Tract wasm';
+  const what = v.engine === 'dsp-energy' ? 'pure DSP, no model, binary decision (design after go-mediatoolkit, MIT)' : 'Silero v6.3 on Tract wasm';
   const g = v.gate || {}, logic = g.gateMode === 'adaptive' ? `adaptive gate (ours): min speech ${g.minSpeechMs} ms, min silence ${g.minSilenceMs} ms, pad ${g.speechPadMs} ms, threshold follows the noise floor` : `fixed gate: enter ${g.threshold}, stay ${g.negativeThreshold}, ${g.hangoverMs} ms hangover`;
   el.textContent = `${what} · ${v.frameMs} ms frames · ${logic}${!v.enabled ? ' · NOT ENABLED: ' + (v.reason || 'parity pending') : ''}`;
 }

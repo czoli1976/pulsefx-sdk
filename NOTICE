@@ -12,8 +12,8 @@ It is not a substitute for the upstream licence texts.
 
 https://github.com/sonos/tract
 Copyright the Tract authors. MIT OR Apache-2.0.
-PulseFX uses Tract as its only inference runtime (the Earshot v2 crate is the
-one approved exception). Nothing in this repository is pushed to sonos/tract.
+PulseFX uses Tract as its only inference runtime. Nothing in this repository
+is pushed to sonos/tract.
 The CPU wasm binaries are built from sonos/tract commit
 b8b67bf1da22ae92dbdd20b3faf3ad8a81717305 (3 Dec 2026, 0.23.12-pre). The GPU
 segmenter is the same commit's pixel-lab-web example. The large wasm files are
@@ -50,13 +50,6 @@ filterbank, the deep filter and the stage logic from libDF.
 Copyright (c) 2021 Hendrik Schröter.
 MIT OR Apache-2.0.
 https://github.com/Rikorose/DeepFilterNet (commit 7b14b895fe7fc42cab72b4a4c1e49c982bd6404b).
-
-## Earshot
-
-sdk/pulsefx-audio/earshot-wasm pins the crate earshot = 2.0.0 (pykeio/earshot).
-MIT OR Apache-2.0.
-This is the approved exception to the Tract-only rule: an optional voice
-detector compiled to its own wasm, not run through Tract.
 
 ## go-mediatoolkit
 

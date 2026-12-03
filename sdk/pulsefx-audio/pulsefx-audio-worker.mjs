@@ -1,7 +1,7 @@
 // pulsefx-audio worker: owns Tract (wasm), the models and the pipeline. Talks to the AudioWorklet over a dedicated
 // MessagePort (audio blocks) and to the page over self (control, stats, events). Module worker.
 import {loadTractHost} from './tract-host.mjs';
-import {createEngine, SileroVad, EarshotVad, EnergyVad, VadAlias} from './engines.mjs';
+import {createEngine, SileroVad, EnergyVad, VadAlias} from './engines.mjs';
 import {AudioPipeline, minLatencySamples} from './pipeline.mjs';
 import {loadWasm} from '../pulsefx-core/load-wasm.mjs';
 
@@ -11,7 +11,7 @@ let latencyMode = 'model', fixedA = null, lastStatsAt = 0;
 // pipeline instance inside the AudioWorklet (no jitter buffer), falling back to this worker on late quanta; 'auto' = worklet when the model's
 // measured per-hop cost here is well inside one render quantum (AUTO_FRACTION of 2.67 ms) and it is not heavy, else worker.
 const QUANTUM_MS = 128 / 48, AUTO_FRACTION = 0.5;
-let tractModule = null, pulse = null, pulseModule = null, earshotModule = null, fileCache = new Map(), execOverride = null;
+let tractModule = null, pulse = null, pulseModule = null, fileCache = new Map(), execOverride = null;
 let exec = {requested: null, effective: 'worker', phase: 'off', reason: null, fallbacks: 0, benchMs: null, inline: null, error: null};
 let modelGen = 0, lastModelError = null, lastLoadError = null;
 const post = (m, t) => self.postMessage(m, t || []);
@@ -137,7 +137,7 @@ async function loadWeightFiles(def, base) {
 }
 
 let weightsUrl = null;
-// Every wasm (Tract, Tract pulse, Earshot) goes through pulsefx-core/load-wasm.mjs: verified bytes kept in Cache Storage ('fx-wasm',
+// Every wasm (Tract, Tract pulse) goes through pulsefx-core/load-wasm.mjs: verified bytes kept in Cache Storage ('fx-wasm',
 // keyed by the manifest sha256), streaming compile relabelled as application/wasm (octet-stream CDNs), fallback to compile(bytes).
 // A sha256 mismatch throws before anything is instantiated. The compiled Module is what the worklet gets (postMessage).
 const wasmLog = (level, msg) => post({type: 'log', level, msg: `pulsefx-audio: ${msg}`});
@@ -193,13 +193,12 @@ async function init(m) {
     if (def.enabled === false || def.lazy) continue;           // disabled (parity pending) or loaded on first use
     await loadModel(def.id, loadMs, m.weightsUrl);
   }
-  // VAD engines (type 'vad'): Silero on Tract and Earshot as its own small wasm; both are loaded (they are tiny) and switchable at run time
+  // VAD engines (type 'vad'): Silero on Tract and the energy detector. Loaded when the manifest lists them, and switchable at run time.
   for (const v of manifest.vads.filter(x => !x.instanceOf)) {      // detectors with their own state first, aliases (instanceOf) after
     if (v.enabled === false) continue;
     const t1 = performance.now();
     try {
-      if (v.engine === 'earshot-wasm') { earshotModule = await compileWasm(new URL(v.files[0], v.location === 'wasm' ? wasmBase : m.weightsUrl), v.sha256?.[0]); vads.set(v.id, new EarshotVad(await WebAssembly.instantiate(earshotModule, {}), v)); }
-      else if (v.engine === 'dsp-energy') vads.set(v.id, new EnergyVad(v));
+      if (v.engine === 'dsp-energy') vads.set(v.id, new EnergyVad(v));
       else { const b = await fetchModel(m.weightsUrl, v.files[0], v.sha256?.[0], directUrl(v, 0)); fileCache.set('vad:' + v.id, [b]); vads.set(v.id, new SileroVad(tract, b, v)); }
       loadMs[v.id] = +(performance.now() - t1).toFixed(1);
     } catch (e) { post({type: 'log', level: 'warn', msg: `pulsefx-audio: VAD ${v.id} failed to load: ${e.message}`}); }
@@ -253,8 +252,7 @@ function vadPayload() {
   const def = vad?.def; if (!def) return null;
   const base = def.instanceOf ? manifest.vads.find(v => v.id === def.instanceOf) : def;
   const out = {def, baseDef: base, params: vad.p ? {...vad.p} : null};
-  if (base.engine === 'earshot-wasm') out.earshotModule = earshotModule;
-  else if (base.engine !== 'dsp-energy') out.files = fileCache.get('vad:' + base.id);
+  if (base.engine !== 'dsp-energy') out.files = fileCache.get('vad:' + base.id);
   return out;
 }
 /** Decide where the current model runs and, for the worklet, hand it a copy of everything it needs (compiled wasm modules, weights, gate settings). */

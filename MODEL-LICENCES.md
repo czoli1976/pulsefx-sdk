@@ -32,7 +32,7 @@ Loaded only when props are on. Google MediaPipe, Apache-2.0, Copyright Google LL
 
 ## Audio noise suppression
 
-`licence` text below is the field in `sdk/pulsefx-audio/models.json`. Default is `dfn3-48k` (DeepFilterNet3). Light models use execution `auto`. Heavy models use `worker`. The voice gate is not in this release, so Silero, Energy VAD, and Earshot are not shipped as models.
+`licence` text below is the field in `sdk/pulsefx-audio/models.json`. Default is `dfn3-48k` (DeepFilterNet3). Light models use execution `auto`. Heavy models use `worker`. The voice gate is not in this release, so Silero and Energy VAD are not shipped as models.
 
 | id | licence | notes |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ Loaded only when props are on. Google MediaPipe, Apache-2.0, Copyright Google LL
 
 ## Voice activity
 
-Not in this release. `models.json` has no `type: "vad"` entry, and `PulseFX.create` rejects a `vad` option. Silero, the energy detector, and Earshot are not selectable.
+Not in this release. `models.json` has no `type: "vad"` entry, and `PulseFX.create` rejects a `vad` option. Silero and the energy detector are not selectable.
 
 ## Sample media (not model weights)
 

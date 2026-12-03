@@ -2,7 +2,7 @@
   "_note": "pulsefx-audio model manifest. Weights are fetched from the official public sources below and served by the test page from /samples/playground/weights/audio/. sha256 is of the served file. Converted models are served as Tract NNEF (.nnef.tgz) from scripts/convert-models.sh; url stays the official ONNX source. Parity: max |diff| of the page's Tract wasm (sdk/pulsefx-video/fx_tract_wasm.wasm) vs native tract (which matches onnxruntime, see $PULSEFX_RESEARCH_DIR), measured on the box with tools/parity-probe*.mjs, 28 Nov 2026.",
   "schema": 2,
   "wasmSha256": {"pulsefx_audio.wasm": "a6e4a57feb137de11d6665952a0f7154d63942acba11e9bf8b6580ba6f446140"},
-  "_wasmNote": "wasmSha256 = sha256 of the main Tract wasm by file name (the pulse wasm's is dfn3-48k wasmSha256, Earshot's is its sha256). pulsefx-core/load-wasm.mjs keys the fx-wasm Cache Storage entry by it and refuses a mismatch; a rebuilt wasm needs its new hash here.",
+  "_wasmNote": "wasmSha256 = sha256 of the main Tract wasm by file name (the pulse wasm's is dfn3-48k wasmSha256). pulsefx-core/load-wasm.mjs keys the fx-wasm Cache Storage entry by it and refuses a mismatch; a rebuilt wasm needs its new hash here.",
   "_note2": "One list; `type` is 'ns' (noise suppression) or 'vad'. enabled:false + reason = listed but not selectable until its parity check passes. lazy = fetched on first use. lag = the model's own content delay in model-rate samples. gate = per-VAD-engine gate defaults (design choices, not measurements).",
   "models": [
     {

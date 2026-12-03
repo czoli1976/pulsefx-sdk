@@ -185,7 +185,7 @@ test('load-wasm: real HTTP server sending application/octet-stream / binary/octe
 import {readFileSync, existsSync} from 'node:fs';
 const src = p => readFileSync(new URL(p, import.meta.url), 'utf8');
 test('load-wasm wiring: no SDK loader calls bare instantiateStreaming / compileStreaming any more', () => {
-  for (const p of ['../pulsefx-audio/pulsefx-audio-worker.mjs', '../pulsefx-audio/tract-host.mjs', '../pulsefx-audio/engines.mjs', '../fx-inference/tract-cpu.mjs', '../pulsefx-video/worker.js', '../pulsefx-video/face-worker.js', '../../samples/playground/js/fx/tract.js']) {
+  for (const p of ['../pulsefx-audio/pulsefx-audio-worker.mjs', '../pulsefx-audio/tract-host.mjs', '../fx-inference/tract-cpu.mjs', '../pulsefx-video/worker.js', '../pulsefx-video/face-worker.js', '../../samples/playground/js/fx/tract.js']) {
     if (!existsSync(new URL(p, import.meta.url))) continue;
     const s = src(p);
     assert.doesNotMatch(s, /instantiateStreaming|compileStreaming/, p);

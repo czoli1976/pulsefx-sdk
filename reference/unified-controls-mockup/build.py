@@ -277,7 +277,7 @@ LB_FOOT = "Custom listbox — a native &lt;select&gt; cannot host status pills."
 
 NS_FAMILIES = ["Off", "FastEnhancer", "DPDFNet", "DFN3", "GTCRN", "Other"]
 BG_OPTS = ["Off", "Blur", "Solid colour", "Media"]
-VAD_OPTS = ["Off", "Silero fixed", "Silero adaptive", "Energy", "Earshot"]
+VAD_OPTS = ["Off", "Silero fixed", "Silero adaptive", "Energy"]
 PROP_OPTS = ["Off", "Party hat", "Star glasses", "Moustache", "Crown", "Glasses"]
 RES = ["320×180", "640×360", "960×540", "1280×720", "1920×1080"]
 

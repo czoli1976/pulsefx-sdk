@@ -35,7 +35,6 @@ jobs:
         with:
           files: |
             sdk/pulsefx-audio/pulsefx_audio.wasm
-            sdk/pulsefx-audio/fx_earshot.wasm
             sdk/pulsefx-video/pulsefx_video_face.wasm
             sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm
             sdk/pulsefx-video/pkg/pulsefx_video.js

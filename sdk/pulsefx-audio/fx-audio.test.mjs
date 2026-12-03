@@ -381,7 +381,7 @@ test('manifest loader stays backward compatible with the earlier {suppression, v
   assert.throws(() => normalizeManifest({models: [{id: 'x', type: 'ns'}, {id: 'x', type: 'vad'}]}), /duplicate/);
 });
 
-class StepVad {                                        // fake VAD: speech while the chunk energy is high; chunk size configurable (256 = Earshot-like, 512 = Silero-like)
+class StepVad {                                        // fake VAD: speech while the chunk energy is high; chunk size configurable (256 or 512)
   constructor(chunk) { this.chunk = chunk; this.chunkMs = chunk / 16; this.def = {id: 'fake' + chunk}; this.calls = 0; }
   run(c) { this.calls++; let e = 0; for (let i = 0; i < c.length; i++) e += c[i] * c[i]; return Math.sqrt(e / c.length) > 0.1 ? 0.9 : 0.05; }
   reset() {}
@@ -403,16 +403,6 @@ test('pipeline VAD chunking follows the engine: 16 ms (256) and 32 ms (512) chun
   for (let o = 0; o < x.length; o += 128) { if (o === 48000) p.setVad(new StepVad(256)); p.process(x.subarray(o, o + 128), y.subarray(o, o + 128)); }
   assert.equal(p.stats().vad.chunkMs, 16); const A = p.latencySamples; let err = 0; for (let k = 48000 + 6000; k < x.length; k++) err = Math.max(err, Math.abs(y[k] - x[k - A])); assert.ok(err < 1e-4);
 });
-
-const haveEs = fs.existsSync('/tmp/parity/earshot.native.f32') && fs.existsSync('/tmp/parity/in16.f32') && fs.existsSync(new URL('../../pulsefx-audio/fx_earshot.wasm', import.meta.url));
-test('Earshot v2 wasm wrapper equals the native earshot 2.0.0 crate on the sample clip (probabilities within 5e-4, no flips at 0.5)', {skip: !haveEs && 'build tools/parity-earshot inputs first'}, async () => {
-  const {EarshotVad} = await import('./engines.mjs'), f32 = p => { const b = fs.readFileSync(p); return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4); };
-  const x = f32('/tmp/parity/in16.f32'), ref = f32('/tmp/parity/earshot.native.f32');
-  const v = await EarshotVad.load(fs.readFileSync(new URL('../../pulsefx-audio/fx_earshot.wasm', import.meta.url)), {id: 'earshot-v2'});
-  for (let i = 0; i < ref.length; i++) { const p = v.run(x.subarray(i * 256, (i + 1) * 256)); assert.ok(Math.abs(p - ref[i]) < 5e-4 && (p >= 0.5) === (ref[i] >= 0.5), `frame ${i}`); }
-  v.reset(); assert.ok(Math.abs(v.run(x.subarray(0, 256)) - ref[0]) < 5e-4, 'reset restores the initial state'); v.drop();
-});
-
 
 test('pipeline skips the shared Decimator3 when nothing consumes 16 kHz, and resumes in phase when a consumer appears', () => {
   const p = new AudioPipeline({engine: new IdentityEngine({rate: 48000, N: 1024, H: 512}), vadOptions: {enabled: false}});

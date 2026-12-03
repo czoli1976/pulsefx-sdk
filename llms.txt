@@ -1,6 +1,6 @@
 # PulseFX SDK
 
-Browser video and audio effects. Tract is the only inference runtime, except Earshot v2, which is a voice-activity detector.
+Browser video and audio effects. Tract is the only inference runtime.
 
 The page calls `PulseFX.create(stream, options)` and publishes `fx.stream`. Instructions for an LLM, including both opt-ins and how to write a prop pack: `sdk/pulsefx/LLM.md`.
 

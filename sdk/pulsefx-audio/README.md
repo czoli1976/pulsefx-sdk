@@ -15,7 +15,7 @@ fx.getStats().audio;   // model / vad / levels / latency / worklet
 fx.addEventListener('speechstart', e => {}); // also speechend, gatechange, vaderror, stats, modelchange, modelloading, modelloaded, vadchange, error
 fx.models({type: 'ns'});  fx.models({type: 'vad'});   // the same records as listAudioModels(), plus `loaded` (video: fx.models())
 fx.setVad({enabled: true, engine: 'silero-v6.3-16k-adaptive'});     // VAD master (default: off) and/or the detector: any id of listAudioModels({type: 'vad'})
-fx.setVadShadow('earshot-v2');                                      // run a second VAD for its probability only (never gates)
+fx.setVadShadow('energy-adaptive-16k');                             // run a second VAD for its probability only (never gates)
 fx.set({vad: {gateMode: 'adaptive'}});                              // or set the gate logic directly: 'fixed' (default) | 'adaptive' (ours, see below)
 fx.setVadParams({onDb: 8, absFloorDb: -50});                        // the current detector's own live parameters (Energy VAD)
 fx.setModelParams({postFilterBeta: 0.02, attenLimDb: 18});          // the current model's own runtime controls (DeepFilterNet3)
@@ -60,7 +60,6 @@ still accepts the earlier `{suppression, vad}` shape (`normalizeManifest`).
 | `silero-v6.3-16k` (default) | vad | 16 kHz, 512 + 64 context, 32 ms | label "Silero v6.3 (fixed threshold)"; Tract wasm | MIT |
 | `silero-v6.3-16k-adaptive` | vad | same | label "Silero v6.3 (adaptive)": `instanceOf` the entry above (same model and state, no second copy), gate `gateMode: 'adaptive'` | MIT; gate logic ours |
 | `energy-adaptive-16k` | vad | 16 kHz, 160 samples, 10 ms | label "Energy VAD (adaptive noise floor, go-mediatoolkit-based)": pure DSP, no model, binary output; not a speech model (tones and music fire it) | ours; design MIT, see NOTICE-THIRD-PARTY.md |
-| `earshot-v2` | vad | 16 kHz, 256, 16 ms | Rust crate `earshot =2.0.0` compiled to its own wasm (`earshot-wasm/`), owner-approved exception to "Tract only"; parity vs the native crate 1.2e-4, 0 flips | MIT OR Apache-2.0 |
 
 Each `vad` entry carries its own `gate` defaults (`gateMode`, thresholds, hangover or minSpeech / minSilence / speechPad); choosing an engine loads them. An entry with `instanceOf` shares another entry's detector.
 
@@ -74,7 +73,7 @@ rectangular with hop = N) and returns one finished hop. Its tail lives in the se
 (Tract's state blob is in memory, tied to its plan; it is not bytes), so a worklet ↔ worker move still uses preroll replay.
 
 ## Pipeline (pipeline.mjs, gate.mjs, adaptive.mjs)
-48 kHz in/out: the output stream always stays 48 kHz. 16 kHz models and the VAD use a 193-tap Kaiser FIR 48↔16 kHz, so content above 8 kHz is removed. 8 kHz models go 48 → 16 → 8 kHz and back, so content above 4 kHz is removed (the 16 → 8 kHz stage low-passes at ≈3.7 kHz). The gate follows the VAD engine's frame (32 ms Silero, 16 ms Earshot):
+48 kHz in/out: the output stream always stays 48 kHz. 16 kHz models and the VAD use a 193-tap Kaiser FIR 48↔16 kHz, so content above 8 kHz is removed. 8 kHz models go 48 → 16 → 8 kHz and back, so content above 4 kHz is removed (the 16 → 8 kHz stage low-passes at ≈3.7 kHz). The gate follows the VAD engine's frame (32 ms Silero, 10 ms Energy):
 `mode` (what happens to non-speech): `passthrough | attenuate | suppress-always` (`VAD_MODES`). With an NS model the model **always runs**;
 the VAD only gates its output (passthrough = the denoised signal, attenuate = lower the denoised signal by `attenuateDb`, hangover / pre-roll /
 crossfade applied to that). It never skips hops or passes the raw input through. Pre-roll replay is only used to re-warm a model that was frozen
@@ -104,7 +103,7 @@ Top-level `controls` holds groups of slider descriptors `{path, label, min, max,
 (`controls: ['vad-prob', 'vad-common', 'vad-fixed']`). `listAudioModels()` returns them resolved (`resolveControls`: target, key, default from
 the entry's gate / params). Ranges are UI limits (design choices). Groups:
 - `vad-prob` (probability VADs only): stay threshold (`negativeThreshold`). `vad-common`: pre-roll, crossfade, attenuate dB (shown in attenuate mode).
-- `vad-fixed` (Silero fixed, Earshot): hangover. `vad-adaptive`: min speech / silence, speech pad, floor rise / fall, threshold limits, max raise / lower.
+- `vad-fixed` (Silero fixed): hangover. `vad-adaptive`: min speech / silence, speech pad, floor rise / fall, threshold limits, max raise / lower.
 - `energy-detector` (`detector.*`): on dB, off dB, absolute floor, onset, floor rise / fall.
 - `dfn3` (`model.*`): attenuation limit (mask domain), post-filter beta, min / max-ERB / max-DF dB thresholds. Stats: `model.report` = `{kind: 'dfn3', lsnr, stage, stageCounts, params}`.
 
@@ -135,5 +134,5 @@ DeepFilterNet2 (libDF HEAD rejects it; needs the v0.3.1 glue and a 0.3.1 referen
 
 ## Tests and tools
 `cd sdk && node --test */*.test.mjs` (pulsefx-audio: `pulsefx-audio.test.mjs`, `jitter.test.mjs`, `adaptive.test.mjs`, `finish.test.mjs` (DFN3 parity on a short fixture in `test-fixtures/`, controls, execution, 8 kHz); the parity tests skip without their reference files in /tmp/parity or $PULSEFX_RESEARCH_DIR).
-`tools/`: `pipeline-e2e.mjs` (every enabled model end to end), `parity-engine.mjs`, `parity-ulunas.mjs`, `parity-earshot.mjs`, `adaptive-compare.mjs`, `offline.mjs`, `ref-dpdfnet.py`, `parity-dfn3.mjs`, `verify-install.mjs`.
+`tools/`: `pipeline-e2e.mjs` (every enabled model end to end), `parity-engine.mjs`, `parity-ulunas.mjs`, `adaptive-compare.mjs`, `offline.mjs`, `ref-dpdfnet.py`, `parity-dfn3.mjs`, `verify-install.mjs`.
 `samples/playground/test-audio/headless-audio.mjs` (headless Chrome), `popout.mjs` (pop-out view at 1280x800 and 1440x900), `headless-finish.mjs` (execution modes, DFN3 + controls, manifest sliders, 8 kHz), `headless-models.mjs` (every enabled NS model is selected and must become the active model).

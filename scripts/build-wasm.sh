@@ -108,10 +108,6 @@ if ! optimise "$RELAXED_DIR/target/wasm32-unknown-unknown/release/fx_tract_pulse
   rm -f "$RELAXED_DIR/pulsefx_audio.wasm"
 fi
 
-( cd "$ROOT/sdk/pulsefx-audio/earshot-wasm" && RUSTFLAGS='-C target-feature=+simd128' cargo build --release --target wasm32-unknown-unknown )
-optimise "$ROOT/sdk/pulsefx-audio/earshot-wasm/target/wasm32-unknown-unknown/release/fx_earshot_wasm.wasm" \
-  "$ROOT/sdk/pulsefx-audio/fx_earshot.wasm" "fx_earshot"
-
 echo "building pixel-lab-web (segmenter)"
 ( cd "$TRACT_DIR" && cargo build --release -p pixel-lab-web --lib --target wasm32-unknown-unknown )
 SEG_CARGO="$TRACT_DIR/target/wasm32-unknown-unknown/release/pixel_lab_web.wasm"
@@ -148,7 +144,6 @@ rm -f "$FULL_DIR/pulsefx_full.pre.wasm" "$FULL_DIR/pulsefx_full.d.ts" "$FULL_DIR
   echo "# sha256  bytes  path  tract=$TRACT_COMMIT rustc=$(rustc --version)"
   files=(
     "$ROOT/sdk/pulsefx-audio/pulsefx_audio.wasm"
-    "$ROOT/sdk/pulsefx-audio/fx_earshot.wasm"
     "$ROOT/sdk/pulsefx-video/pulsefx_video_face.wasm"
     "$ROOT/sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm"
     "$FULL_DIR/pulsefx_full.wasm"

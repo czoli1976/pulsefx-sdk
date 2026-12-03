@@ -7,7 +7,6 @@
 import {FFT, hannPeriodic, sqrtHannPeriodic, vorbisWindow} from './dsp.mjs';
 import {Biquad} from './adaptive.mjs';
 import {Dfn3Engine} from './dfn3.mjs';
-import {loadWasm} from '../pulsefx-core/load-wasm.mjs';
 
 const now = () => (globalThis.performance ? performance.now() : Date.now());
 const size = s => s.reduce((a, b) => a * b, 1);
@@ -156,32 +155,6 @@ export class SileroVad {
   }
   reset() { this.state.fill(0); this.ctx.fill(0); }
   drop() { this.s.drop(); }
-}
-
-/** Earshot v2 (pykeio/earshot 2.0.0, MIT OR Apache-2.0): a ~19 KB fixed-point net + its own mel front-end, compiled to a 112 KB wasm module
- *  (sdk/pulsefx-audio/earshot-wasm, built with simd128). Owner-approved exception to the Tract-only rule, used only as the optional VAD.
- *  16 kHz, 256-sample (16 ms) frames, same `run(chunk) -> probability` contract as SileroVad. */
-export class EarshotVad {
-  static async load(source, def, opts = {}) {     // URL: pulsefx-core/load-wasm.mjs (cache + MIME-resilient), sha256 from def.sha256[0]
-    const {instance} = typeof source === 'string' || source instanceof URL ? {instance: await WebAssembly.instantiate(await loadWasm(source, {sha256: def?.sha256?.[0], ...opts}), {})} : await WebAssembly.instantiate(source, {});
-    return new EarshotVad(instance, def);
-  }
-  constructor(instance, def) {
-    this.def = def; this.x = instance.exports; this.chunk = 256; this.chunkMs = 16; this.lastMs = 0;
-    this.h = this.x.earshot_new(); this.buf = this.x.fx_alloc(256 * 4);
-  }
-  run(chunk) {
-    const x = this.x; new Float32Array(x.memory.buffer, this.buf, 256).set(chunk.length === 256 ? chunk : chunk.subarray(0, 256));
-    const t0 = now(); const p = x.earshot_predict(this.h, this.buf); this.lastMs = now() - t0; return p;
-  }
-  /** offline helper for the parity check: n frames at once */
-  runFrames(frames) {
-    const x = this.x, n = frames.length / 256, pi = x.fx_alloc(frames.length * 4), po = x.fx_alloc(n * 4);
-    new Float32Array(x.memory.buffer, pi, frames.length).set(frames); x.earshot_run(this.h, pi, n, po);
-    const out = new Float32Array(x.memory.buffer, po, n).slice(); x.fx_free(pi, frames.length * 4); x.fx_free(po, n * 4); return out;
-  }
-  reset() { this.x.earshot_reset(this.h); }
-  drop() { this.x.earshot_drop(this.h); this.x.fx_free(this.buf, 256 * 4); }
 }
 
 /** Energy VAD: pure DSP, no model. Design after the Energy detector in go-mediatoolkit's vad README (MIT, Copyright (c) 2026 Daniel Sullivan; see
