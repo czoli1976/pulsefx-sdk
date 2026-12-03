@@ -105,6 +105,7 @@ No new PixelLab hook. Fur tips lag a head turn in fx-sdk code only (`props.mjs` 
 | file | change (one line each) |
 |---|---|
 | `fx-video/gpu-client.js` | `WORKER_BUST` = `20261203-wigsway` (was `20261201-angine4`) so Safari iOS reloads the worker and the fur shader |
+| `fx-video/gpu-client.js` | `WORKER_BUST` = `20261203-wigsway2` (tips only: the base mesh stays on the head pose; longer strands, larger tip swing) |
 
 ## Load-time pass (1 Dec 2026, `20261201-angine4`)
 

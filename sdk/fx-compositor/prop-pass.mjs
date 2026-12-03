@@ -296,7 +296,7 @@ export class PropPass {
   writeFur(e) {
     const f = e.opts.fur, a = e.sway?.state?.angle ?? [0, 0, 0];
     e.furUniform ??= this.device.createBuffer({size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
-    this.device.queue.writeBuffer(e.furUniform, 0, new Float32Array([f.shells, f.curlCm, f.coilCm, f.turns, f.fibre, f.droop, f.rim, 0, a[0], a[1], a[2], 0]));
+    this.device.queue.writeBuffer(e.furUniform, 0, new Float32Array([f.shells, f.curlCm, f.coilCm, f.turns, f.fibre, f.droop, f.rim, f.length, a[0], a[1], a[2], 0]));
   }
 
   /** Mesh uniforms (44 floats per part) for a model matrix. */
@@ -325,7 +325,8 @@ export class PropPass {
     return e.spring.deg;
   }
 
-  /** Fur sway: step the lag toward rest once per encode and rewrite the fur uniform the shader reads. */
+  /** Fur sway: step the lag toward rest once per encode and rewrite the fur uniform the shader reads.
+   *  Does not rewrite the mesh model. The wig body stays on the rigid head pose from place(). */
   stepSway(e, seconds) {
     const prev = e.sway;
     const state = swayStep(prev?.state ?? null, this.head.pose.R, prev ? seconds - prev.t : 0, e.opts.sway);

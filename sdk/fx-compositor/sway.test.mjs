@@ -3,7 +3,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {normaliseProp, normaliseSway, SWAY_DEFAULTS, swayStep, swayOffset} from './props.mjs';
+import {normaliseProp, normaliseSway, SWAY_DEFAULTS, swayStep, swayOffset, swayWeight, meshModel, canonicalAnchor} from './props.mjs';
 import {parseGlb} from './glb.mjs';
 
 const yaw = deg => {
@@ -52,31 +52,46 @@ test('swayStep ignores still-head pose noise under the deadzone', () => {
   assert.equal(worst, 0, `noise produced ${worst} deg of sway`);
 });
 
-test('swayOffset keeps the scalp put and moves the tips with the lag', () => {
+test('swayOffset moves only the outer strand, never the base position', () => {
   const angle = [0, -12 * Math.PI / 180, 0];
-  const pos = [0.15, -0.02, -0.03], nrm = [0.01, 0.02, 0.005];
-  assert.deepEqual(swayOffset(pos, nrm, 0, angle), [0, 0, 0], 'root shell does not move');
-  const tip = swayOffset(pos, nrm, 1, angle), mid = swayOffset(pos, nrm, 0.5, angle);
-  assert.ok(Math.abs(mid[0] - tip[0] / 2) < 1e-9 && Math.abs(mid[2] - tip[2] / 2) < 1e-9, 'linear in shell height');
-  const cm = Math.hypot(...tip) * 100;
-  assert.ok(cm > 1 && cm < 6, `a 12 deg lag moves this side point ${cm.toFixed(2)} cm`);
-  // the real wig: the widest base vertex's tip moves, its root does not
+  const nrm = [0.03, 0.01, 0.005];
+  const near = [0.01, 0, 0], far = [0.24, -0.08, -0.06];   // 1 cm from the anchor, and the far side of the afro
+  for (const h of [0, 0.25, 0.5]) {
+    assert.equal(swayWeight(h), 0, `weight at h=${h}`);
+    assert.deepEqual(swayOffset(far, nrm, h, angle, 1.35), [0, 0, 0], `no offset at h=${h}`);
+  }
+  assert.equal(swayWeight(1), 1);
+  const tipNear = swayOffset(near, nrm, 1, angle, 1.35);
+  const tipFar = swayOffset(far, nrm, 1, angle, 1.35);
+  assert.deepEqual(tipNear, tipFar, 'a vertex 24 cm out moves the same as one on the scalp: the volume is not rotated');
+  const cm = Math.hypot(...tipFar) * 100;
+  const fullCm = Math.hypot(...swayOffset(far, nrm, 1, [0, -SWAY_DEFAULTS.maxDeg * Math.PI / 180, 0], 1.35)) * 100;
+  assert.ok(fullCm > cm * 2, `maxDeg ${SWAY_DEFAULTS.maxDeg} swings the tip ${fullCm.toFixed(2)} cm, more than 12 deg (${cm.toFixed(2)} cm)`);
+  // the real wig: every base vertex stays put through the inner shells; the longest strand's tip moves, and only by its own length
   const g = parseGlb(readFileSync(new URL('../public/props/clown/clown-wig.glb', import.meta.url)));
   const v = g.parts[0].vertices;
-  let best = 0, at = 0;
+  const length = normaliseProp({id: 'clown-wig'}).fur.length;
+  assert.equal(length, 1.35);
+  const full = [0, -SWAY_DEFAULTS.maxDeg * Math.PI / 180, 0];
+  let longest = 0, widest = 0, maxMove = 0;
   for (let i = 0; i < v.length; i += 8) {
-    const r = v[i] * v[i] + v[i + 1] * v[i + 1] + v[i + 2] * v[i + 2];
-    if (r > best) { best = r; at = i; }
+    if (v[i + 7] < 0.05) continue;
+    const p = [v[i], v[i + 1], v[i + 2]], n = [v[i + 3], v[i + 4], v[i + 5]];
+    longest = Math.max(longest, Math.hypot(...n));
+    widest = Math.max(widest, Math.hypot(...p));
+    assert.deepEqual(swayOffset(p, n, 0, full, length), [0, 0, 0]);
+    assert.deepEqual(swayOffset(p, n, 0.5, full, length), [0, 0, 0]);
+    maxMove = Math.max(maxMove, Math.hypot(...swayOffset(p, n, 1, full, length)));
   }
-  const p = [v[at], v[at + 1], v[at + 2]], n = [v[at + 3], v[at + 4], v[at + 5]];
-  assert.deepEqual(swayOffset(p, n, 0, angle), [0, 0, 0]);
-  const moved = Math.hypot(...swayOffset(p, n, 1, angle)) * 100;
-  assert.ok(moved > 1.5 && moved < 8, `widest wig tip (${(Math.sqrt(best) * 100).toFixed(1)} cm from the anchor) moves ${moved.toFixed(2)} cm at 12 deg`);
+  const authoredCm = longest * 100, drawnCm = authoredCm * length, moved = maxMove * 100;
+  assert.ok(drawnCm > authoredCm && drawnCm < 6, `drawn strand ${drawnCm.toFixed(2)} cm vs glb ${authoredCm.toFixed(2)} cm`);
+  assert.ok(moved > 2 && moved < drawnCm, `largest tip swing ${moved.toFixed(2)} cm at ${SWAY_DEFAULTS.maxDeg} deg, within the strand, not the ${(widest * 100).toFixed(1)} cm wig body`);
 });
 
-test('fur shader applies the same offset, weighted to zero on the root shell', () => {
+test('fur shader sways the strand only, with a steep outer-shell weight', () => {
   const code = readFileSync(new URL('./shaders/prop-fur.wgsl', import.meta.url), 'utf8');
-  assert.match(code, /let w = h;\s*p \+= cross\(fur\.c\.xyz, v\.pos\) \* w \+ cross\(fur\.c\.xyz, v\.nrm\) \* w;/);
+  assert.match(code, /let w = smoothstep\(0\.5, 1\.0, h\);\s*p \+= cross\(fur\.c\.xyz, hair\) \* w;/);
+  assert.doesNotMatch(code, /cross\(fur\.c\.xyz, v\.pos\)/);
 });
 
 test('swayStep is a small CPU step', () => {
@@ -128,6 +143,10 @@ test('PropPass: the wig still draws as fur behind the person, and a head turn sh
   assert.ok(r.sways[0].deg > 5, `wig lags a 20 deg turn (${r.sways[0].deg} deg)`);
   const u = pass.props.get('clown-wig').furUniform.written;
   assert.ok(Math.hypot(u[8], u[9], u[10]) > 0.05, 'lag rotation is in the fur uniform');
+  assert.ok(Math.abs(u[7] - 1.35) < 1e-5, `strand length scale ${u[7]}`);
+  const rigid = meshModel(normaliseProp({id: 'clown-wig'}), head(20).pose, canonicalAnchor(canonical.vertices, 'forehead'));
+  const model = pass.props.get('clown-wig').parts[0].uniform.written;
+  for (let i = 0; i < 16; i++) assert.ok(Math.abs(model[16 + i] - rigid[i]) < 1e-4, `mesh model [${i}] is the rigid head pose, not the sway`);
   pass.set({id: 'clown-wig', sway: null});
   await new Promise(res => setTimeout(res, 40));
   pass.setHead(head(40));

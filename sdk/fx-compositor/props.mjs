@@ -16,8 +16,8 @@ export const PROP_RENDERS = Object.freeze(['image', 'flame', 'fur']);   // fur: 
 /** Fur shells (render 'fur', mesh props): the glb's one surface is drawn `shells` times; curlCm = curl spacing, coilCm = how far
  *  a curl swings (helix radius) over `turns`, fibre = fibre width in the fuzzy curl edge (0..0.7). Assumed
  *  defaults, tuned by eye on the sample clip (1 Dec 2026). */
-export const FUR_DEFAULTS = Object.freeze({shells: 18, curlCm: 1.2, coilCm: 0.22, turns: 1.4, fibre: 0.4, droop: 0.05, rim: 0.55});
-const FUR_RANGES = Object.freeze({shells: [2, 48], curlCm: [0.2, 5], coilCm: [0, 3], turns: [0, 8], fibre: [0.05, 0.7], droop: [0, 1], rim: [0, 2]});
+export const FUR_DEFAULTS = Object.freeze({shells: 18, curlCm: 1.2, coilCm: 0.22, turns: 1.4, fibre: 0.4, droop: 0.05, rim: 0.55, length: 1});
+const FUR_RANGES = Object.freeze({shells: [2, 48], curlCm: [0.2, 5], coilCm: [0, 3], turns: [0, 8], fibre: [0.05, 0.7], droop: [0, 1], rim: [0, 2], length: [0.5, 2.5]});
 export function normaliseFur(next, previous) {
   const o = {...FUR_DEFAULTS, ...(previous ?? {}), ...(next ?? {})};
   for (const [k, [lo, hi]] of Object.entries(FUR_RANGES)) if (typeof o[k] !== 'number' || !(o[k] >= lo && o[k] <= hi)) throw new RangeError(`prop fur.${k} must be a number from ${lo} to ${hi}`);
@@ -69,7 +69,8 @@ export const BUILTIN_PROPS = Object.freeze({
   'clown-face': Object.freeze({type: 'facepaint', src: 'public/props/clown/clown-face.png', anchor: 'nose', offset: Object.freeze({x: 0, y: 0}), scale: 1, opacity: 0.94, order: -10, label: 'Clown makeup (face paint on the landmark mesh)'}),
   'clown-nose': Object.freeze({type: 'mesh', src: 'public/props/clown/clown-nose.glb', anchor: 'nose', offset: Object.freeze({x: 0, y: 0, z: 0}), scale: 1.0, tilt: 0, specular: 1.1, order: 2, label: 'Clown nose (3D, clown-nose.glb)'}),
   // sway: fur tips lag a head turn/tilt (props.mjs swayStep), then the spring returns them to rest. Design settings, not a camera tune.
-  'clown-wig': Object.freeze({type: 'mesh', src: 'public/props/clown/clown-wig.glb?v=3', anchor: 'forehead', offset: Object.freeze({x: 0, y: 0, z: 0}), scale: 1.0, tilt: 0, specular: 0.5, occludeByMask: 'behind', render: 'fur', order: 1, sway: Object.freeze({enabled: true}), label: 'Clown wig (3D curly fur, clown-wig.glb)'}),
+  // length 1.35: strands 35% longer than the glb (design). The base surface stays on the head; only the outer shells sway.
+  'clown-wig': Object.freeze({type: 'mesh', src: 'public/props/clown/clown-wig.glb?v=3', anchor: 'forehead', offset: Object.freeze({x: 0, y: 0, z: 0}), scale: 1.0, tilt: 0, specular: 0.5, occludeByMask: 'behind', render: 'fur', order: 1, fur: Object.freeze({length: 1.35}), sway: Object.freeze({enabled: true}), label: 'Clown wig (3D curly fur, clown-wig.glb)'}),
   // Angine de Poitrine batch (1 Dec 2026), original fan props after the band's two stage costumes; assets from
   // public/props/angine/src/make_angine_assets.py (CC0). glb textures are embedded PNGs (glb.mjs `image`), parts named
   // 'occluder*' are depth-only.
@@ -214,11 +215,15 @@ export function springPoints(model, spring) {
 
 // ---------- wig sway (3 Dec 2026): fur tips lag a head turn / tilt, then spring back. The rigid spring above
 // rotates a whole mesh about a pivot (the droopy nose). A wig cannot use that: the scalp has to stay on the head.
-// This one stores a small rotation (radians, model space) of the hair relative to the head. swayOffset is what the
-// fur vertex shader adds (shaders/prop-fur.wgsl vs_fur); weight is the shell height, 0 on the scalp. ----------
-/** Design settings, not tuned on a camera. strength 1 lags by the whole turn; stiffness / damping pull it back to rest;
- *  maxDeg clamps the tip rotation; deadzoneDeg ignores a per-frame pose change smaller than this (tracker noise). */
-export const SWAY_DEFAULTS = Object.freeze({enabled: true, strength: 1, stiffness: 42, damping: 9, maxDeg: 18, deadzoneDeg: 0.08});
+// This one stores a small rotation (radians, model space) of the hair strands relative to the head. It is not applied
+// to the mesh model matrix. swayOffset is what the fur vertex shader adds (shaders/prop-fur.wgsl vs_fur): the base
+// position is never moved; only the strand vector is, and only on the outer shells. ----------
+/** Design settings, not tuned on a camera. strength scales how much of a turn the tips take up; stiffness / damping
+ *  pull the lag back to rest (damping 5.5 lets the tips swing, then settle); maxDeg clamps the tip rotation;
+ *  deadzoneDeg ignores a per-frame pose change smaller than this (tracker noise). */
+export const SWAY_DEFAULTS = Object.freeze({enabled: true, strength: 1.6, stiffness: 36, damping: 5.5, maxDeg: 40, deadzoneDeg: 0.08});
+/** Shell-height window for the tip sway. Below `start` the offset is 0 (scalp and inner shells). smoothstep to 1 at the tips. */
+export const SWAY_TIP = Object.freeze({start: 0.5, end: 1});
 export function normaliseSway(next, previous) {
   if (next !== undefined && next !== null && typeof next !== 'object') throw new TypeError('prop sway must be an object');
   const o = {...SWAY_DEFAULTS, ...(previous ?? {}), ...(next ?? {})};
@@ -230,12 +235,21 @@ export function normaliseSway(next, previous) {
   return Object.freeze({enabled: o.enabled !== false, strength: o.strength, stiffness: o.stiffness, damping: o.damping, maxDeg: o.maxDeg, deadzoneDeg: o.deadzoneDeg});
 }
 const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-/** Tip offset in model metres for one fur vertex. `h` is the shell height (0 scalp .. 1 tip). `angle` is the lag
- *  rotation in radians (model space). Zero at h = 0, so the root shell does not leave the head. */
-export function swayOffset(pos, nrm, h, angle) {
-  if (!(h > 0)) return [0, 0, 0];
-  const c1 = cross3(angle, pos), c2 = cross3(angle, nrm);
-  return [(c1[0] + c2[0]) * h, (c1[1] + c2[1]) * h, (c1[2] + c2[2]) * h];
+/** 0 on the scalp and the inner shells, 1 at the strand tip. smoothstep(SWAY_TIP.start, SWAY_TIP.end, h). */
+export function swayWeight(h) {
+  const t = Math.min(1, Math.max(0, (h - SWAY_TIP.start) / (SWAY_TIP.end - SWAY_TIP.start)));
+  return t * t * (3 - 2 * t);
+}
+/** Tip offset in model metres. `pos` is the base vertex and is not used: the wig body stays on the head pose.
+ *  `nrm` is the authored strand vector (metres); `length` scales it (clown wig 1.35). `angle` is the lag rotation
+ *  in radians (model space). The offset is cross(angle, nrm * length) times swayWeight(h). */
+export function swayOffset(pos, nrm, h, angle, length = 1) {
+  void pos;   // the base vertex is not part of the offset
+  const w = swayWeight(h);
+  if (!(w > 0)) return [0, 0, 0];
+  const s = length > 0 ? length : 1;
+  const c = cross3(angle, [nrm[0] * s, nrm[1] * s, nrm[2] * s]);
+  return [c[0] * w, c[1] * w, c[2] * w];
 }
 const mat3Mul = (a, b) => {
   const o = [0, 0, 0, 0, 0, 0, 0, 0, 0];

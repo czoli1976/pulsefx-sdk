@@ -2,9 +2,9 @@
 // negotiation stay page-side. The model list, per-model defaults and supported options come only from the SDK's models API
 // (fx-inference/models.json); this file names no model and has no model rules.
 // Keep ?stamp= in sync with index.html ?v= — Safari iOS caches module graphs aggressively.
-import {createVideoEffects, videoEffectsSupport, listModels, CAPTURES, createLogger, setLogLevel, getLogLevel, addLogSink, LOG_LEVELS, buildInfo, versionLine, OVERLAY_DEFAULTS, OVERLAY_ANCHORS, PROP_PRESETS, PROP_ANCHOR_LANDMARKS, CLOWN_PARTS, ANGINE_SETS, loadPropPack} from '/fx-video/index.mjs?stamp=20261203-wigsway';
-import {FrameRate} from '/fx-core/frame-rate.mjs?stamp=20261203-wigsway';
-import {inspectorView} from '/fx-core/inspector.mjs?stamp=20261203-wigsway';
+import {createVideoEffects, videoEffectsSupport, listModels, CAPTURES, createLogger, setLogLevel, getLogLevel, addLogSink, LOG_LEVELS, buildInfo, versionLine, OVERLAY_DEFAULTS, OVERLAY_ANCHORS, PROP_PRESETS, PROP_ANCHOR_LANDMARKS, CLOWN_PARTS, ANGINE_SETS, loadPropPack} from '/fx-video/index.mjs?stamp=20261203-wigsway2';
+import {FrameRate} from '/fx-core/frame-rate.mjs?stamp=20261203-wigsway2';
+import {inspectorView} from '/fx-core/inspector.mjs?stamp=20261203-wigsway2';
 import {setModelState} from './model-state.js';
 import {pageLink, exposeTestHooks} from './page-bridge.mjs';
 

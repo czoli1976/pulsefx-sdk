@@ -296,6 +296,6 @@ See `AGENTS.md` (same list): tract only (Earshot v2 the one approved exception);
 
 16. **Tract Istft and state APIs (30 Nov)**: merged sonos/tract #3576 / #3584 at main `b6734741f`, no local patch; inverse STFT + OLA moved from JS into Tract Istft sessions, `fx_state_export` / `import` / `reset`; JS `irfft` deleted; real-audio A/B max |diff| ≤ 4.47e-7, SNR ≥ 123 dB; 326 tests on the box.
 
-17. **Clown wig sway (3 Dec)**: fur tips lag a head turn or tilt (`props.mjs` `swayStep`, `shaders/prop-fur.wgsl`), the root shell stays put, then the lag settles to rest. On by default for `clown-wig`; page checkbox "Hair sway", `?sway=0` off. No new model. PixelLab change is only `WORKER_BUST` `20261203-wigsway`. `swayStep` 0.0039 ms (Node v22.23.5, agent VM). Not walked in a browser.
+17. **Clown wig sway (3 Dec)**: outer strand tips lag a head turn or tilt (`props.mjs` `swayStep` / `swayOffset`, `shaders/prop-fur.wgsl`). The base vertex and the inner shells (shell height ≤ 0.5) do not move, and the mesh model stays the rigid head pose. Strands are drawn at 1.35× the glb length. Defaults: strength 1.6, damping 5.5, maxDeg 40. On by default for `clown-wig`; page checkbox "Hair sway", `?sway=0` off. No new model. PixelLab change is only `WORKER_BUST` `20261203-wigsway2`. Not walked in a browser.
 
 Patch folders `props-fix/` and `props-speed/` in `~/fx-demo3` were already applied and are not copied.

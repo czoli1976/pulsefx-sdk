@@ -1,5 +1,5 @@
 // Bump when worker.js must reload on Safari iOS (query alone is not always enough there).
-const WORKER_BUST = '20261203-wigsway';
+const WORKER_BUST = '20261203-wigsway2';
 
 export class GpuClient {
   constructor(progress = () => {}) {
