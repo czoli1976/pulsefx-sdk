@@ -21,7 +21,9 @@ c-exports = []
 
 [dependencies]
 # sonos/tract main f370faa1 (12 Dec 2026): Istft and OpState export/import are included.
-# Symbolic Resize is upstream. No local resize patch. Fetched read-only; nothing is pushed.
+# GPU rebind revision 5e7bd47d95a8801ee8980b65453e83b9cc77a936 is f370faa plus
+# sonos/tract#3831, applied only in the tract checkout (patches/tract-rebind-3831.patch).
+# core/nnef/pulse are unchanged, so this git rev stays f370faa. Nothing is pushed.
 # NNEF only, CPU only. default-features = false. flate2 reads the .nnef.tgz archive.
 # No ONNX parser, no protobuf, no wgpu, no Metal, no CUDA.
 tract-nnef = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388", default-features = false, features = ["flate2"] }

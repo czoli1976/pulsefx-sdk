@@ -72,9 +72,9 @@ Defaults for 1.0.0-rc.1: video model `rvm` (fp16), refine off, hold hidden for R
 
 ## Building from source
 
-`scripts/build-wasm.sh` clones [sonos/tract](https://github.com/sonos/tract) read-only into `third_party/tract` (or `$TRACT_DIR`) and checks out `$TRACT_REF`.
+`scripts/build-wasm.sh` clones [sonos/tract](https://github.com/sonos/tract) read-only into `third_party/tract` (or `$TRACT_DIR`) and checks out `$TRACT_BASE`.
 
-The default ref is `f370faa13ba10cf586b66b51e437ff72de4a8388` (12 Dec 2026). The script does not push. crates.io 0.23.11 (published 2026-11-27) does not have Istft or OpState. The build needs rustc >= 1.91 and wasm-bindgen 0.2.130.
+The default base is `f370faa13ba10cf586b66b51e437ff72de4a8388` (12 Dec 2026). The script then applies `patches/tract-rebind-3831.patch` and commits it locally as `5e7bd47d95a8801ee8980b65453e83b9cc77a936` (f370faa plus the device-loss rebind from sonos/tract#3831). That commit is not on GitHub. The script does not push. crates.io 0.23.11 (published 2026-11-27) does not have Istft or OpState. The build needs rustc >= 1.91 and wasm-bindgen 0.2.130.
 
 Release profile for the CPU crates: `lto = true`, `codegen-units = 1`, `opt-level = 3`, `panic = "abort"`, `strip = true`, `+simd128`. `wasm-opt` 108 then runs `-O3` and `-Oz` with `--enable-simd --enable-bulk-memory --enable-multivalue --enable-nontrapping-float-to-int --enable-sign-ext --enable-reference-types --enable-mutable-globals --strip-debug --strip-producers`, and the smaller output is kept. Sizes for a build are the `bytes` fields in `sdk/pulsefx-video/pkg/BUILD.json`, written by `scripts/write-build-records.mjs`. Do not copy them into this file.
 

@@ -143,4 +143,4 @@ Taken from sonos/tract `examples/pixel-lab` on main (`0abea252`, `f196a39`) and 
 | `pulsefx-video/worker.js` | `run_frame` reads the same crop when the segmenter exports it; otherwise the ImageBitmap path draws the canvas |
 | `pulsefx-video/worker.js` | `warm_up` runs once on a blank canvas after the model is prepared, when the export exists |
 | `pulsefx-video/worker.js` | `set_tract_knob` applies the init knob map before `Segmenter.create`, when the export exists |
-| `pulsefx-video/worker.js` | device loss calls `segmenter.rebind` when that export exists, and ignores a `destroyed` reason |
+| `pulsefx-video/worker.js` | device loss calls `segmenter.rebind` when that export exists, ignores a `destroyed` reason, and rebuilds the compositor and mask on the new device |

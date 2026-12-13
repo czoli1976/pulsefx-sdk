@@ -13,6 +13,8 @@ c-exports = []
 
 [dependencies]
 # sonos/tract main f370faa1 (12 Dec 2026). Symbolic Resize and pool ceil_mode are upstream, so no local resize patch.
+# GPU rebind revision 5e7bd47d95a8801ee8980b65453e83b9cc77a936 is f370faa plus
+# sonos/tract#3831, applied only in the tract checkout. core/nnef/pulse are unchanged.
 # CPU only. Fetched read-only; nothing is pushed.
 # NNEF only. default-features = false drops anything a crate turns on by default.
 # flate2 reads the .nnef.tgz archive. No ONNX parser, no protobuf, no GPU runtime.
