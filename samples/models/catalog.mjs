@@ -49,11 +49,12 @@ const FACE_SPECS = [
     description: 'Default face landmarker for head-locked props. 192 px input, 468 points. The model card for this legacy file was not re-read.',
     default: true,
   },
-  // TODO: do not change this card's download. Another change is replacing
-  // face_landmarks.onnx (the 256 landmarker). The URL stays the path below.
   {
     id: 'face-landmarks',
-    file: 'face_landmarks.onnx',
+    // accurate / setFaceModel('accurate') loads this NNEF archive.
+    // FETCH.json pins the ONNX (path ending in face_landmarks.onnx). NNEF bytes
+    // vary per export, so that pin is provenance and is not a download check.
+    file: 'face_landmarks.nnef.tgz',
     name: 'Face landmarker 256',
     task: 'Face landmarks',
     licence: 'Apache-2.0',
@@ -184,25 +185,48 @@ export function audioCards(entries, {origin, weightsBase = AUDIO_WEIGHTS_BASE} =
   });
 }
 
-export function faceCards(origin) {
+const SHA256 = /^[0-9a-f]{64}$/;
+
+/** ONNX pin for the 256 landmarker, from a FETCH.json list. Null when the entry is absent or incomplete. */
+export function onnxPin(entries, file = 'face_landmarks.onnx') {
+  if (!Array.isArray(entries)) return null;
+  const entry = entries.find(item => typeof item?.path === 'string' && item.path.endsWith(`/${file}`));
+  if (!entry || !SHA256.test(entry.sha256) || !(Number.isInteger(entry.size) && entry.size > 0)) return null;
+  const pin = {file, sha256: entry.sha256, bytes: entry.size};
+  if (typeof entry.url === 'string' && entry.url) pin.source = entry.url;
+  if (SHA256.test(entry.upstreamSha256)) pin.upstreamSha256 = entry.upstreamSha256;
+  return pin;
+}
+
+function describeAccurate(base, pin) {
+  const bits = [`${base.replace(/\.\s*$/, '')}. The download is the NNEF archive.`];
+  if (pin) bits.push(`FETCH.json pins the ONNX ${pin.file} at ${pin.bytes.toLocaleString('en-GB')} bytes, sha256 ${pin.sha256}.`);
+  return bits.join(' ');
+}
+
+export function faceCards(origin, fetchEntries = []) {
+  const pin = onnxPin(fetchEntries);
   return FACE_SPECS.map(spec => {
     const url = new URL(`/pulsefx-video/models/face/${spec.file}`, origin).href;
+    const provenance = spec.id === 'face-landmarks' ? pin : null;
     return {
       id: spec.id,
       name: spec.name,
       group: 'Face',
       task: spec.task,
-      description: spec.description,
+      description: spec.id === 'face-landmarks' ? describeAccurate(spec.description, provenance) : spec.description,
       licence: licenceView(spec.licence),
       precision: null,
       bytes: null,
       default: spec.default === true,
       archiveUrl: null,
+      provenance,
       files: [{
         name: spec.file,
         urls: [url],
         cacheName: FACE_CACHE,
         cacheKey: url,
+        // The 256 download is NNEF. Its bytes are not the ONNX pin, so this stays empty.
         sha256: null,
         bytes: null,
       }],
@@ -210,11 +234,11 @@ export function faceCards(origin) {
   });
 }
 
-export function allCards({videoModels, audioEntries, modelUrl, cacheKey, origin}) {
+export function allCards({videoModels, audioEntries, modelUrl, cacheKey, origin, fetchEntries = []}) {
   const cards = [
     ...videoCards(videoModels, {modelUrl, cacheKey, origin}),
     ...audioCards(audioEntries, {origin}),
-    ...faceCards(origin),
+    ...faceCards(origin, fetchEntries),
   ];
   return cards.filter(card => card.task !== 'Voice activity' && !/earshot/i.test(card.id));
 }

@@ -2,6 +2,7 @@
 """Tiny static server for the PulseFX SDK prototype.
 - /samples/playground/...  -> this folder (the page, backgrounds incl. video, segmentation weights)
 - /samples/models/...      -> <checkout>/samples/models (standalone models page)
+- /FETCH.json           -> <checkout>/FETCH.json (asset pins; the models page reads this one file)
 - /site/...       -> <checkout>/site (local docs draft only; jailed to that folder)
 - /pulsefx-video, /pulsefx-core, /pulsefx-audio, /pulsefx-compositor, /fx-inference, /public
                  -> the SDK checkout (FX_SDK_ROOT), and only those prefixes.
@@ -49,6 +50,8 @@ class H(http.server.SimpleHTTPRequestHandler):
         '.wgsl': 'text/plain', '.glsl': 'text/plain', '.onnx': 'application/octet-stream'}
     def translate_path(self, path):
         p = posixpath.normpath(urllib.parse.unquote(urllib.parse.urlsplit(path).path))
+        if p == '/FETCH.json':
+            return _jail(ROOT, 'FETCH.json')
         if p.startswith('/pulsefx-video/models/'):   # local manifest entries (models.json url ../pulsefx-video/models/...)
             return _jail(HERE, os.path.join('weights', p[len('/pulsefx-video/models/'):]))
         if p == '/samples/models' or p.startswith('/samples/models/'):
@@ -69,6 +72,8 @@ class H(http.server.SimpleHTTPRequestHandler):
         p = self._request_path()
         if p in ('/', '/.'):
             return False
+        if p == '/FETCH.json':
+            return self.translate_path(self.path) is None
         if not p.startswith(ALLOWED) or p.startswith(DENY) or 'mezon' in p.lower():
             return True
         return self.translate_path(self.path) is None

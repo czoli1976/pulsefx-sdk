@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {MODELS, modelUrl, cacheKey} from '../../sdk/fx-inference/models.mjs';
-import {allCards, tally, AUDIO_CACHE, FACE_CACHE, VIDEO_CACHE, licenceView} from './catalog.mjs';
+import {allCards, tally, onnxPin, AUDIO_CACHE, FACE_CACHE, VIDEO_CACHE, licenceView} from './catalog.mjs';
 
 const origin = 'http://127.0.0.1:8745';
 const audio = JSON.parse(readFileSync(new URL('../../sdk/pulsefx-audio/models.json', import.meta.url), 'utf8'));
@@ -27,10 +27,13 @@ test('every shipping video and noise-suppression model is a card, and nothing el
 
 test('face cards are the files the video session fetches', () => {
   const src = readFileSync(new URL('../../sdk/pulsefx-video/video-effects.mjs', import.meta.url), 'utf8');
-  for (const file of ['blaze_face_short_range.nnef.tgz', 'face_landmark_192.nnef.tgz', 'face_landmarks.onnx', 'canonical_face_model.obj']) {
+  for (const file of ['blaze_face_short_range.nnef.tgz', 'face_landmark_192.nnef.tgz', 'canonical_face_model.obj']) {
     assert.match(src, new RegExp(file.replace(/\./g, '\\.')));
     assert.ok(cards.some(card => card.files.some(item => item.name === file)), file);
   }
+  const accurate = byId.get('face-landmarks').files[0];
+  assert.equal(accurate.name, 'face_landmarks.nnef.tgz');
+  assert.equal(accurate.urls[0], `${origin}/pulsefx-video/models/face/face_landmarks.nnef.tgz`);
 });
 
 test('cache keys match the SDK', () => {
@@ -127,8 +130,39 @@ test('hashes and sizes are copied from the manifests, and dfn3-48k downloads the
   const dumped = JSON.stringify(dfn);
   assert.equal(dumped.includes('jsdelivr'), false);
   assert.equal(dumped.includes('DeepFilterNet3_onnx'), false);
-  // TODO: the 256 landmarker download stays on face_landmarks.onnx.
-  const landmarks = byId.get('face-landmarks');
-  assert.equal(landmarks.files[0].name, 'face_landmarks.onnx');
-  assert.deepEqual(landmarks.files[0].urls, [`${origin}/pulsefx-video/models/face/face_landmarks.onnx`]);
+});
+
+test('the 256 card downloads NNEF and copies an ONNX pin from FETCH.json when the entry is there', () => {
+  const catalog = readFileSync(new URL('./catalog.mjs', import.meta.url), 'utf8');
+  assert.equal(catalog.toLowerCase().includes('todo'), false);
+  const bare = byId.get('face-landmarks');
+  assert.equal(bare.files[0].name, 'face_landmarks.nnef.tgz');
+  assert.equal(bare.files[0].sha256, null);
+  assert.equal(bare.files[0].bytes, null);
+  assert.equal(bare.bytes, null);
+  assert.equal(bare.provenance, null);
+  assert.match(bare.description, /NNEF/);
+  const fetchJson = JSON.parse(readFileSync(new URL('../../FETCH.json', import.meta.url), 'utf8'));
+  assert.equal(onnxPin(fetchJson), null);
+  const sha = 'a'.repeat(64);
+  const upstream = 'b'.repeat(64);
+  const entry = {
+    path: 'samples/playground/weights/face/face_landmarks.onnx',
+    url: 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+    sha256: sha,
+    size: 12,
+    upstreamSha256: upstream,
+  };
+  const pinned = allCards({
+    videoModels: MODELS, audioEntries: audio.models, modelUrl, cacheKey, origin, fetchEntries: [entry],
+  }).find(card => card.id === 'face-landmarks');
+  assert.equal(pinned.files[0].name, 'face_landmarks.nnef.tgz');
+  assert.equal(pinned.files[0].sha256, null);
+  assert.equal(pinned.files[0].bytes, null);
+  assert.equal(pinned.bytes, null);
+  assert.deepEqual(pinned.provenance, {file: 'face_landmarks.onnx', sha256: sha, bytes: 12, source: entry.url, upstreamSha256: upstream});
+  assert.match(pinned.description, new RegExp(sha));
+  assert.equal(onnxPin([{path: 'samples/playground/weights/face/face_landmarks.onnx', sha256: sha}]), null);
+  assert.equal(onnxPin(null), null);
+  assert.equal(onnxPin({}), null);
 });

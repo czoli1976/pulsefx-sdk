@@ -217,6 +217,12 @@ function renderCard(card) {
     size.append(document.createTextNode(sizeText));
     article.append(size);
   }
+  if (card.provenance?.sha256 && Number.isInteger(card.provenance.bytes)) {
+    const pin = el('p', 'meta');
+    pin.append(el('span', 'k', 'ONNX pin: '));
+    pin.append(document.createTextNode(`${formatBytes(card.provenance.bytes)}, sha256 ${card.provenance.sha256}`));
+    article.append(pin);
+  }
   if (card.files.length > 1) {
     const files = el('p', 'meta');
     files.append(el('span', 'k', 'Files: '));
@@ -312,16 +318,29 @@ async function probe() {
   render();
 }
 
+async function loadFetchEntries() {
+  try {
+    const response = await fetch('/FETCH.json');
+    if (!response.ok) return [];
+    const data = await response.json();
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
 async function main() {
   const audioResponse = await fetch('/pulsefx-audio/models.json');
   if (!audioResponse.ok) throw new Error(`models.json: HTTP ${audioResponse.status}`);
   const audio = await audioResponse.json();
+  const fetchEntries = await loadFetchEntries();
   cards = allCards({
     videoModels: MODELS,
     audioEntries: audio.models,
     modelUrl,
     cacheKey,
     origin: location.origin,
+    fetchEntries,
   });
   for (const card of cards) state.set(card.id, {status: 'idle', fraction: 0, error: '', received: 0});
   downloadAllBtn.addEventListener('click', () => { void runAll(); });
