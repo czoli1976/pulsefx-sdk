@@ -47,6 +47,45 @@ export interface VideoEffectsOptions {
   onEvent?: (event: {type: string; [key: string]: unknown}) => void;
   canvas?: HTMLCanvasElement;
   face?: {landmarker?: 'fast' | 'accurate'; [key: string]: unknown};
+  /** Camera ingest. auto sends a VideoFrame when both devices can import one, otherwise an ImageBitmap. */
+  ingest?: 'auto' | 'videoframe' | 'canvas';
+  /** Tract knob overrides. Defaults match the declared knobs. Names are TRACT_* strings. */
+  tractKnobs?: Record<string, boolean | number | null>;
+  /** A handle from preloadVideoEffects. The worker is reused, so the first frames do not download or warm up again. */
+  preloaded?: PreloadedVideoEffects;
+  /**
+   * Milliseconds without an inference mask or a composite before onEvent receives {type: 'stall'}.
+   * Default 3000. 0 disables the watchdog. Call recover() to restart the worker.
+   */
+  stallTimeoutMs?: number;
+}
+
+export interface PreloadedVideoEffects {
+  readonly modelId: string;
+  readonly width: number;
+  readonly height: number;
+  /** RVM downsample ratio, or null for every other model. */
+  readonly ratio: number | null;
+  readonly ops: number | null;
+  readonly f16: boolean;
+  readonly cooperative: boolean;
+  readonly sharedDevice: boolean;
+  dispose(): void;
+}
+
+export interface PreloadVideoEffectsOptions {
+  /** Exact id or family. Default family is rvm. */
+  model?: string;
+  width: number;
+  height: number;
+  f16?: boolean;
+  shaderF16?: boolean;
+  sharedDevice?: boolean;
+  /** Workgroup cooperative matrices. Off unless true. */
+  cooperative?: boolean;
+  tractKnobs?: Record<string, boolean | number | null>;
+  logLevel?: VideoEffectsOptions['logLevel'];
+  onEvent?: VideoEffectsOptions['onEvent'];
 }
 
 export interface VideoEffects {
@@ -61,6 +100,8 @@ export interface VideoEffects {
     family: string;
     defaults: {refine: boolean; hold: boolean};
     supportsHold: boolean;
+    /** RVM downsample ratio currently in use, or null for every other model. */
+    ratio: number | null;
     [key: string]: unknown;
   };
   readonly switching: string | null;
@@ -83,8 +124,11 @@ export interface VideoEffects {
     [key: string]: unknown;
   };
   setBackground(next: VideoBackground): Promise<void>;
+  setHarmonize(enabled: boolean): Promise<unknown>;
+  /** Restart the segmenter worker after a stall. The output track does not change. */
+  recover(): Promise<unknown>;
   setModel(model: string): Promise<unknown>;
-  setOptions(next: {refine?: boolean; hold?: boolean; view?: VideoEffectsOptions['view']; motion?: boolean}): void;
+  setOptions(next: {refine?: boolean; hold?: boolean; view?: VideoEffectsOptions['view']; motion?: boolean; ingest?: VideoEffectsOptions['ingest']}): void;
   setOverlay(next: {bitmap?: ImageBitmap; url?: string; src?: string; enabled?: boolean; [key: string]: unknown}): Promise<unknown>;
   setProp(next: {id: string; [key: string]: unknown} | null): Promise<void>;
   clearProp(): Promise<void>;
@@ -97,6 +141,8 @@ export interface VideoEffects {
 /** Empty string when video can start. Otherwise the reason it cannot. */
 export function videoEffectsSupport(win?: typeof globalThis): string;
 export function createVideoEffects(options: VideoEffectsOptions): Promise<VideoEffects>;
+/** Fetch weights, build the plan and warm up before a camera track exists. */
+export function preloadVideoEffects(options: PreloadVideoEffectsOptions): Promise<PreloadedVideoEffects>;
 
 export function selectModel(query: {width: number; height: number; model?: string; shaderF16?: boolean; previous?: string}): {id: string; family: string};
 export function modelsForSize(width: number, height: number): unknown;
@@ -112,6 +158,46 @@ export const MANIFEST: unknown;
 export const MANIFEST_URL: string;
 export const CAPTURES: unknown;
 export function modelInfo(id: string): unknown;
+/** One decimal when that is the value, otherwise up to three. */
+export function formatR(ratio: number): string;
+/** The size RVM's main network sees. `ratio` defaults to auto for this camera size. */
+export function rvmNetworkSize(width: number, height: number, ratio?: number): {ratio: number; width: number; height: number};
+
+export function cooperativeSupport(adapter?: {
+  features?: {has(feature: string): boolean};
+  info?: {
+    subgroupMinSize?: number;
+    subgroupMaxSize?: number;
+    subgroupMatrixConfigs?: Array<{M: number; N: number; K: number; componentType: string; resultComponentType: string}>;
+  };
+} | null): boolean;
+
+export function inspectorView(input?: {
+  cameraFps?: number | null;
+  cameraTimes?: number[];
+  captureWidth?: number;
+  captureHeight?: number;
+  latencies?: number[];
+  tensor?: string;
+  compositeMs?: number[];
+  bytes?: number;
+  outputFps?: number | null;
+  outputTimes?: number[];
+  sent?: number;
+  drops?: number;
+}): {
+  ingest: {value: string; detail: string; points: string};
+  inference: {value: string; detail: string; points: string};
+  composite: {value: string; detail: string; points: string};
+  output: {value: string; detail: string; points: string};
+  budget: {text: string; fill: number; over: boolean};
+};
+
+export class FrameRate {
+  constructor(capacity?: number);
+  add(time: number, count: number): void;
+  fps(): number | null;
+}
 
 export const PROPS: unknown;
 export const FACE_ASSETS: unknown;

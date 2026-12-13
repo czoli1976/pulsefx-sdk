@@ -144,3 +144,14 @@ Taken from sonos/tract `examples/pixel-lab` on main (`0abea252`, `f196a39`) and 
 | `pulsefx-video/worker.js` | `warm_up` runs once on a blank canvas after the model is prepared, when the export exists |
 | `pulsefx-video/worker.js` | `set_tract_knob` applies the init knob map before `Segmenter.create`, when the export exists |
 | `pulsefx-video/worker.js` | device loss calls `segmenter.rebind` when that export exists, and ignores a `destroyed` reason |
+
+## Preload, release and device watch (13 Dec 2026)
+
+`gpu-client.js` `WORKER_BUST` is `20261213-preload` so Safari iOS reloads the worker. The device-loss listener is the same rebind behaviour, moved into `watchDevice` so `prepare` (the tract device exists before the canvas) and `init` share one copy.
+
+| file | change (one line each) |
+|---|---|
+| `pulsefx-video/worker.js` | `prepare` downloads weights, builds the segmenter and runs `warm_up` for a width and height, with no canvas |
+| `pulsefx-video/worker.js` | `init` calls that path only when `segmenterCovers` is false, so a matching preload does not download or warm up again |
+| `pulsefx-video/worker.js` | `release` closes the kept VideoFrame (`keepLatest(null)`) before the page terminates the worker |
+| `pulsefx-video/gpu-client.js` | `WORKER_BUST` = `20261213-preload` |

@@ -49,7 +49,7 @@ function fakeTrack() {
     fire(type) { for (const fn of [...(handlers.get(type) ?? [])]) fn(); },
   };
 }
-const {createVideoEffects, VIEWS} = await import('./video-effects.mjs');
+const {createVideoEffects, preloadVideoEffects, VIEWS} = await import('./video-effects.mjs');
 const {selectModel, modelsForSize, modelFamilies, familyOf, groupFamilies, resolveVariant, optionDefaults, refinesByDefault} = await import('../fx-inference/model-select.mjs');
 const {modelsFor} = await import('../fx-inference/models.mjs');
 const make = (extra = {}) => { const track = fakeTrack(); return createVideoEffects({track, model: 'mediapipe-landscape', ...extra}).then(fx => ({fx, track})); };
@@ -771,4 +771,139 @@ test('a failed segmenter start keeps the passthrough track and rejects ready', a
   assert.equal(fx.track.stopped.value, false);
   assert.ok(events.some(e => e.type === 'error' && e.phase === 'init'));
   fx.stop();
+});
+
+test('setBackground({harmonize}) reaches the worker, and setHarmonize sticks for the next background', async () => {
+  const {fx} = await make();
+  const w = FakeWorker.last;
+  await fx.setBackground({mode: 'colour', colour: '#447a76', harmonize: true});
+  assert.equal(w.log.at(-1).type, 'background');
+  assert.equal(w.log.at(-1).payload.harmonize, true);
+  await fx.setHarmonize(false);
+  assert.deepEqual(w.log.at(-1).payload, {enabled: false});
+  await fx.setBackground({mode: 'blur', blur: 'high'});
+  assert.equal(w.log.at(-1).payload.harmonize, false);
+  fx.stop();
+});
+
+test('fx.info.ratio is the RVM auto scale, and null for a fixed-size model', async () => {
+  const {rvmScale} = await import('../fx-inference/models.mjs');
+  const rvm = await make({model: 'rvm', shaderF16: true});
+  await tick();
+  assert.equal(rvm.fx.info.ratio, rvmScale(640, 360, 'auto'));
+  rvm.fx.stop();
+  const other = await make();
+  await tick();
+  assert.equal(other.fx.info.ratio, null);
+  other.fx.stop();
+});
+
+test('preload warms the model before any camera element, and the first frame does not load again', async () => {
+  const videos = [];
+  const orig = doc.createElement;
+  doc.createElement = function (tag) {
+    const el = orig.call(this, tag);
+    if (tag === 'video') videos.push(el);
+    return el;
+  };
+  try {
+    const before = FakeWorker.all.length;
+    const pre = await preloadVideoEffects({model: 'mediapipe-landscape', width: 640, height: 360});
+    assert.equal(videos.length, 0, 'preload does not open a camera element');
+    assert.equal(FakeWorker.all.length, before + 1);
+    const worker = FakeWorker.last;
+    const prepared = worker.log.filter(m => m.type === 'prepare');
+    assert.equal(prepared.length, 1);
+    assert.deepEqual(prepared[0].payload.size, {width: 640, height: 360});
+    assert.equal(prepared[0].payload.model, 'mediapipe-landscape');
+    assert.equal(prepared[0].payload.ratio, 'auto');
+    assert.equal(worker.log.some(m => m.type === 'init' || m.type === 'frame'), false);
+    assert.equal(pre.modelId, 'mediapipe-landscape');
+    assert.equal(pre.width, 640);
+    assert.equal(pre.height, 360);
+    assert.equal(pre.ratio, null);
+    const {fx} = await make({preloaded: pre});
+    await tick(30);
+    assert.equal(FakeWorker.last, worker, 'createVideoEffects reuses the preloaded worker');
+    assert.equal(worker.log.filter(m => m.type === 'prepare').length, 1);
+    assert.equal(worker.log.filter(m => m.type === 'init').length, 1);
+    fakeSize.cb(performance.now(), {presentedFrames: 1});
+    await tick(30);
+    assert.equal(worker.log.filter(m => m.type === 'frame').length, 1);
+    assert.equal(worker.log.filter(m => m.type === 'prepare').length, 1, 'the first frame does not load the model');
+    fx.stop();
+    assert.equal(worker.terminated, true);
+  } finally {
+    doc.createElement = orig;
+  }
+});
+
+test('a preload handle is used once, and a different model is refused before it is claimed', async () => {
+  const pre = await preloadVideoEffects({model: 'mediapipe-landscape', width: 640, height: 360});
+  await assert.rejects(make({preloaded: pre, model: 'modnet'}), /preloaded model is mediapipe-landscape/);
+  const {fx} = await make({preloaded: pre});
+  await assert.rejects(make({preloaded: pre}), /already used/);
+  fx.stop();
+  const gone = await preloadVideoEffects({model: 'rvm', width: 640, height: 360, shaderF16: true});
+  gone.dispose();
+  await assert.rejects(make({preloaded: gone, model: 'rvm', shaderF16: true}), /disposed/);
+  await assert.rejects(preloadVideoEffects({model: 'rvm'}), /width and height/);
+});
+
+test('stop sends release before terminate when the worker keeps a VideoFrame', async () => {
+  const original = FakeWorker.prototype.postMessage;
+  FakeWorker.prototype.postMessage = function (msg) {
+    workerLog.push(msg); this.log.push(msg);
+    const reply = msg.type === 'init'
+      ? {ops: 86, ratio: undefined, f16: false, cooperative: false, sharedDevice: true, videoFrames: true, runFrame: true}
+      : {};
+    queueMicrotask(() => this.onmessage?.({data: {id: msg.id, result: reply}}));
+  };
+  try {
+    const {fx} = await make();
+    await tick();
+    const w = FakeWorker.last;
+    const order = [];
+    const origTerminate = w.terminate.bind(w);
+    w.terminate = () => { order.push(...w.log.map(m => m.type)); origTerminate(); };
+    fx.stop();
+    assert.equal(w.terminated, undefined);
+    await tick();
+    assert.equal(w.terminated, true);
+    assert.ok(order.includes('release'));
+    assert.ok(w.log.some(m => m.type === 'release'));
+  } finally {
+    FakeWorker.prototype.postMessage = original;
+  }
+});
+
+test('the stall watchdog reports the silent stage and recover restarts the worker', async () => {
+  const events = [];
+  const {fx} = await make({stallTimeoutMs: 40, onEvent: event => events.push(event)});
+  await tick(30);
+  assert.equal(fx.info.ops, 86);
+  await tick(130);
+  const stalls = events.filter(event => event.type === 'stall');
+  assert.equal(stalls.length, 1, 'a stall is reported once until the stage moves again');
+  assert.ok(stalls[0].elapsedMs >= 40);
+  assert.ok(stalls[0].stage === 'inference' || stalls[0].stage === 'composite');
+  assert.ok(stalls[0].stages.length >= 1);
+  assert.ok(stalls[0].stages.every(stage => stage.elapsedMs >= 40 && (stage.stage === 'inference' || stage.stage === 'composite')));
+  const before = FakeWorker.all.length;
+  const info = await fx.recover();
+  assert.equal(info.modelId, 'mediapipe-landscape');
+  assert.ok(events.some(event => event.type === 'recover' && event.phase === 'ready'));
+  assert.equal(FakeWorker.all.length, before + 1);
+  assert.equal(FakeWorker.all.at(-2).terminated, true);
+  assert.equal(fx.running, true);
+  fx.stop();
+});
+
+test('stallTimeoutMs 0 does not report a stall, and a negative timeout is refused', async () => {
+  const events = [];
+  const {fx} = await make({stallTimeoutMs: 0, onEvent: event => events.push(event)});
+  await tick(80);
+  assert.equal(events.some(event => event.type === 'stall'), false);
+  fx.stop();
+  await assert.rejects(make({stallTimeoutMs: -1}), /stallTimeoutMs/);
 });

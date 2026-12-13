@@ -1,4 +1,5 @@
 // Runs the segmenter and the compositor off the page's thread, on one WebGPU device or on two.
+import {segmenterCovers} from './prepare.mjs';
 const stamp = new URL(import.meta.url).searchParams.get('stamp') || Date.now();
 // fx-sdk adaptation: PixelLab's flat file layout mapped onto the SDK packages (same files, different folders).
 const PATHS = {'models.mjs': '../fx-inference/models.mjs', 'pairing.mjs': '../pulsefx-compositor/pairing.mjs', 'firefox-poll.mjs': '../pulsefx-core/firefox-poll.mjs', 'cooperative.mjs': '../pulsefx-core/cooperative.mjs', 'compositor.js': './compositor.js', 'prop-pass.mjs': '../pulsefx-compositor/prop-pass.mjs'};
@@ -22,6 +23,10 @@ let tractPoll, compositePoll;
 let holdInference = false;
 let canHold = false;
 let rvmSize = null;
+// Set by `prepare` (and by `init` when the page did not prepare): weights, plan, warm_up.
+let segmenterReady = null;
+let cooperativeArmed = false;
+const watchedDevices = new WeakSet();
 // How the latest camera frame was drawn. A finished mask is shown with these,
 // instead of waiting for the next camera frame.
 let shown = null;
@@ -334,24 +339,80 @@ function inferLatest() {
   mask.infer().then(inferLatest, error => post({fatal: `Inference failed: ${error?.message || error}`}));
 }
 
+// Device-loss handling, shared by prepare (tract device exists before the canvas) and init.
+function watchDevice(gpu) {
+  if (!gpu || watchedDevices.has(gpu)) return;
+  watchedDevices.add(gpu);
+  gpu.addEventListener('uncapturederror', event => post({fatal: `WebGPU: ${event.error.message}`}));
+  gpu.lost.then(async info => {
+    if (info.reason === 'destroyed') return;
+    if (typeof segmenter?.rebind === 'function') {
+      try {
+        await segmenter.rebind();
+        tractDevice = segmenter.device();
+        post({device: 'rebound', message: info.message});
+        return;
+      } catch (error) {
+        post({fatal: `WebGPU device lost: ${error?.message || error}`});
+        return;
+      }
+    }
+    post({fatal: `WebGPU device lost: ${info.message}`});
+  });
+}
+
+// Download weights, build the segmenter and warm it up. No canvas: the page can do this
+// before the camera exists. `init` calls it only when a previous prepare does not cover the size.
+async function prepareSegmenter(payload, size) {
+  const m = model(payload.model);
+  const [wasmNs, bytes] = await Promise.all([wasm(), download(m)]);
+  const {Segmenter, use_cooperative_matrices: useCooperativeMatrices} = wasmNs;
+  const width = m.kind === 'rvm' ? size.width : m.width;
+  const height = m.kind === 'rvm' ? size.height : m.height;
+  const ratio = m.kind === 'rvm' ? rvmScale(width, height, payload.ratio) : undefined;
+  post({prepare: 0.1, status: `Preparing ${m.name} on WebGPU…`});
+  if (payload.cooperative && !cooperativeArmed) {
+    useCooperativeMatrices();
+    cooperativeArmed = true;
+  }
+  const knobsApplied = applyKnobs(wasmNs, payload.knobs);
+  segmenter = m.kind === 'rvm'
+    ? await Segmenter.create_rvm(bytes, width, height, ratio)
+    : await Segmenter.create(bytes, width, height, m.mean, m.std, runsF16(m, payload.f16));
+  post({prepare: 0.55, status: `Preparing ${m.name} on WebGPU…`});
+  const ops = audit(segmenter);
+  tractDevice = segmenter.device();
+  watchDevice(tractDevice);
+  modelCanvas = new OffscreenCanvas(width, height);
+  modelContext = modelCanvas.getContext('2d');
+  if (typeof segmenter.warm_up === 'function') segmenter.warm_up(modelCanvas);
+  segmenterReady = {modelId: m.id, kind: m.kind, width, height, ratio, ops, knobsApplied};
+  return segmenterReady;
+}
+
 async function command(type, payload) {
+  // Size-only preload. The page later sends `init` with the canvas; that skips download and warm_up
+  // when this prepare still covers the model and (for RVM) the size.
+  if (type === 'prepare') {
+    const size = payload.size;
+    if (!(size?.width > 0) || !(size?.height > 0)) throw new Error('prepare needs width and height');
+    await prepareSegmenter(payload, size);
+    return {ops: segmenterReady.ops, ratio: segmenterReady.ratio, width: segmenterReady.width, height: segmenterReady.height, warmed: true};
+  }
+  // Close the VideoFrame kept for in-place inference before the page terminates this worker.
+  if (type === 'release') {
+    keepLatest(null);
+    return {};
+  }
   if (type === 'init') {
     const m = model(payload.model);
-    const [wasmNs, bytes, {Compositor}] = await Promise.all([wasm(), download(m), stamped('compositor.js')]);
-    const {Segmenter, use_cooperative_matrices: useCooperativeMatrices} = wasmNs;
-    const width = m.kind === 'rvm' ? payload.canvas.width : m.width;
-    const height = m.kind === 'rvm' ? payload.canvas.height : m.height;
-    const ratio = m.kind === 'rvm' ? rvmScale(width, height, payload.ratio) : undefined;
-    post({prepare: 0.1, status: `Preparing ${m.name} on WebGPU…`});
-    if (payload.cooperative) useCooperativeMatrices();
-    const knobsApplied = applyKnobs(wasmNs, payload.knobs);
-    segmenter = m.kind === 'rvm'
-      ? await Segmenter.create_rvm(bytes, width, height, ratio)
-      : await Segmenter.create(bytes, width, height, m.mean, m.std, runsF16(m, payload.f16));
-    post({prepare: 0.55, status: `Preparing ${m.name} on WebGPU…`});
-    const ops = audit(segmenter);
+    const canvasSize = {width: payload.canvas.width, height: payload.canvas.height};
+    const covered = segmenterCovers(segmenterReady, {modelId: m.id, width: canvasSize.width, height: canvasSize.height, kind: m.kind});
+    const compositorP = stamped('compositor.js');
+    if (!covered) await prepareSegmenter(payload, canvasSize);
+    const {Compositor} = await compositorP;
+    const {width, height, ratio, ops, knobsApplied} = segmenterReady;
     const shared = payload.sharedDevice ?? sharesDeviceByDefault(m);
-    tractDevice = segmenter.device();
     device = shared
       ? tractDevice
       : await (await navigator.gpu.requestAdapter({powerPreference: 'high-performance'})).requestDevice();
@@ -363,24 +424,7 @@ async function command(type, payload) {
     });
     tractPoll = poll(tractDevice);
     compositePoll = shared ? tractPoll : poll(device);
-    for (const d of new Set([tractDevice, device])) {
-      d.addEventListener('uncapturederror', event => post({fatal: `WebGPU: ${event.error.message}`}));
-      d.lost.then(async info => {
-        if (info.reason === 'destroyed') return;
-        if (typeof segmenter?.rebind === 'function') {
-          try {
-            await segmenter.rebind();
-            tractDevice = segmenter.device();
-            post({device: 'rebound', message: info.message});
-            return;
-          } catch (error) {
-            post({fatal: `WebGPU device lost: ${error?.message || error}`});
-            return;
-          }
-        }
-        post({fatal: `WebGPU device lost: ${info.message}`});
-      });
-    }
+    for (const d of new Set([tractDevice, device])) watchDevice(d);
     let target;
     if (shared) {
       target = segmenter.mask_texture();
@@ -397,9 +441,6 @@ async function command(type, payload) {
     composer.setHold(canHold);
     frameCanvas = new OffscreenCanvas(payload.canvas.width, payload.canvas.height);
     frameContext = frameCanvas.getContext('2d');
-    modelCanvas = new OffscreenCanvas(width, height);
-    modelContext = modelCanvas.getContext('2d');
-    if (typeof segmenter.warm_up === 'function') segmenter.warm_up(modelCanvas);
     framesSeen = inferredFrame = 0;
     lastPresented = null;
     lastPresentedMaskId = -1;

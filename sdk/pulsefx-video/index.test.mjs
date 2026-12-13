@@ -3,9 +3,17 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const entry = readFileSync(new URL('./index.mjs', import.meta.url), 'utf8').split('\n').filter(l => l.startsWith('export')).join('\n');
 test('the entry point exports the public API and nothing from PixelLab internals', () => {
-  for (const name of ['createVideoEffects', 'videoEffectsSupport', 'VIEWS', 'PASSES', 'selectModel', 'modelsForSize', 'modelFamilies', 'optionDefaults', 'refinesByDefault', 'listModels', 'featuresOf', 'DEFAULT_MODEL_ID', 'MODELS', 'MANIFEST', 'CAPTURES',
-    'createLogger', 'setLogLevel', 'getLogLevel', 'addLogSink', 'LOG_LEVELS', 'VERSION', 'BUILD_COMMIT', 'buildInfo', 'OVERLAY_DEFAULTS']) assert.match(entry, new RegExp(`\\b${name}\\b`));
+  for (const name of ['createVideoEffects', 'preloadVideoEffects', 'videoEffectsSupport', 'VIEWS', 'PASSES', 'selectModel', 'modelsForSize', 'modelFamilies', 'optionDefaults', 'refinesByDefault', 'listModels', 'featuresOf', 'DEFAULT_MODEL_ID', 'MODELS', 'MANIFEST', 'CAPTURES',
+    'createLogger', 'setLogLevel', 'getLogLevel', 'addLogSink', 'LOG_LEVELS', 'VERSION', 'BUILD_COMMIT', 'buildInfo', 'OVERLAY_DEFAULTS',
+    'formatR', 'rvmNetworkSize', 'cooperativeSupport', 'inspectorView', 'FrameRate']) assert.match(entry, new RegExp(`\\b${name}\\b`));
   assert.doesNotMatch(entry, /\.\/(compositor|worker|motion|gpu-client)\.js/);
+});
+test('index.d.ts types the preload, stall, harmonize, ingest and tract knobs, and does not publish setHold', () => {
+  const dts = readFileSync(new URL('./index.d.ts', import.meta.url), 'utf8');
+  for (const name of ['preloadVideoEffects', 'formatR', 'rvmNetworkSize', 'cooperativeSupport', 'inspectorView', 'class FrameRate', 'setHarmonize', 'recover(', 'stallTimeoutMs', 'tractKnobs', 'ingest?', 'ratio: number | null']) {
+    assert.ok(dts.includes(name), name);
+  }
+  assert.doesNotMatch(dts, /setHold\s*\(/);
 });
 test('VERSION is 1.0.0-rc.1 and the version line names the tract build', async () => {
   const {VERSION, BUILD_COMMIT, versionLine} = await import('./version.mjs');
