@@ -1,5 +1,5 @@
 // Bump when worker.js must reload on Safari iOS (query alone is not always enough there).
-const WORKER_BUST = '20261213-preload';
+const WORKER_BUST = '20261213-rebind';
 
 export class GpuClient {
   constructor(progress = () => {}) {
@@ -9,7 +9,7 @@ export class GpuClient {
     this.pending = new Map();
     this.worker.onmessage = ({data}) => {
       if(data.fatal) {this.close(new Error(data.fatal));progress(data.fatal);return;}
-      if(data.status!==undefined||data.download!==undefined||data.completed||data.compositeMs!==undefined||data.mask!==undefined||data.log!==undefined) {progress(data);return;}  // fx-sdk: + log
+      if(data.status!==undefined||data.download!==undefined||data.completed||data.compositeMs!==undefined||data.mask!==undefined||data.log!==undefined||data.device!==undefined) {progress(data);return;}  // fx-sdk: + log, device loss
       const pending=this.pending.get(data.id);
       if(!pending) return;
       this.pending.delete(data.id);clearTimeout(pending.timer);

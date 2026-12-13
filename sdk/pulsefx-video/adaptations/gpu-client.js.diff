@@ -1,10 +1,10 @@
 @@ -0,0 +1,3 @@
 +// Bump when worker.js must reload on Safari iOS (query alone is not always enough there).
-+const WORKER_BUST = '20261213-preload';
++const WORKER_BUST = '20261213-rebind';
 +
 @@ -4 +7 @@ export class GpuClient {
 -    this.worker = new Worker(new URL(`./worker.js?stamp=${stamp}`, import.meta.url), {type: 'module'});
 +    this.worker = new Worker(new URL(`./worker.js?stamp=${WORKER_BUST}-${stamp}`, import.meta.url), {type: 'module'});
 @@ -9 +12 @@ export class GpuClient {
 -      if(data.status!==undefined||data.download!==undefined||data.completed||data.compositeMs!==undefined||data.mask!==undefined) {progress(data);return;}
-+      if(data.status!==undefined||data.download!==undefined||data.completed||data.compositeMs!==undefined||data.mask!==undefined||data.log!==undefined) {progress(data);return;}  // fx-sdk: + log
++      if(data.status!==undefined||data.download!==undefined||data.completed||data.compositeMs!==undefined||data.mask!==undefined||data.log!==undefined||data.device!==undefined) {progress(data);return;}  // fx-sdk: + log, device loss

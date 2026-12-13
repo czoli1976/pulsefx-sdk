@@ -143,15 +143,18 @@ Taken from sonos/tract `examples/pixel-lab` on main (`0abea252`, `f196a39`) and 
 | `pulsefx-video/worker.js` | `run_frame` reads the same crop when the segmenter exports it; otherwise the ImageBitmap path draws the canvas |
 | `pulsefx-video/worker.js` | `warm_up` runs once on a blank canvas after the model is prepared, when the export exists |
 | `pulsefx-video/worker.js` | `set_tract_knob` applies the init knob map before `Segmenter.create`, when the export exists |
-| `pulsefx-video/worker.js` | device loss calls `segmenter.rebind` when that export exists, and ignores a `destroyed` reason |
+| `pulsefx-video/worker.js` | device loss calls `segmenter.rebind` when that export exists, ignores a `destroyed` reason, and rebuilds the compositor and mask on the new device |
 
-## Preload, release and device watch (13 Dec 2026)
+## Preload, release and stall pause across rebind (13 Dec 2026)
 
-`gpu-client.js` `WORKER_BUST` is `20261213-preload` so Safari iOS reloads the worker. The device-loss listener is the same rebind behaviour, moved into `watchDevice` so `prepare` (the tract device exists before the canvas) and `init` share one copy.
+`gpu-client.js` `WORKER_BUST` is `20261213-rebind` so Safari iOS reloads the worker. `prepare` runs before the canvas exists and calls the same `watchDevice` as `init`. A lost device posts `{device: 'lost'}` before `segmenter.rebind` and `{device: 'rebound'}` after the compositor is rebuilt, so the page stall watchdog waits that out instead of treating the gap as a freeze. `harmonize` is remembered on the background record so the rebuilt compositor keeps it.
 
 | file | change (one line each) |
 |---|---|
 | `pulsefx-video/worker.js` | `prepare` downloads weights, builds the segmenter and runs `warm_up` for a width and height, with no canvas |
-| `pulsefx-video/worker.js` | `init` calls that path only when `segmenterCovers` is false, so a matching preload does not download or warm up again |
+| `pulsefx-video/worker.js` | `init` calls that path only when `segmenterCovers` is false, so a matching preload does not download or warm up again, then still records `sharedDevice`, `segWidth` and `outputCanvas` for a later rebind |
 | `pulsefx-video/worker.js` | `release` closes the kept VideoFrame (`keepLatest(null)`) before the page terminates the worker |
-| `pulsefx-video/gpu-client.js` | `WORKER_BUST` = `20261213-preload` |
+| `pulsefx-video/worker.js` | `recoverDevice` posts `{device: 'lost'}` before rebind and `{device: 'rebound'}` after; a loss before the compositor exists is fatal |
+| `pulsefx-video/worker.js` | `harmonize` writes `background.harmonize` so `restoreComposer` keeps it |
+| `pulsefx-video/gpu-client.js` | progress also forwards `{device}` messages |
+| `pulsefx-video/gpu-client.js` | `WORKER_BUST` = `20261213-rebind` |

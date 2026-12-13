@@ -19,6 +19,14 @@ const modulesReady = Promise.all([
 
 let modulePromise, segmenter, tractDevice, composer, device, frameCanvas, frameContext, modelCanvas, modelContext, mask, gpuFrames = 0, framesSeen = 0, inferredFrame = 0, motion = false;
 let tractPoll, compositePoll;
+let Compositor = null;
+let outputCanvas = null;
+let sharedDevice = false;
+let segWidth = 0;
+let segHeight = 0;
+let recovering = null;
+// Last background the page asked for. Device loss rebuilds the compositor, then puts this back.
+let background = {mode: 'blur', blur: 'high', strength: 50, harmonize: false, colour: null};
 // Set while a new R factor is installed, so the in-flight mask can finish and the next one waits.
 let holdInference = false;
 let canHold = false;
@@ -26,7 +34,6 @@ let rvmSize = null;
 // Set by `prepare` (and by `init` when the page did not prepare): weights, plan, warm_up.
 let segmenterReady = null;
 let cooperativeArmed = false;
-const watchedDevices = new WeakSet();
 // How the latest camera frame was drawn. A finished mask is shown with these,
 // instead of waiting for the next camera frame.
 let shown = null;
@@ -339,26 +346,79 @@ function inferLatest() {
   mask.infer().then(inferLatest, error => post({fatal: `Inference failed: ${error?.message || error}`}));
 }
 
-// Device-loss handling, shared by prepare (tract device exists before the canvas) and init.
-function watchDevice(gpu) {
-  if (!gpu || watchedDevices.has(gpu)) return;
-  watchedDevices.add(gpu);
-  gpu.addEventListener('uncapturederror', event => post({fatal: `WebGPU: ${event.error.message}`}));
-  gpu.lost.then(async info => {
-    if (info.reason === 'destroyed') return;
-    if (typeof segmenter?.rebind === 'function') {
-      try {
-        await segmenter.rebind();
-        tractDevice = segmenter.device();
-        post({device: 'rebound', message: info.message});
-        return;
-      } catch (error) {
-        post({fatal: `WebGPU device lost: ${error?.message || error}`});
-        return;
-      }
-    }
-    post({fatal: `WebGPU device lost: ${info.message}`});
+function makePoll(gpu) {
+  return createCompletionPoll({
+    firefox: isFirefox(navigator.userAgent),
+    device: gpu,
+    schedule: (fn, ms) => setTimeout(fn, ms),
+    clear: id => clearTimeout(id),
   });
+}
+
+function watchDevice(gpu) {
+  if (!gpu || gpu.__fxWatched) return;
+  gpu.__fxWatched = true;
+  gpu.addEventListener('uncapturederror', event => post({fatal: `WebGPU: ${event.error.message}`}));
+  gpu.lost.then(info => {
+    if (info.reason === 'destroyed') return;
+    recovering = (recovering || Promise.resolve()).then(() => recoverDevice(gpu, info));
+  });
+}
+
+function restoreComposer(next, previous) {
+  if (!next) return;
+  next.setHarmonize(background.harmonize);
+  if (background.mode === 'colour' && background.colour) next.setColour(background.colour);
+  else if (background.mode === 'image' && previous?.imageCanvas) next.setImage(previous.imageCanvas);
+  else next.setBlur(background.blur || 'high', background.strength ?? 50);
+  next.setHold(previous ? previous.hold : canHold);
+}
+
+// segmenter.rebind() replaces the tract device and the mask texture. Pipelines on the
+// lost device are dead, so the compositor (and a two-device relay) are built again.
+// `device: 'lost'` is posted first so the page can pause its stall watchdog until `rebound`.
+async function recoverDevice(gpu, info) {
+  if (typeof segmenter?.rebind !== 'function') {
+    post({fatal: `WebGPU device lost: ${info.message}`});
+    return;
+  }
+  if (gpu !== tractDevice && gpu !== device) return;
+  if (!composer || !Compositor || !outputCanvas) {
+    post({fatal: `WebGPU device lost: ${info.message}`});
+    return;
+  }
+  const tractLost = gpu === tractDevice;
+  const compositeLost = gpu === device;
+  post({device: 'lost', message: info.message});
+  try {
+    if (tractLost) {
+      await segmenter.rebind();
+      tractDevice = segmenter.device();
+      tractPoll = makePoll(tractDevice);
+    }
+    if (sharedDevice) device = tractDevice;
+    else if (compositeLost) {
+      const adapter = await navigator.gpu.requestAdapter({powerPreference: 'high-performance'});
+      device = await adapter.requestDevice();
+    }
+    compositePoll = device === tractDevice ? tractPoll : makePoll(device);
+    const previous = composer;
+    if (sharedDevice || compositeLost) {
+      const target = sharedDevice
+        ? segmenter.mask_texture()
+        : device.createTexture({size: [segWidth, segHeight], format: 'r8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
+      mask = sharedDevice ? new SharedMask() : new MaskRelay(segmenter.mask_texture(), target, segWidth, segHeight);
+      composer = await Compositor.create(device, target, outputCanvas);
+      restoreComposer(composer, previous);
+    } else {
+      mask = new MaskRelay(segmenter.mask_texture(), mask.target, segWidth, segHeight);
+    }
+    watchDevice(tractDevice);
+    watchDevice(device);
+    post({device: 'rebound', message: info.message});
+  } catch (error) {
+    post({fatal: `WebGPU device lost: ${error?.message || error}`});
+  }
 }
 
 // Download weights, build the segmenter and warm it up. No canvas: the page can do this
@@ -410,21 +470,21 @@ async function command(type, payload) {
     const covered = segmenterCovers(segmenterReady, {modelId: m.id, width: canvasSize.width, height: canvasSize.height, kind: m.kind});
     const compositorP = stamped('compositor.js');
     if (!covered) await prepareSegmenter(payload, canvasSize);
-    const {Compositor} = await compositorP;
+    const compositorMod = await compositorP;
+    Compositor = compositorMod.Compositor;
     const {width, height, ratio, ops, knobsApplied} = segmenterReady;
     const shared = payload.sharedDevice ?? sharesDeviceByDefault(m);
+    sharedDevice = shared;
+    segWidth = width;
+    segHeight = height;
+    outputCanvas = payload.canvas;
     device = shared
       ? tractDevice
       : await (await navigator.gpu.requestAdapter({powerPreference: 'high-performance'})).requestDevice();
-    const poll = gpu => createCompletionPoll({
-      firefox: isFirefox(navigator.userAgent),
-      device: gpu,
-      schedule: (fn, ms) => setTimeout(fn, ms),
-      clear: id => clearTimeout(id),
-    });
-    tractPoll = poll(tractDevice);
-    compositePoll = shared ? tractPoll : poll(device);
-    for (const d of new Set([tractDevice, device])) watchDevice(d);
+    tractPoll = makePoll(tractDevice);
+    compositePoll = shared ? tractPoll : makePoll(device);
+    watchDevice(tractDevice);
+    watchDevice(device);
     let target;
     if (shared) {
       target = segmenter.mask_texture();
@@ -468,6 +528,7 @@ async function command(type, payload) {
     }
   }
   if (type === 'harmonize') {
+    background.harmonize = Boolean(payload.enabled);
     composer.setHarmonize(payload.enabled);
     return {};
   }
@@ -483,6 +544,13 @@ async function command(type, payload) {
   if (type === 'background') {
     const bitmap = payload.bitmap;
     try {
+      background = {
+        mode: payload.mode === 'colour' ? 'colour' : payload.mode === 'image' ? 'image' : 'blur',
+        blur: payload.blur || 'high',
+        strength: payload.strength ?? 50,
+        harmonize: Boolean(payload.harmonize),
+        colour: payload.colour || null,
+      };
       if (payload.mode === 'colour') composer.setColour(payload.colour);
       else if (payload.mode === 'image') composer.setImage(bitmap);
       else composer.setBlur(payload.blur, payload.strength);

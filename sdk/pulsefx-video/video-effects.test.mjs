@@ -899,6 +899,22 @@ test('the stall watchdog reports the silent stage and recover restarts the worke
   fx.stop();
 });
 
+test('a device-loss rebind does not report a stall, and the clocks restart after rebound', async () => {
+  const events = [];
+  const {fx} = await make({stallTimeoutMs: 40, onEvent: event => events.push(event)});
+  await tick(30);
+  assert.equal(fx.info.ops, 86);
+  FakeWorker.last.onmessage({data: {device: 'lost', message: 'device lost'}});
+  await tick(130);
+  assert.equal(events.some(event => event.type === 'stall'), false, 'silence during rebind is not a stall');
+  assert.ok(events.some(event => event.type === 'device' && event.phase === 'lost'));
+  FakeWorker.last.onmessage({data: {device: 'rebound', message: 'rebound'}});
+  assert.ok(events.some(event => event.type === 'device' && event.phase === 'rebound'));
+  await tick(130);
+  assert.equal(events.filter(event => event.type === 'stall').length, 1);
+  fx.stop();
+});
+
 test('stallTimeoutMs 0 does not report a stall, and a negative timeout is refused', async () => {
   const events = [];
   const {fx} = await make({stallTimeoutMs: 0, onEvent: event => events.push(event)});

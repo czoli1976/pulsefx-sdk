@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "_wasmNote": "sha256 of the served wasm files (pulsefx-core/load-wasm.mjs keys the fx-wasm Cache Storage entry by it and refuses a mismatch). pulsefx_video_bg.wasm is sdk/pulsefx-video/pkg (tract 0.23.12-pre f370faa, recorded 2026-12-13T11:58:53.440Z). pulsefx_video_face.wasm is the Tract CPU wasm the face worker loads. Rebuilding either changes its hash: node scripts/write-build-records.mjs.",
+  "_wasmNote": "sha256 of the served wasm files (pulsefx-core/load-wasm.mjs keys the fx-wasm Cache Storage entry by it and refuses a mismatch). pulsefx_video_bg.wasm is sdk/pulsefx-video/pkg (tract 0.23.12-pre 5e7bd47, recorded 2026-12-13T18:24:54.763Z). pulsefx_video_face.wasm is the Tract CPU wasm the face worker loads. Rebuilding either changes its hash: node scripts/write-build-records.mjs.",
   "wasm": {
-    "pulsefx_video_bg.wasm": {"sha256": "882959fd073e0f24d317d072f11749e2b6255c446363bb2aceca461c8f02620e", "bytes": 16740485},
+    "pulsefx_video_bg.wasm": {"sha256": "150ff91a043e2f24b5a11bca59c5571e1c3ef285b6205a1c49f6340262817d73", "bytes": 16762890},
     "pulsefx_video_face.wasm": {"sha256": "e5bb7fdc349efa79ec321db29ea421ebd8d29f36f9f0140dd5df7f48cfd9a1b9", "bytes": 12816006}
   },
   "models": [

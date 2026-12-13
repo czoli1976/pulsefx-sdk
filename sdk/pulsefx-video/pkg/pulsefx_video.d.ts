@@ -34,6 +34,18 @@ export class Segmenter {
      */
     mask_texture(): any;
     /**
+     * Register `(reason: string, message: string) => void` for WebGPU device loss.
+     * `reason` is `Unknown` for an unexpected loss and `Destroyed` when rebind
+     * drops the previous device. Call [`Self::rebind`] after this returns.
+     */
+    on_device_lost(cb: Function): void;
+    /**
+     * Rebuild pipelines, buffers and the mask on a fresh GPU device after a loss.
+     * Recurrent RVM state is cleared. The mask texture handle changes; call
+     * [`Self::mask_texture`] and [`Self::device`] again.
+     */
+    rebind(): Promise<void>;
+    /**
      * Submit GPU canvas ingest, inference and mask export, with no tensor readback.
      */
     run(canvas: OffscreenCanvas): void;
@@ -80,16 +92,19 @@ export interface InitOutput {
     readonly segmenter_device: (a: number) => [number, number, number];
     readonly segmenter_graph: (a: number) => [number, number];
     readonly segmenter_mask_texture: (a: number) => any;
+    readonly segmenter_on_device_lost: (a: number, b: any) => void;
+    readonly segmenter_rebind: (a: number) => any;
     readonly segmenter_run: (a: number, b: any) => [number, number];
     readonly segmenter_run_frame: (a: number, b: any, c: number, d: number) => [number, number];
     readonly segmenter_set_ratio: (a: number, b: number) => [number, number, number];
     readonly segmenter_warm_up: (a: number, b: any) => [number, number];
     readonly set_tract_knob: (a: number, b: number, c: number, d: number) => [number, number];
     readonly use_cooperative_matrices: () => [number, number];
-    readonly __wasm_bindgen_func_elem_7058: (a: number, b: number, c: any) => [number, number];
-    readonly __wasm_bindgen_func_elem_7058_14: (a: number, b: number, c: any) => [number, number];
-    readonly __wasm_bindgen_func_elem_7197: (a: number, b: number, c: any) => [number, number];
-    readonly __wasm_bindgen_func_elem_7198: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_7082: (a: number, b: number, c: any) => [number, number];
+    readonly __wasm_bindgen_func_elem_7082_17: (a: number, b: number, c: any) => [number, number];
+    readonly __wasm_bindgen_func_elem_7222: (a: number, b: number, c: any) => [number, number];
+    readonly __wasm_bindgen_func_elem_7223: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_7083: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

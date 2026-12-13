@@ -278,8 +278,10 @@ export async function createVideoEffects({
   let live = true, pump = emptyPump(), cb = 0, bg = background;
   const stall = createStallWatch({timeoutMs: stallMs});
   let stallTimer = null;
+  // Device-loss rebind keeps the same worker. Silence during that rebuild is not a stall.
+  let deviceRecovery = false;
   const publishStall = () => {
-    if (!live || document.hidden) return;
+    if (!live || document.hidden || deviceRecovery) return;
     const hit = stall.check();
     if (!hit) return;
     onEvent({
@@ -346,6 +348,14 @@ export async function createVideoEffects({
       if (message.download !== undefined) reportState('downloading', {fraction: message.download, modelId: entry.id});
       else if (message.prepare !== undefined) reportState('preparing', {fraction: message.prepare, modelId: entry.id});
       else if (typeof message.status === 'string' && message.status.startsWith('Preparing')) reportState('preparing', {fraction: 0, modelId: entry.id});
+      if (message.device === 'lost' || message.device === 'rebound') {
+        if (p === active) {
+          if (message.device === 'lost') { deviceRecovery = true; stall.disarm(); }
+          else { deviceRecovery = false; if (live) stall.arm(); }
+          onEvent({type: 'device', phase: message.device, message: message.message});
+        }
+        return;
+      }
       if (message.log) { const {level, message: text, data} = message.log; log.log(level, p === active || !active ? text : `(loading ${entry.id}) ${text}`, data); return; }
       if (message.fatal) {
         if (p === active) {
