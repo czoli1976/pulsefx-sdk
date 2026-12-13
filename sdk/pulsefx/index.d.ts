@@ -64,6 +64,8 @@ export interface PulseFXHandle {
     video: {
       fps: number; modelFps: number; modelMs: number | null; compositeMs: number | null; compositeMsMean: number | null;
       inputFps: number | null; status: 'passthrough' | 'ready' | 'error'; modelId: string; outputFrames: number;
+      /** How the camera frame reaches the segmenter. `effective` is `videoframe` only when both devices can import one and the segmenter exports run_frame. */
+      ingest: {requested: 'auto' | 'videoframe' | 'canvas'; effective: 'videoframe' | 'canvas'; reason: string};
     } | null;
     audio: unknown;
   };

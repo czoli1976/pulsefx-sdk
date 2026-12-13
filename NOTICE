@@ -15,8 +15,8 @@ Copyright the Tract authors. MIT OR Apache-2.0.
 PulseFX uses Tract as its only inference runtime. Nothing in this repository
 is pushed to sonos/tract.
 The CPU wasm binaries are built from sonos/tract commit
-b8b67bf1da22ae92dbdd20b3faf3ad8a81717305 (3 Dec 2026, 0.23.12-pre). The GPU
-segmenter is the same commit's pixel-lab-web example. The large wasm files are
+f370faa13ba10cf586b66b51e437ff72de4a8388 (12 Dec 2026, 0.23.12-pre). The GPU
+segmenter is that same commit. The large wasm files are
 not stored in git; `scripts/build-wasm.sh` or `scripts/fetch-release-wasm.sh`
 produces them.
 

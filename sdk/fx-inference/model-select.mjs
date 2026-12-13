@@ -53,6 +53,15 @@ export const modelFamilies = () => groupFamilies(MODELS);
 
 const distance = (entry, width, height) => (entry.width > 0 && entry.height > 0 ? Math.abs(Math.log(entry.width / width)) + Math.abs(Math.log(entry.height / height)) : 0);
 
+/** A model whose body is f16 and has no fp32 graph. The adapter must report shader-f16. */
+const needsShaderF16 = entry => entry.manifest?.precision === 'f16-body' || entry.manifest?.features?.fp16 === 'always';
+
+function rejectWithoutShaderF16(entry, shaderF16) {
+  if (shaderF16 === false && needsShaderF16(entry)) {
+    throw new Error(`${entry.id} needs shader-f16, and this adapter does not have it`);
+  }
+}
+
 /** Pick the variant for a source from a family's variants that already fit its shape (rules 2 to 4). Pure; works on any entries. */
 export function resolveVariant(variants, {width, height, shaderF16} = {}) {
   if (!variants.length) throw new Error('resolveVariant needs at least one variant');
@@ -78,11 +87,14 @@ export function selectModel({width, height, previous, model, shaderF16} = {}) {
     const shape = `${width}×${height} (${frameShape(width, height)})`;
     if (modelFamilies().some(f => f.family === model)) {
       if (!families.some(f => f.family === model)) throw new Error(`Model family "${model}" has no variant for a ${shape} source; allowed: ${models.map(entry => entry.id).join(', ')}`);
-      return done(resolve(model));
+      const chosen = resolve(model);
+      rejectWithoutShaderF16(chosen, shaderF16);
+      return done(chosen);
     }
     const exact = MODELS.find(entry => entry.id === model);
     if (!exact) throw new Error(`Unknown model "${model}"; ids: ${MODELS.map(entry => entry.id).join(', ')}; families: ${modelFamilies().map(f => f.family).join(', ')}`);
     if (!models.some(entry => entry.id === exact.id)) throw new Error(`Model "${model}" is not offered for a ${shape} source; allowed: ${models.map(entry => entry.id).join(', ')}`);
+    rejectWithoutShaderF16(exact, shaderF16);
     return done(exact);
   }
   const keep = models.find(entry => entry.id === previous);

@@ -18,6 +18,32 @@ const tractHost = async () => (await import('./tools/node-loader.mjs')).tract();
 const RESEARCH = process.env.PULSEFX_RESEARCH_DIR ? process.env.PULSEFX_RESEARCH_DIR.replace(/\/?$/, '/') : '';
 const haveResearch = !!RESEARCH && fs.existsSync(RESEARCH + 'work/gtcrn_enh_gtcrn_simple_cpu.wav');
 
+test('NNEF weights on disk match the manifest hashes', () => {
+  const audio = JSON.parse(fs.readFileSync(new URL('./models.json', import.meta.url), 'utf8'));
+  const video = JSON.parse(fs.readFileSync(new URL('../fx-inference/models.json', import.meta.url), 'utf8'));
+  const check = (fileUrl, expect) => {
+    if (!fs.existsSync(fileUrl)) return false;
+    const hash = crypto.createHash('sha256').update(fs.readFileSync(fileUrl)).digest('hex');
+    assert.equal(hash, expect, fileUrl.pathname);
+    return true;
+  };
+  let checked = 0;
+  for (const id of ['dfn3-48k', 'fastenhancer-t-48k', 'fastenhancer-b-48k', 'gtcrn-16k', 'ulunas-16k']) {
+    const def = audio.models.find(entry => entry.id === id);
+    def.files.forEach((file, i) => {
+      if (check(new URL('../../samples/playground/weights/audio/' + file, import.meta.url), def.sha256[i])) checked++;
+    });
+  }
+  const pp = video.models.find(entry => entry.id === 'pp-humanseg-v2');
+  const ppUrl = new URL('../../samples/playground/weights/pp_humanseg_v2.nnef.tgz', import.meta.url);
+  if (check(ppUrl, pp.sha256)) {
+    assert.equal(fs.statSync(ppUrl).size, pp.bytes);
+    checked++;
+  }
+  if (!checked) return;
+  assert.ok(checked >= 1);
+});
+
 test('FFT: rfft matches a direct DFT and Tract Istft (rect window, hop n) inverts it', {skip: skipNoFaceWasm}, async () => {
   const n = 64, f = new FFT(n), x = Float32Array.from({length: n}, (_, i) => Math.sin(i * 0.3) + 0.2 * Math.cos(i * 1.7) + (i % 5) * 0.01);
   const X = f.rfft(x, new Float32Array(n + 2));

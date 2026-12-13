@@ -64,7 +64,7 @@ straight to the worker) and `setModel` throws. The copy cost has not been measur
 * **Family request, rules in order, for every family:** (1) shape: only variants `modelsFor(w, h)` offers (RVM fits every shape, the others their own `frameShape`); none left throws. (2) precision: if variants differ (`fp16` in their file/url), prefer those matching the adapter, fp16 with `shader-f16` or when unknown, otherwise the rest (`shaderF16` option; the wrapper asks the adapter); soft, nothing is dropped if none match. (3) size: closest input, `|ln(mw/sw)| + |ln(mh/sh)|`; a variant with no fixed input (RVM) counts as an exact fit. (4) a tie goes to the earlier table entry.
 * **Names that are both an id and a family** (`mediapipe`, `rvm`) are read as the family: same variant as the exact id when that is usable, otherwise the right one. Other exact ids are never remapped and throw if not offered for the size; unknown names throw with the ids and families.
 * Examples (shaderF16 unknown): 640×360 -> `mediapipe-landscape`, `lp-large`, `rvm`; 1280×720 -> `mediapipe-landscape`, `lp-xl`, `rvm`; 720×720 -> `mediapipe`, `rvm`, and `lp`/`modnet`/`pp` throw (no square variant). Without shader-f16, `rvm` -> `rvm-fp32`.
-* Longpipe (`lp-*`) needs `shader-f16` in tract-wgpu; `selectModel` does not filter on it (the upstream example does not either).
+* Longpipe (`lp-*`) needs `shader-f16`. `selectModel` throws `needs shader-f16, and this adapter does not have it` when `shaderF16` is false and the requested id or family is one of those models. An unknown adapter (`shaderF16` omitted) still selects them.
 * Result: `fx.modelId` (variant), `fx.family`, `fx.info.families` (families offered for this size, with their variant ids).
 
 ## Needs

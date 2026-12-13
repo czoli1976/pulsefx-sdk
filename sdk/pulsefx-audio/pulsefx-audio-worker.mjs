@@ -122,15 +122,32 @@ async function fetchArchive(def) {
   const files = readTar(await gunzipBytes(packed));
   return Promise.all(def.files.map(async (file, i) => {
     const base = file.split('/').pop();
-    const buf = files.get(base) || files.get(base.replace(/^dfn3_/, ''));
+    const stem = base.replace(/^dfn3_/, '').replace(/\.nnef\.tgz$/, '').replace(/\.onnx$/, '');
+    const buf = files.get(base)
+      || files.get(`tmp/export/${stem}.onnx`)
+      || files.get(`${stem}.onnx`)
+      || files.get(base.replace(/^dfn3_/, ''));
     if (!buf) throw new Error(`${file}: not in the archive`);
     const out = await checked(buf, file, def.sha256?.[i]);
     await storeWeight(def.sha256?.[i], out);
     return out;
   }));
 }
+async function loadLocalFiles(def, base) {
+  const out = [];
+  for (let i = 0; i < def.files.length; i++) out.push(await fetchModel(base, def.files[i], def.sha256?.[i], null, def.id, i, def.files.length));
+  return out;
+}
 async function loadWeightFiles(def, base) {
-  if (archiveUrl(def)) return fetchArchive(def);
+  // DeepFilterNet3's published archive is ONNX. The runtime loads the NNEF files named in `files`,
+  // produced by scripts/convert-models.sh. Those local files win. The archive is only the fallback.
+  if (archiveUrl(def)) {
+    try { return await loadLocalFiles(def, base); }
+    catch (localError) {
+      try { return await fetchArchive(def); }
+      catch (archiveError) { throw new Error(`${def.id}: ${localError?.message || localError}; archive: ${archiveError?.message || archiveError}`); }
+    }
+  }
   const out = [];
   for (let i = 0; i < def.files.length; i++) out.push(await fetchModel(base, def.files[i], def.sha256?.[i], directUrl(def, i), def.id, i, def.files.length));
   return out;

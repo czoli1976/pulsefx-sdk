@@ -134,6 +134,7 @@ test('getStats returns a frozen snapshot, not the live object', async () => {
   FakeWorker.last.onmessage({data: {mask: 3}});
   assert.equal(a.mask, null, 'earlier snapshot does not change');
   assert.equal(fx.getStats().mask, 3);
+  assert.deepEqual(fx.getStats().ingest, {requested: 'auto', effective: 'canvas', reason: 'segmenter has no video-frame ingest'});
   fx.stop();
 });
 
@@ -228,6 +229,14 @@ test('family resolution: mediapipe', () => {
   assert.equal(sel(1280, 720, 'mediapipe').id, 'mediapipe-landscape');
   assert.equal(sel(720, 720, 'mediapipe').id, 'mediapipe');
 });
+test('Longpipe ids need shader-f16 when the adapter does not have it', () => {
+  assert.throws(() => sel(640, 360, 'lp-large', {shaderF16: false}), /lp-large needs shader-f16, and this adapter does not have it/);
+  assert.throws(() => sel(640, 360, 'lp-xs', {shaderF16: false}), /lp-xs needs shader-f16/);
+  assert.throws(() => sel(1280, 720, 'lp', {shaderF16: false}), /lp-xl needs shader-f16/);
+  assert.equal(sel(640, 360, 'lp-large').id, 'lp-large', 'an unknown adapter still selects the id');
+  assert.equal(sel(640, 360, 'lp', {shaderF16: true}).id, 'lp-large');
+  assert.equal(sel(640, 360, 'rvm', {shaderF16: false}).id, 'rvm-fp32', 'RVM still falls back to the fp32 graph');
+});
 test('family resolution: lp picks the variant whose input is closest to the source; none for a square source', () => {
   assert.equal(sel(640, 360, 'lp').id, 'lp-large');     // 640x400
   assert.equal(sel(1280, 720, 'lp').id, 'lp-xl');       // 1280x768
@@ -266,6 +275,11 @@ test('every family in the table resolves by the documented rules at 640x360, 128
   for (const family of modelFamilies()) for (const [w, h] of SIZES) for (const shaderF16 of [undefined, true, false]) {
     const offered = modelsFor(w, h).filter(m => familyOf(m) === family.family);
     if (!offered.length) { assert.throws(() => sel(w, h, family.family, {shaderF16}), new RegExp(`family "${family.family}" has no variant`), `${family.family} ${w}x${h}`); continue; }
+    const needsF16 = m => m.manifest?.precision === 'f16-body' || m.manifest?.features?.fp16 === 'always';
+    if (shaderF16 === false && offered.every(needsF16)) {
+      assert.throws(() => sel(w, h, family.family, {shaderF16}), /needs shader-f16/, `${family.family} ${w}x${h}`);
+      continue;
+    }
     // independent oracle: shape (modelsFor) -> precision -> closest input -> earliest
     const fp16 = m => /fp16/.test(m.url ?? m.file ?? '');
     const pref = offered.filter(m => fp16(m) === (shaderF16 !== false));
