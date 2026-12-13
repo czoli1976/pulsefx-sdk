@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # Download the wasm attached to a GitHub Release and check SHA256SUMS.
-# The repository is not created by this script. Set PULSEFX_RELEASE_BASE if the
-# account is not ckristian-zoli. Example:
-#   PULSEFX_RELEASE_BASE=https://github.com/ckristian-zoli/pulsefx-sdk/releases/download/v1.0.0
+# This script does not create the repository or the release.
+#
+# Default (owner confirmed 13 Dec 2026): github.com/czoli1976/pulsefx-sdk
+# at tag v1.0.0-rc.1. Override the whole URL with PULSEFX_RELEASE_BASE, or
+# pass another version as the first argument.
+#
 #   ./scripts/fetch-release-wasm.sh
+#   ./scripts/fetch-release-wasm.sh 1.0.0-rc.1
+#   PULSEFX_RELEASE_BASE=https://example.test/wasm/v1.0.0-rc.1 ./scripts/fetch-release-wasm.sh
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-VER="${1:-1.0.0}"
-BASE="${PULSEFX_RELEASE_BASE:-https://github.com/ckristian-zoli/pulsefx-sdk/releases/download/v${VER}}"
+VER="${1:-1.0.0-rc.1}"
+BASE="${PULSEFX_RELEASE_BASE:-https://github.com/czoli1976/pulsefx-sdk/releases/download/v${VER}}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 

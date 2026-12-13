@@ -12,7 +12,7 @@
   <a class="skip" href="#content">Skip to content</a>
   
 <aside class="draft-banner" role="note">
-  <p><strong>PulseFX SDK 1.0.0.</strong> Tract is the inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
+  <p><strong>PulseFX SDK 1.0.0-rc.1.</strong> Tract is the inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
 </aside>
 
   <header class="top">
@@ -63,7 +63,7 @@ fx.getStats().props.flame;       // {render: 'shader' | 'sheet' | 'building', er
 </div>
 
 <h2>Audio-reactive flame</h2>
-<p>Live since 29 November 2026 (pack <code>neon-abstract</code> v1.3.0). Off by default; the app turns it on. It applies only to a <code>render: 'flame'</code> prop. No PixelLab file changed, and the audio pipeline is untouched: a read-only <code>AnalyserNode</code> taps the track (<code>sdk/pulsefx-core/audio-level.mjs</code>). The older pack helper <code>palm/audio-level.mjs</code> is kept for reference.</p>
+<p>Live since 29 November 2026 (pack <code>neon-abstract</code> v1.3.0). Off by default; the app turns it on. It applies only to a <code>render: 'flame'</code> prop. No upstream compositor file changed, and the audio pipeline is untouched: a read-only <code>AnalyserNode</code> taps the track (<code>sdk/pulsefx-core/audio-level.mjs</code>). The older pack helper <code>palm/audio-level.mjs</code> is kept for reference.</p>
 <pre><code>await fx.setProp({...pack.spec('flame'), audioReactive: {enabled: true, sensitivity: 1}});
 fx.followAudioLevel(audioFx.outTrack, {context: audioCtx});  // processed pulsefx-audio output, or any audio track
 // fx.followAudioLevel(null) stops; fx.setPropLevel(0.7) sets a level by hand

@@ -1,0 +1,5 @@
+Robust Video Matting weights next to this file are GPL-3.0.
+
+The licence text is rvm-LICENSE-GPL-3.0.txt (GNU GPL version 3, 29 June 2007).
+The committed weight is rvm_mobilenetv3_fp16.onnx. The fp32 file is fetched, not committed.
+PulseFX SDK code is Apache-2.0. See MODEL-LICENCES.md at the repository root.

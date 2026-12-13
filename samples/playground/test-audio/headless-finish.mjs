@@ -23,8 +23,12 @@ const ui = () => page.evaluate(() => ({vadCtl: [...document.querySelectorAll('#f
   picker: [...document.getElementById('fxaModel').options].map(o => ({id: o.value, disabled: o.disabled, text: o.textContent}))}));
 await page.$eval('#fxaStart', e => e.click());
 await page.waitForFunction(() => window.__fxAudio.fx && window.__fxAudio.outTrack, {timeout: 60000});
-const s0 = await step('default model, models.json execution, 6 s', 6000);
+const s0 = await step('default model, models.json execution, 10 s', 10000);
 result.ui0 = await ui();
+// DeepFilterNet3 is the default (heavy, worker). The worklet and auto checks use FastEnhancer Tiny, which stays selectable.
+await page.select('#fxaModel', 'fastenhancer-t-48k');
+await page.select('#fxaExec', '');
+const sFe = await step('fastenhancer-t-48k models.json execution, 8 s', 8000);
 // --- execution: force the worklet, then force a fallback, then the worker
 await page.select('#fxaExec', 'worklet'); const sW = await step('execution worklet 8 s', 8000);
 const sW2 = await step('execution worklet +4 s', 4000);
@@ -61,7 +65,8 @@ await page.evaluate(() => document.getElementById('fxAudioSection').scrollIntoVi
 const fin = await step('final 3 s', 3000);
 const ex = s => s.execution || {};
 result.checks = {
-  defaultIsAuto: ex(s0).requested === 'auto' && /auto: /.test(ex(s0).reason || '') && ex(s0).effective === 'worklet' && ex(s0).phase === 'active' && s0.latency.bufferMs < 0.5 && /running in worklet/.test(s0.execInfo),
+  defaultIsDfn3: s0.model?.id === 'dfn3-48k' && ex(s0).requested === 'worker' && ex(s0).effective === 'worker' && ex(s0).phase === 'active' && /running in worker/.test(s0.execInfo),
+  fastenhancerAuto: ex(sFe).requested === 'auto' && /auto: /.test(ex(sFe).reason || '') && ex(sFe).effective === 'worklet' && ex(sFe).phase === 'active' && sFe.latency.bufferMs < 0.5 && /running in worklet/.test(sFe.execInfo),
   workletActive: ex(sW2).effective === 'worklet' && ex(sW2).phase === 'active' && sW2.worklet.execution?.phase === 'active',
   workletDropsBuffer: sW2.latency.bufferMs < 0.5 && sW2.latency.totalMs < sK.latency.totalMs,
   workletAudio: sW2.levels.output.rmsDb > -90 && sW2.model?.framesRun > 50,

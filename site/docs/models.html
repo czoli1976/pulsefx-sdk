@@ -12,7 +12,7 @@
   <a class="skip" href="#content">Skip to content</a>
   
 <aside class="draft-banner" role="note">
-  <p><strong>PulseFX SDK 1.0.0.</strong> Tract is the inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
+  <p><strong>PulseFX SDK 1.0.0-rc.1.</strong> Tract is the inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
 </aside>
 
   <header class="top">
@@ -32,11 +32,11 @@
 <p class="lede">Ids, sources and licences as recorded in <code>sdk/fx-inference/models.json</code>, <code>sdk/pulsefx-audio/models.json</code> and <code>HANDOFF.md</code>. <code>performance</code> fields on video models are <code>null</code> until measured on named hardware; no estimates are stored there.</p>
 
 <h2>Video segmentation</h2>
-<p>Default: <code>rvm</code> (RVM MobileNetV3 fp16). Selection rules are on the <a href="video.html">video API</a> page. Local files are served as <code>/pulsefx-video/models/…</code> from <code>samples/playground/weights/</code>. Entries with a full <code>https://</code> URL are fetched from Hugging Face on first use and cached in the Cache API <code>pixel-lab-models</code>. SHA-256 is verified after every download and on every cache hit, except the two MediaPipe entries, which have no hash in PixelLab.</p>
+<p>Default: <code>rvm</code> (RVM MobileNetV3 fp16). Selection rules are on the <a href="video.html">video API</a> page. Local files are served as <code>/pulsefx-video/models/…</code> from <code>samples/playground/weights/</code>. Entries with a full <code>https://</code> URL are fetched from Hugging Face on first use and cached in the Cache API <code>pixel-lab-models</code>. SHA-256 is verified after every download and on every cache hit, except the two MediaPipe entries, which have no hash in the manifest.</p>
 <div class="table-wrap"><table>
   <thead><tr><th>id</th><th>Input</th><th>Precision</th><th>Licence</th><th>Notes</th></tr></thead>
   <tbody>
-    <tr><td><code>mediapipe</code>, <code>mediapipe-landscape</code></td><td>256×256, 256×144</td><td>fp32 + f16 option</td><td>Apache-2.0</td><td>Hugging Face <code>onnx-community</code>, fetched at runtime; no sha256 in PixelLab.</td></tr>
+    <tr><td><code>mediapipe</code>, <code>mediapipe-landscape</code></td><td>256×256, 256×144</td><td>fp32 + f16 option</td><td>Apache-2.0</td><td>Hugging Face <code>onnx-community</code>, fetched at runtime; no sha256 in the manifest.</td></tr>
     <tr><td><code>pp-humanseg-v2</code></td><td>256×144</td><td>fp32</td><td>Apache-2.0</td><td>PaddleSeg, local file.</td></tr>
     <tr><td><code>modnet</code></td><td>512×288</td><td>fp32 + f16 option</td><td>Apache-2.0</td><td>yakhyo/modnet <code>modnet_webcam.onnx</code>, local.</td></tr>
     <tr><td><code>lp-xs</code> … <code>lp-xl</code></td><td>384×240 up to 1280×768</td><td>f16 body (needs <code>shader-f16</code>)</td><td>MIT</td><td>Longpipe, local. Five sizes: xs, small, medium, large, xl.</td></tr>

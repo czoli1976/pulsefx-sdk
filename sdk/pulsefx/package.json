@@ -1,0 +1,31 @@
+{
+  "name": "pulsefx",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "type": "module",
+  "description": "PulseFX. One MediaStream in, one MediaStream out. Not published yet.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.mjs"
+    }
+  },
+  "types": "./index.d.ts",
+  "files": [
+    "index.mjs",
+    "index.d.ts",
+    "LLM.md"
+  ],
+  "dependencies": {
+    "fx-inference": "1.0.0-rc.1",
+    "pulsefx-audio": "1.0.0-rc.1",
+    "pulsefx-compositor": "1.0.0-rc.1",
+    "pulsefx-core": "1.0.0-rc.1",
+    "pulsefx-video": "1.0.0-rc.1"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
+  }
+}

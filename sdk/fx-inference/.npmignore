@@ -1,0 +1,7 @@
+*.test.mjs
+*.wasm
+**/target/
+tools/
+PIXELLAB-CHANGES.md
+adaptations/
+

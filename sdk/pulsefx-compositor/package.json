@@ -1,0 +1,25 @@
+{
+  "name": "pulsefx-compositor",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "type": "module",
+  "description": "PulseFX compositor passes: blur, overlay, props, and shaders. Not published yet.",
+  "license": "Apache-2.0",
+  "exports": {
+    "./props.mjs": "./props.mjs",
+    "./prop-pack.mjs": "./prop-pack.mjs",
+    "./overlay.mjs": "./overlay.mjs",
+    "./prop-pass.mjs": "./prop-pass.mjs",
+    "./*": "./*"
+  },
+  "files": [
+    "*.mjs",
+    "!*.test.mjs",
+    "shaders/**",
+    "glsl/**"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
+  }
+}

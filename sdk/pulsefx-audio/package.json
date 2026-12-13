@@ -1,0 +1,31 @@
+{
+  "name": "pulsefx-audio",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "type": "module",
+  "description": "PulseFX noise suppression on Tract. DeepFilterNet3 48 kHz is the default. Not published yet.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "import": "./index.mjs"
+    }
+  },
+  "files": [
+    "*.mjs",
+    "!*.test.mjs",
+    "*.js",
+    "models.json",
+    "README.md",
+    "NOTICE-THIRD-PARTY.md",
+    "tract-pulse-wasm/**",
+    "!tract-pulse-wasm/target/**",
+    "!**/*.wasm"
+  ],
+  "dependencies": {
+    "pulsefx-core": "1.0.0-rc.1"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
+  }
+}

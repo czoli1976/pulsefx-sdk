@@ -4,7 +4,7 @@ Browser track-in / track-out video and audio effects. You pass a `MediaStreamTra
 
 **Tract** ([sonos/tract](https://github.com/sonos/tract)) is the only inference runtime. ONNX files are a model format Tract loads. They are not a second engine. The voice gate is not in this release.
 
-This repository is a **source release**. It is not published to npm (`package.json` is `"private": true`, so `npm publish` is refused). Version **1.0.0**.
+This repository is a **source release candidate**. It is not published to npm (`package.json` is `"private": true`, so `npm publish` is refused). Version **1.0.0-rc.1**. Stable 1.0.0 is not tagged. The planned public repository is [github.com/czoli1976/pulsefx-sdk](https://github.com/czoli1976/pulsefx-sdk). Publish steps are in [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md). Do not create that repository or tag from this branch until the owner says so.
 
 ## What you need
 
@@ -18,23 +18,25 @@ Firefox and Safari are described in `sdk/COMPATIBILITY.md`. They have not been w
 ## Install
 
 ```sh
-git clone https://github.com/ckristian-zoli/pulsefx-sdk.git
+git clone https://github.com/czoli1976/pulsefx-sdk.git
 cd pulsefx-sdk
+./scripts/fetch-release-wasm.sh
 ./fetch-assets.sh
 ./run.sh
 ```
 
-Open http://localhost:8735/samples/playground/ . The GitHub path above is the intended public repository (Ckristian Zoli). Confirm the account name before you rely on that URL.
+Open http://localhost:8735/samples/playground/ . The clone URL is the planned public repository. It is not created yet. `fetch-release-wasm.sh` defaults to `https://github.com/czoli1976/pulsefx-sdk/releases/download/v1.0.0-rc.1`. Set `PULSEFX_RELEASE_BASE` to point somewhere else. Until that release exists, build the wasm with `scripts/build-wasm.sh`.
 
-`scripts/fetch-release-wasm.sh` downloads release wasm for a tag once that repository has a `v*` release. The large wasm files are not committed; `scripts/build-wasm.sh` produces them. Measured on this build (`wc -c`, `sha256sum`):
+`scripts/fetch-release-wasm.sh` downloads the wasm for a tag once that repository has a `v*` release. The large wasm files are not committed. `scripts/build-wasm.sh` produces them, then `scripts/write-build-records.mjs` writes `SHA256SUMS`, the manifest hashes, and `sdk/pulsefx-video/pkg/BUILD.json`. Read sizes and sha256 from `SHA256SUMS`. Do not copy them into this file by hand.
 
-| file | role | bytes | sha256 |
-| --- | --- | ---: | --- |
-| `sdk/pulsefx-audio/pulsefx_audio.wasm` | Tract CPU runtime for audio, including pulsed DeepFilterNet3. Loads NNEF only | 12588920 | `a6e4a57feb137de11d6665952a0f7154d63942acba11e9bf8b6580ba6f446140` |
-| `sdk/pulsefx-video/pulsefx_video_face.wasm` | Tract CPU runtime for face landmarks. Loads NNEF only | 12588042 | `7a88d6aed72c845381759bb16ad1a7dfa02146466fc636f4c659273127f54a7d` |
-| `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm` | GPU person segmenter (`pulsefx_video.js` loads it). NNEF for fixed models; ONNX remains for RVM | 16382224 | `d46df3a96466d0a3f3a2fa71392a751d02522b774245d42e35b08952a5afddf0` |
+| file | role |
+| --- | --- |
+| `sdk/pulsefx-audio/pulsefx_audio.wasm` | Tract CPU runtime for audio, including pulsed DeepFilterNet3. Loads NNEF only. Release asset. |
+| `sdk/pulsefx-video/pulsefx_video_face.wasm` | Tract CPU runtime for face landmarks. Loads NNEF only. Release asset. |
+| `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm` | GPU person segmenter (`pulsefx_video.js` loads it). NNEF for fixed models; ONNX remains for RVM. Release asset. |
+| `build/pulsefx-full/pulsefx_full.wasm` | Segmenter plus the audio ABI, linked once. Built and recorded in `pkg/BUILD.json`. Not a release asset until the owner says so. |
 
-`SHA256SUMS` records the same hashes. The segmenter and the optional `build/pulsefx-full/pulsefx_full.wasm` are wasm-opt'd before wasm-bindgen: binaryen 108 run afterwards exports the funcref table as `__wbindgen_externrefs`, and the glue then throws in `table.set`.
+The segmenter and `pulsefx_full.wasm` are wasm-opt'd before wasm-bindgen: binaryen 108 run afterwards exports the funcref table as `__wbindgen_externrefs`, and the glue then throws in `table.set`.
 
 ### Which wasm
 
@@ -64,7 +66,7 @@ The only opt-in is `cooperative: true` (workgroup cooperative matrices: WebGPU `
 
 Models are the JSON files `sdk/fx-inference/models.json` and `sdk/pulsefx-audio/models.json`. There is no runtime add or remove. How to write a prop pack is in `sdk/pulsefx/LLM.md`.
 
-Defaults for 1.0.0: video model `rvm` (fp16), refine off, hold hidden for RVM, noise suppression `dfn3-48k` (DeepFilterNet3). Light models use execution `auto`. Heavy models use `worker`.
+Defaults for 1.0.0-rc.1: video model `rvm` (fp16), refine off, hold hidden for RVM, noise suppression `dfn3-48k` (DeepFilterNet3, 48 kHz). Light models use execution `auto`. Heavy models use `worker`. The voice gate is not selectable.
 
 `setLogLevel('warn')` is the playground default. The log panel still has an INFO control, and `?log=info` overrides the default. `setLogLevel('silent')` silences SDK logs. The audio worklet does not log on the per-quantum path.
 
@@ -74,13 +76,7 @@ Defaults for 1.0.0: video model `rvm` (fp16), refine off, hold hidden for RVM, n
 
 The default ref is `b8b67bf1da22ae92dbdd20b3faf3ad8a81717305` (3 Dec 2026, `0.23.12-pre`). The script does not push. crates.io 0.23.11 (published 2026-11-27) does not have Istft or OpState. This tree was built with rustc 1.100.1 and wasm-bindgen 0.2.130.
 
-Release profile for the CPU crates: `lto = true`, `codegen-units = 1`, `opt-level = 3`, `panic = "abort"`, `strip = true`, `+simd128`. `wasm-opt` 108 then runs `-O3` and `-Oz` with `--enable-simd --enable-bulk-memory --enable-multivalue --enable-nontrapping-float-to-int --enable-sign-ext --enable-reference-types --enable-mutable-globals --strip-debug --strip-producers`, and the smaller output is kept. Measured on this build (`wc -c`):
-
-| module | cargo bytes | wasm-opt -O3 | wasm-opt -Oz (kept) |
-| --- | ---: | ---: | ---: |
-| `pulsefx_audio.wasm` | 19093878 with names kept for twiggy | 13000606 | 12588920 |
-| `pulsefx_video_face.wasm` | 19090499 with names kept for twiggy | 12999711 | 12588042 |
-| `pulsefx_video_bg.wasm` | 28749602 cargo, then wasm-opt -Oz 17249059, then wasm-bindgen |  | 16382224 |
+Release profile for the CPU crates: `lto = true`, `codegen-units = 1`, `opt-level = 3`, `panic = "abort"`, `strip = true`, `+simd128`. `wasm-opt` 108 then runs `-O3` and `-Oz` with `--enable-simd --enable-bulk-memory --enable-multivalue --enable-nontrapping-float-to-int --enable-sign-ext --enable-reference-types --enable-mutable-globals --strip-debug --strip-producers`, and the smaller output is kept. Sizes for a build are the `bytes` fields in `sdk/pulsefx-video/pkg/BUILD.json`, written by `scripts/write-build-records.mjs`. Do not copy them into this file.
 
 ### SIMD
 
@@ -92,7 +88,7 @@ Shipped wasm is SIMD128 only. A second audio build with `+relaxed-simd` was time
 | relaxed-simd, cargo | 18663426 | 1.247 | 1.367 |
 | simd128, wasm-opt -Oz (shipped) | 15794143 | 1.225 | 5.486 |
 
-`wasm-opt` 108 cannot parse the relaxed module (`invalid code after SIMD prefix: 261`), including with `--enable-relaxed-simd` and `--all-features`. The relaxed median is not faster than the shipped simd128 module, so 1.0.0 does not ship a relaxed-simd file. Node did validate the relaxed module (`WebAssembly.validate` returned true).
+`wasm-opt` 108 cannot parse the relaxed module (`invalid code after SIMD prefix: 261`), including with `--enable-relaxed-simd` and `--all-features`. The relaxed median is not faster than the shipped simd128 module, so 1.0.0-rc.1 does not ship a relaxed-simd file. Node did validate the relaxed module (`WebAssembly.validate` returned true).
 
 ## Weights
 

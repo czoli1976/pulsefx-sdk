@@ -1,0 +1,30 @@
+{
+  "name": "pulsefx-core",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "type": "module",
+  "description": "PulseFX shared runtime: wasm loader, logger, frame pump, backends. Not published yet.",
+  "license": "Apache-2.0",
+  "exports": {
+    "./logger.mjs": "./logger.mjs",
+    "./load-wasm.mjs": "./load-wasm.mjs",
+    "./cooperative.mjs": "./cooperative.mjs",
+    "./frame-pump.mjs": "./frame-pump.mjs",
+    "./audio-level.mjs": "./audio-level.mjs",
+    "./backend-picker.mjs": "./backend-picker.mjs",
+    "./firefox-poll.mjs": "./firefox-poll.mjs",
+    "./video-source.mjs": "./video-source.mjs",
+    "./av-sync.mjs": "./av-sync.mjs",
+    "./*": "./*"
+  },
+  "files": [
+    "*.mjs",
+    "!*.test.mjs",
+    "*.js",
+    "BACKENDS.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
+  }
+}

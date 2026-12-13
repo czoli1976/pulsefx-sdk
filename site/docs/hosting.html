@@ -12,7 +12,7 @@
   <a class="skip" href="#content">Skip to content</a>
   
 <aside class="draft-banner" role="note">
-  <p><strong>PulseFX SDK 1.0.0.</strong> Tract is the inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
+  <p><strong>PulseFX SDK 1.0.0-rc.1.</strong> Tract is the inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
 </aside>
 
   <header class="top">
@@ -61,7 +61,7 @@
 <p>Because of COEP <code>require-corp</code>, this site uses only same-origin assets (system fonts, no third-party scripts). A production host must send the same isolation headers, and any cross-origin weight or wasm host must send <code>Cross-Origin-Resource-Policy</code> (and CORS if the page is on another origin).</p>
 
 <h2>Wasm loading and cache (already in the SDK)</h2>
-<p>Every shipped wasm file — <code>pixel_lab_web_bg.wasm</code>, <code>fx_tract_wasm.wasm</code>, <code>pulsefx_audio.wasm</code> — loads through <code>sdk/pulsefx-core/load-wasm.mjs</code>.</p>
+<p>Every shipped wasm file — <code>pulsefx_video_bg.wasm</code>, <code>pulsefx_video_face.wasm</code>, <code>pulsefx_audio.wasm</code> — loads through <code>sdk/pulsefx-core/load-wasm.mjs</code>.</p>
 <ul class="compact">
   <li>Verified bytes are kept in Cache Storage <code>fx-wasm</code> under <code>/__fx-wasm/&lt;file&gt;@&lt;sha256&gt;</code>. A new hash evicts the old entry. IndexedDB cannot store a compiled <code>WebAssembly.Module</code> (Chrome 156: <code>DataCloneError</code>), which is why Cache Storage is used.</li>
   <li>On a miss, the download is tee’d: one branch is relabelled <code>application/wasm</code> and goes to <code>compileStreaming</code> (this works when a host sends <code>application/octet-stream</code>, with no MIME warning). The other branch is SHA-256 checked. A mismatch throws and nothing is instantiated. If streaming compile fails for a non-MIME reason, the loader logs and compiles the buffered bytes.</li>
