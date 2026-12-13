@@ -1,8 +1,8 @@
 # PulseFX API reference
 
-Draft for **1.0.0-rc.1**, read from `sdk/pulsefx/index.mjs`, `sdk/pulsefx/index.d.ts`, and the modules they call, on main `150f9eb832e4edafc241bf28fc4a175a4894a619`. This is a release candidate. Stable 1.0.0 is not tagged.
+Draft for **1.0.0-rc.1**, read from `sdk/pulsefx/index.mjs`, `sdk/pulsefx/index.d.ts`, and the modules they call, on main `30bd7c865c076d39082e8e424704ac6f6c76f794`. This is a release candidate. Stable 1.0.0 is not tagged.
 
-PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can run in the browser: several noise-suppression models, and background blur and replacement, on one `MediaStream` in and one `MediaStream` out. Tract is the inference runtime. The wasm in this candidate is built from Tract commit `f370faa13ba10cf586b66b51e437ff72de4a8388` (`sdk/pulsefx-video/pkg/BUILD.json`, `SHA256SUMS`). `NOTICE` names that same commit for the CPU wasm (12 Dec 2026, 0.23.12-pre) and says the GPU segmenter is that commit. Ckristian Zoli holds the copyright on this SDK (`NOTICE`) and is a contributor to Tract. These notes do not name particular Tract pull requests.
+PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can run in the browser: several noise-suppression models, and background blur and replacement, on one `MediaStream` in and one `MediaStream` out. Tract is the inference runtime. CPU wasm (audio and face) is Tract commit `f370faa13ba10cf586b66b51e437ff72de4a8388` (12 Dec 2026, 0.23.12-pre); `NOTICE` says core, nnef, and pulse are unchanged there. The GPU segmenter is local commit `5e7bd47d95a8801ee8980b65453e83b9cc77a936`: that base plus the device-loss rebind, applied by `patches/tract-rebind-3831.patch` in `scripts/build-wasm.sh` (`NOTICE`, `sdk/pulsefx-video/pkg/BUILD.json`). That commit is not on GitHub. Nothing in this repository is pushed to `sonos/tract`. Ckristian Zoli holds the copyright on this SDK (`NOTICE`) and is a contributor to Tract. These notes do not name particular Tract pull requests.
 
 The audio and face modules are recorded as NNEF loaders (`README.md`). The segmenter glue still exposes `Segmenter.create` for an ONNX graph and `Segmenter.create_rvm` (`sdk/pulsefx-video/pkg/pulsefx_video.d.ts`). `sdk/fx-inference/models.json` still names `.onnx` files for `rvm`, `rvm-fp32`, MediaPipe, MODNet, and Longpipe. `pp-humanseg-v2` and the DeepFilterNet3 graphs are `.nnef.tgz`.
 
@@ -206,14 +206,14 @@ The pipeline also returns a `vad` object (`engine`, `detector`, `chunkMs`, `enab
 
 ## WASM
 
-Sizes and sha256 are from `SHA256SUMS` and `sdk/pulsefx-video/pkg/BUILD.json` (version `1.0.0-rc.1`, tract `f370faa13ba10cf586b66b51e437ff72de4a8388`, rustc 1.100.1, wasm-opt 108, built `2026-12-13T11:58:53.440Z`). The bytes are not stored in git.
+Sizes and sha256 are from `SHA256SUMS` and `sdk/pulsefx-video/pkg/BUILD.json` (version `1.0.0-rc.1`, GPU segmenter `5e7bd47d95a8801ee8980b65453e83b9cc77a936`, rustc 1.100.1, wasm-opt 108, built `2026-12-13T18:24:54.763Z`). Audio and face hashes are unchanged from the CPU pin. The bytes are not stored in git.
 
 | File | Bytes | sha256 |
 | --- | --- | --- |
 | `sdk/pulsefx-audio/pulsefx_audio.wasm` | 12816882 | `568e622b565bd611cb86b401e40d2d19d424e220af1645df562ed60831e0762d` |
 | `sdk/pulsefx-video/pulsefx_video_face.wasm` | 12816006 | `e5bb7fdc349efa79ec321db29ea421ebd8d29f36f9f0140dd5df7f48cfd9a1b9` |
-| `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm` | 16740485 | `882959fd073e0f24d317d072f11749e2b6255c446363bb2aceca461c8f02620e` |
-| `build/pulsefx-full/pulsefx_full.wasm` | 18382688 | `19965eb2d172cf6a8d37171171d9a0b201946be7d21c307c62726656b9c3f946` |
+| `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm` | 16762890 | `150ff91a043e2f24b5a11bca59c5571e1c3ef285b6205a1c49f6340262817d73` |
+| `build/pulsefx-full/pulsefx_full.wasm` | 18404557 | `4ccf04e12a940784224276243a68b9372ba01e7cf21e20166b04baaef7db7b04` |
 
 The page loads the first three. `pulsefx_audio.wasm` loads for denoise, `pulsefx_video_bg.wasm` for every video session, `pulsefx_video_face.wasm` when a prop starts face tracking. `pulsefx_full.wasm` is a release asset (segmenter plus the audio ABI). The page still loads the three separate modules.
 
@@ -223,7 +223,17 @@ The page loads the first three. `pulsefx_audio.wasm` loads for denoise, `pulsefx
 
 After the segmenter is prepared, `worker.js` calls `segmenter.warm_up(modelCanvas)` when that export exists. `pulsefx_video.d.ts` does export `warm_up`. It runs the model once on a blank canvas and returns before the shaders have finished compiling. `PulseFX.create` has no `warmup` option. The face session's own `FACE_DEFAULTS.warmup` is a separate blank-input run and is not a `create` option.
 
-On `device.lost`, a reason of `'destroyed'` returns without a message. Any other reason calls `segmenter.rebind()` only when that function exists, then posts `{device: 'rebound', message}`. This pin's glue does not export `rebind` (`pulsefx_video.d.ts` has no `rebind` member). The worker then posts `{fatal: 'WebGPU device lost: ' + info.message}`. Rebind of the wasm segmenter is not available on this pin. The check itself is JavaScript. A later pin that exports `rebind` is recorded in this paragraph and in the device-loss bullet of `docs/release-notes-1.0.0.md`. The worker call is `sdk/pulsefx-video/worker.js`.
+Device loss on the background path is recovered, not fatal, when `segmenter.rebind` exists. In `sdk/pulsefx-video/worker.js`, `GPUDevice.lost` with reason `'destroyed'` returns without a message. Any other reason runs recovery.
+
+`pulsefx_video_bg.wasm` and `pulsefx_full.wasm` export `segmenter_rebind` and `segmenter_on_device_lost`. `sdk/pulsefx-video/pkg/pulsefx_video.d.ts` exposes `Segmenter.rebind`. The worker calls `segmenter.rebind()` when the lost device is the tract device. That replaces the tract device and the mask texture. The glue comment says pipelines, buffers, and the mask are rebuilt on a new device, and recurrent RVM state is cleared. The worker does not call `on_device_lost`.
+
+The worker then rebuilds the mask path. When the lost device is the one the PulseFX compositor uses (a shared device, or the compositor's own device), it creates the compositor again on the new device and applies the background already in use (blur, colour, or image). It posts `{device: 'rebound', message}`. If only the tract device was lost and the compositor has a separate device, the mask relay is pointed at the new mask texture and that compositor stays. A throw during recovery, or a missing `rebind`, posts `{fatal: 'WebGPU device lost: ' + message}`.
+
+`sharesDeviceByDefault` is true for `mediapipe` and `mediapipe-landscape` only (`sdk/fx-inference/models.test.mjs`). RVM and the other models keep a second device.
+
+The face worker (`sdk/pulsefx-video/face-worker.js`) runs Tract on CPU wasm. It has no `device.lost` listener and does not call `rebind`. The audio worker (`sdk/pulsefx-audio/pulsefx-audio-worker.mjs`) is also Tract on CPU wasm and has no WebGPU device-loss path.
+
+`sdk/pulsefx-video/device-loss.test.mjs` runs in headless Chrome. That file says the adapter on this machine is SwiftShader when WebGPU is available, which is a software GPU. A real GPU was not part of that check.
 
 ## Models
 

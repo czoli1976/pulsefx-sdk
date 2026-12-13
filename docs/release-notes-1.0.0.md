@@ -1,8 +1,8 @@
 # PulseFX 1.0.0-rc.1
 
-Draft notes for the release candidate on main `150f9eb832e4edafc241bf28fc4a175a4894a619`. This is not a stable 1.0.0 tag. The planned public repository is `github.com/czoli1976/pulsefx-sdk`, tag `v1.0.0-rc.1`. That repository is not created yet. Publish steps are in `RELEASE-CHECKLIST.md`. Do not create the repository or the tag from this branch.
+Draft notes for the release candidate on main `30bd7c865c076d39082e8e424704ac6f6c76f794`. This is not a stable 1.0.0 tag. The planned public repository is `github.com/czoli1976/pulsefx-sdk`, tag `v1.0.0-rc.1`. That repository is not created yet. Publish steps are in `RELEASE-CHECKLIST.md`. Do not create the repository or the tag from this branch.
 
-PulseFX is proof of what [Sonos Tract](https://github.com/sonos/tract) can do on the web today, and a bench for noise suppression, background blur, and background replacement. Tract is the inference runtime. This candidate is built from Tract commit `f370faa13ba10cf586b66b51e437ff72de4a8388` (`sdk/pulsefx-video/pkg/BUILD.json`, `SHA256SUMS`). `NOTICE` names that same commit for the CPU wasm (12 Dec 2026, 0.23.12-pre) and says the GPU segmenter is that commit. Ckristian Zoli is the copyright holder of this SDK (`NOTICE`, 2026) and a contributor to Tract. These notes do not claim specific Tract pull requests. Nothing in this repository is pushed to `sonos/tract`.
+PulseFX is proof of what [Sonos Tract](https://github.com/sonos/tract) can do on the web today, and a bench for noise suppression, background blur, and background replacement. Tract is the inference runtime. CPU wasm (audio and face) is Tract commit `f370faa13ba10cf586b66b51e437ff72de4a8388` (12 Dec 2026, 0.23.12-pre). `NOTICE` says core, nnef, and pulse are unchanged there. The GPU segmenter is local commit `5e7bd47d95a8801ee8980b65453e83b9cc77a936`: that base plus the device-loss rebind, applied by `patches/tract-rebind-3831.patch` in `scripts/build-wasm.sh`. That commit is not on GitHub. Ckristian Zoli is the copyright holder of this SDK (`NOTICE`, 2026) and a contributor to Tract. These notes do not claim specific Tract pull requests. Nothing in this repository is pushed to `sonos/tract`.
 
 `package.json` is `"private": true`, version `1.0.0-rc.1`. The package is not published to npm. The code licence is Apache-2.0.
 
@@ -24,7 +24,7 @@ Video, on the Tract wgpu person segmenter (`pulsefx_video_bg.wasm`), through the
 - `ingest`: `'auto'` (default), `'videoframe'`, or `'canvas'`. `getStats().video.ingest` reports `{requested, effective, reason}`. `sdk/pulsefx/index.d.ts` names that object on the video stats.
 - `tractKnobs`: declared `TRACT_*` overrides. `TRACT_DISABLE_WGPU_SUBGROUPS` (default `false`) replaces `TRACT_WGPU_SUBGROUPS`, which is no longer declared.
 - After prepare, the worker calls `segmenter.warm_up` on a blank canvas when that export exists. `PulseFX.create` has no warmup option.
-- Device loss is handled in JavaScript. `rebind` is called only if the segmenter object has that function. This pin's glue does not export `rebind`, so a lost device (reason other than `'destroyed'`) is reported as `WebGPU device lost: …` and the wasm segmenter is not rebound. A later export of `rebind` is recorded in this bullet and in `docs/api-reference.md` (Warm-up and device loss).
+- Device loss on the background path is recovered, not fatal, when `segmenter.rebind` exists. A `'destroyed'` reason is ignored. The segmenter worker calls `segmenter.rebind()` when the tract device is lost. `pulsefx_video_bg.wasm` and `pulsefx_full.wasm` export `segmenter_rebind` and `segmenter_on_device_lost`. The worker rebuilds the mask and, when the compositor's device was lost, the PulseFX compositor on the new device, then posts `{device: 'rebound', message}`. A throw during recovery is still `{fatal: 'WebGPU device lost: …'}`. The face worker and the audio worker run Tract on CPU wasm and have no device-loss handler. Checked in headless Chrome on SwiftShader (software GPU) only, not on a real GPU (`sdk/pulsefx-video/device-loss.test.mjs`, `docs/api-reference.md`).
 
 Audio, on `pulsefx_audio.wasm`:
 
@@ -43,7 +43,7 @@ The sample page is `samples/playground/`. `./run.sh` serves it at http://localho
 | | |
 | --- | --- |
 | Version | `1.0.0-rc.1` |
-| Tract pin | `f370faa13ba10cf586b66b51e437ff72de4a8388` |
+| Tract pin | CPU wasm `f370faa13ba10cf586b66b51e437ff72de4a8388`. GPU segmenter `5e7bd47d95a8801ee8980b65453e83b9cc77a936` |
 | Video model | `rvm` family, fp16 when `shader-f16` is present or unknown, `rvm-fp32` when it is reported absent |
 | Refine | Off for RVM. Not a `create` argument |
 | Hold | Not a public `create` option. Unsupported for RVM |
@@ -79,8 +79,8 @@ From `SHA256SUMS` and `sdk/pulsefx-video/pkg/BUILD.json`.
 | --- | --- | --- | --- |
 | `pulsefx_audio.wasm` | 12816882 | `568e622b565bd611cb86b401e40d2d19d424e220af1645df562ed60831e0762d` | Tract CPU runtime for noise suppression, including pulsed DeepFilterNet3 |
 | `pulsefx_video_face.wasm` | 12816006 | `e5bb7fdc349efa79ec321db29ea421ebd8d29f36f9f0140dd5df7f48cfd9a1b9` | Tract CPU runtime for BlazeFace and the face landmarker |
-| `pulsefx_video_bg.wasm` | 16740485 | `882959fd073e0f24d317d072f11749e2b6255c446363bb2aceca461c8f02620e` | Tract wgpu person segmenter |
-| `pulsefx_full.wasm` | 18382688 | `19965eb2d172cf6a8d37171171d9a0b201946be7d21c307c62726656b9c3f946` | Segmenter plus the audio ABI. Release asset. The page loads the three modules above |
+| `pulsefx_video_bg.wasm` | 16762890 | `150ff91a043e2f24b5a11bca59c5571e1c3ef285b6205a1c49f6340262817d73` | Tract wgpu person segmenter |
+| `pulsefx_full.wasm` | 18404557 | `4ccf04e12a940784224276243a68b9372ba01e7cf21e20166b04baaef7db7b04` | Segmenter plus the audio ABI. Release asset. The page loads the three modules above |
 
 Download URL, **available once published**:
 

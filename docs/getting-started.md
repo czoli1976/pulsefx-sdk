@@ -2,7 +2,7 @@
 
 Draft for PulseFX **1.0.0-rc.1**. The snippets call `PulseFX.create` as implemented in `sdk/pulsefx/index.mjs`. Types, stats, and errors are in [api-reference.md](api-reference.md).
 
-PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can run on the web today. Tract is the runtime, pinned for this candidate at `f370faa13ba10cf586b66b51e437ff72de4a8388`. You can try several models for noise suppression, background blur, and background replacement on a camera `MediaStream`. Ckristian Zoli holds the copyright on this SDK (`NOTICE`) and is a contributor to Tract. This page does not attribute particular Tract pull requests.
+PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can run on the web today. Tract is the runtime. CPU wasm is pinned at `f370faa13ba10cf586b66b51e437ff72de4a8388`. The GPU segmenter is local commit `5e7bd47d95a8801ee8980b65453e83b9cc77a936` (`NOTICE`). You can try several models for noise suppression, background blur, and background replacement on a camera `MediaStream`. Ckristian Zoli holds the copyright on this SDK (`NOTICE`) and is a contributor to Tract. This page does not attribute particular Tract pull requests.
 
 `package.json` is `"private": true` and `"version": "1.0.0-rc.1"`. There is no npm install. Stable 1.0.0 is not tagged.
 
@@ -45,8 +45,8 @@ The script clones Tract read-only and checks out `$TRACT_REF`. It does not push.
 | --- | --- | --- |
 | `sdk/pulsefx-audio/pulsefx_audio.wasm` | 12816882 | `568e622b565bd611cb86b401e40d2d19d424e220af1645df562ed60831e0762d` |
 | `sdk/pulsefx-video/pulsefx_video_face.wasm` | 12816006 | `e5bb7fdc349efa79ec321db29ea421ebd8d29f36f9f0140dd5df7f48cfd9a1b9` |
-| `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm` | 16740485 | `882959fd073e0f24d317d072f11749e2b6255c446363bb2aceca461c8f02620e` |
-| `build/pulsefx-full/pulsefx_full.wasm` | 18382688 | `19965eb2d172cf6a8d37171171d9a0b201946be7d21c307c62726656b9c3f946` |
+| `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm` | 16762890 | `150ff91a043e2f24b5a11bca59c5571e1c3ef285b6205a1c49f6340262817d73` |
+| `build/pulsefx-full/pulsefx_full.wasm` | 18404557 | `4ccf04e12a940784224276243a68b9372ba01e7cf21e20166b04baaef7db7b04` |
 
 Those figures are the rc.1 records. The page loads the first three. `pulsefx_full.wasm` is a release asset and is not what the sample page loads.
 
