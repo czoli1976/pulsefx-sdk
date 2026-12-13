@@ -5,7 +5,8 @@ edition = "2021"
 publish = false
 
 # Offline: ONNX -> decluttered, optimised, typed NNEF (.nnef.tgz). Not shipped.
-# Read-only sonos/tract pin. Nothing is pushed.
+# Read-only sonos/tract pin f370faa. The GPU rebind revision
+# 5e7bd47d95a8801ee8980b65453e83b9cc77a936 does not change these crates. Nothing is pushed.
 [dependencies]
 flate2 = "1"
 tract-core = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388" }

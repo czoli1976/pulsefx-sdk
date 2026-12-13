@@ -1,12 +1,12 @@
 {
   "version": "1.0.0-rc.1",
   "tract": "0.23.12-pre",
-  "commit": "f370faa13ba10cf586b66b51e437ff72de4a8388",
+  "commit": "5e7bd47d95a8801ee8980b65453e83b9cc77a936",
   "dirty": true,
   "note": "Checkout matches the pin, then scripts/patch-pixel-lab-nnef.py edits pixel-lab in the build tree. That patch is not committed upstream.",
   "rustc": "1.100.1 (20ddd0171 2026-11-25)",
   "wasmOpt": "108",
-  "builtAt": "2026-12-13T11:58:53.440Z",
+  "builtAt": "2026-12-13T18:24:54.763Z",
   "modules": {
     "pulsefx_audio.wasm": {
       "bytes": 12816882,
@@ -21,14 +21,14 @@
       "releaseAsset": true
     },
     "pulsefx_video_bg.wasm": {
-      "bytes": 16740485,
-      "sha256": "882959fd073e0f24d317d072f11749e2b6255c446363bb2aceca461c8f02620e",
+      "bytes": 16762890,
+      "sha256": "150ff91a043e2f24b5a11bca59c5571e1c3ef285b6205a1c49f6340262817d73",
       "path": "sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm",
       "releaseAsset": true
     },
     "pulsefx_full.wasm": {
-      "bytes": 18382688,
-      "sha256": "19965eb2d172cf6a8d37171171d9a0b201946be7d21c307c62726656b9c3f946",
+      "bytes": 18404557,
+      "sha256": "4ccf04e12a940784224276243a68b9372ba01e7cf21e20166b04baaef7db7b04",
       "path": "build/pulsefx-full/pulsefx_full.wasm",
       "releaseAsset": true
     }

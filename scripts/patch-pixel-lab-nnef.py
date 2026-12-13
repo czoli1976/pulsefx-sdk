@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Local build patch for the sonos/tract pixel-lab checkout. Not pushed upstream.
 
-- Fixed-size segmenters load a gzip Tract NNEF archive (.nnef.tgz).
+- Fixed-size segmenters load a gzip Tract NNEF archive (.nnef.tgz), including the
+  reload inside Segmenter::rebind (build_still).
 - RVM stays on ONNX: its camera size and downsample ratio are specialised per call.
 - `--features full` also links the audio crate (face ABI + pulsed audio) with wasm-bindgen.
 """
@@ -37,37 +38,41 @@ else:
     cargo.write_text(text)
 
 src = lib.read_text()
-old = """        console_error_panic_hook::set_once();
-        tract::wgpu::init().await.map_err(js_error)?;
+old = """fn build_still(
+    model: &[u8],
+    width: u32,
+    height: u32,
+    f16_body: bool,
+) -> Result<(tract::Runnable, String), JsValue> {
+    let options = OnnxOptions::new().ignore_value_info(true);
+    let mut inference = tract::onnx()
+        .map_err(js_error)?
+        .load_buffer_with_options(model, options)
+        .map_err(js_error)?;
+    inference.set_input_fact(0, format!("1,3,{height},{width},f32").as_str()).map_err(js_error)?;
+    inference.set_output_fact(0, ()).map_err(js_error)?;
+    let mut model = inference.into_model().map_err(js_error)?;
+"""
+new = """fn build_still(
+    model: &[u8],
+    width: u32,
+    height: u32,
+    f16_body: bool,
+) -> Result<(tract::Runnable, String), JsValue> {
+    let mut model = if model.len() >= 2 && model[0] == 0x1f && model[1] == 0x8b {
+        // Prebuilt Tract NNEF (.nnef.tgz) from scripts/convert-models.sh. Shapes are already concrete.
+        tract::nnef().map_err(js_error)?.load_buffer(model).map_err(js_error)?
+    } else {
+        // Still ONNX graphs. RVM does not come through here; its size and ratio stay in build_rvm.
         let options = OnnxOptions::new().ignore_value_info(true);
         let mut inference = tract::onnx()
             .map_err(js_error)?
-            .load_buffer_with_options(&model, options)
+            .load_buffer_with_options(model, options)
             .map_err(js_error)?;
-        inference
-            .set_input_fact(0, format!("1,3,{height},{width},f32").as_str())
-            .map_err(js_error)?;
+        inference.set_input_fact(0, format!("1,3,{height},{width},f32").as_str()).map_err(js_error)?;
         inference.set_output_fact(0, ()).map_err(js_error)?;
-        let mut model = inference.into_model().map_err(js_error)?;
-"""
-new = """        console_error_panic_hook::set_once();
-        tract::wgpu::init().await.map_err(js_error)?;
-        let mut model = if model.len() >= 2 && model[0] == 0x1f && model[1] == 0x8b {
-            // Prebuilt Tract NNEF (.nnef.tgz) from scripts/convert-models.sh. Shapes are already concrete.
-            tract::nnef().map_err(js_error)?.load_buffer(&model).map_err(js_error)?
-        } else {
-            // RVM is not one concretised archive: width, height and downsample ratio are fixed per call.
-            let options = OnnxOptions::new().ignore_value_info(true);
-            let mut inference = tract::onnx()
-                .map_err(js_error)?
-                .load_buffer_with_options(&model, options)
-                .map_err(js_error)?;
-            inference
-                .set_input_fact(0, format!("1,3,{height},{width},f32").as_str())
-                .map_err(js_error)?;
-            inference.set_output_fact(0, ()).map_err(js_error)?;
-            inference.into_model().map_err(js_error)?
-        };
+        inference.into_model().map_err(js_error)?
+    };
 """
 if old in src:
     src = src.replace(old, new, 1)

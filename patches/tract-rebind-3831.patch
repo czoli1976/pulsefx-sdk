@@ -1,0 +1,531 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 5ef72172f..a32374000 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -3506,6 +3506,7 @@ dependencies = [
+  "anyhow",
+  "console_error_panic_hook",
+  "getrandom 0.4.3",
++ "js-sys",
+  "serde_json",
+  "tract",
+  "tract-core",
+@@ -5521,6 +5522,7 @@ dependencies = [
+  "half",
+  "icu_normalizer",
+  "icu_properties",
++ "js-sys",
+  "reqwest",
+  "rustls",
+  "serde_json",
+diff --git a/api/rs/Cargo.toml b/api/rs/Cargo.toml
+index 711823cd8..97907d695 100644
+--- a/api/rs/Cargo.toml
++++ b/api/rs/Cargo.toml
+@@ -98,7 +98,7 @@ metal = ["dep:tract-metal", "tract-libcli?/metal"]
+ # WebGPU on wasm32. Off by default. In a browser it also takes
+ # `unstable-wgpu-async`: the device can only be requested asynchronously, and
+ # outputs stay on the GPU until downloaded.
+-wgpu = ["dep:tract-wgpu", "dep:tract-gpu", "dep:wgpu", "dep:wasm-bindgen", "dep:web-sys"]
++wgpu = ["dep:tract-wgpu", "dep:tract-gpu", "dep:wgpu", "dep:wasm-bindgen", "dep:web-sys", "dep:js-sys"]
+ 
+ # The asynchronous half of the WebGPU runtime, which a browser needs:
+ # `tract::wgpu::init().await` brings the device up, and
+@@ -151,6 +151,7 @@ unstable-named-weights = ["tract-nnef/unstable-safetensors"]
+ unstable-load-read = []
+ 
+ [target.'cfg(target_arch = "wasm32")'.dependencies]
++js-sys = { version = "0.3", optional = true }
+ wgpu = { workspace = true, optional = true }
+ wasm-bindgen = { version = "0.2", optional = true }
+ web-sys = { version = "0.3", features = ["OffscreenCanvas", "VideoFrame"], optional = true }
+diff --git a/api/rs/src/lib.rs b/api/rs/src/lib.rs
+index 156c2bce7..d5d98ed22 100644
+--- a/api/rs/src/lib.rs
++++ b/api/rs/src/lib.rs
+@@ -1,7 +1,7 @@
+ #[cfg(all(feature = "wgpu", target_arch = "wasm32"))]
+ mod wgpu_web;
+ #[cfg(all(feature = "wgpu", target_arch = "wasm32"))]
+-pub use wgpu_web::{WgpuMask, wgpu_device};
++pub use wgpu_web::{WgpuMask, on_wgpu_device_lost, wgpu_device};
+ 
+ #[cfg(all(target_vendor = "apple", feature = "metal"))]
+ extern crate tract_metal;
+@@ -802,6 +802,18 @@ pub mod wgpu {
+     /// on first use, and this only reports early a host with no usable adapter.
+     pub async fn init() -> Result<()> {
+         tract_wgpu::wgpu_context_async().await?;
++        #[cfg(target_arch = "wasm32")]
++        crate::wgpu_web::hook_current_device();
++        Ok(())
++    }
++
++    /// Drop the lost device, request a new one, and reinstall the device-lost hook.
++    /// Existing GPU tensors, pipelines and mask textures are invalid;
++    /// callers must rebuild runnables and reallocate masks.
++    pub async fn rebind() -> Result<()> {
++        tract_wgpu::wgpu_context_rebind().await?;
++        #[cfg(target_arch = "wasm32")]
++        crate::wgpu_web::hook_current_device();
+         Ok(())
+     }
+ }
+diff --git a/api/rs/src/wgpu_web.rs b/api/rs/src/wgpu_web.rs
+index 7bea0289e..6fe4b82ef 100644
+--- a/api/rs/src/wgpu_web.rs
++++ b/api/rs/src/wgpu_web.rs
+@@ -1,6 +1,7 @@
+ use anyhow::Context;
+ use anyhow::Result;
+ use anyhow::ensure;
++use std::sync::Mutex;
+ use wasm_bindgen::JsValue;
+ 
+ use crate::Tensor;
+@@ -11,6 +12,34 @@ pub fn wgpu_device() -> Result<JsValue> {
+     tract_wgpu::webgpu_device().context("No browser WebGPU device; initialize WGPU first")
+ }
+ 
++/// Process-wide hooks for WebGPU device loss.
++fn device_lost_hooks() -> &'static Mutex<Vec<js_sys::Function>> {
++    static HOOKS: Mutex<Vec<js_sys::Function>> = Mutex::new(Vec::new());
++    &HOOKS
++}
++
++/// Register a JS callback `(reason: string, message: string) => void` for device loss.
++/// `reason` is the debug form of wgpu's `DeviceLostReason` (`Unknown` or `Destroyed`).
++/// Dropping a device during [`crate::wgpu::rebind`] reports `Destroyed`.
++pub fn on_wgpu_device_lost(cb: js_sys::Function) {
++    device_lost_hooks().lock().unwrap().push(cb);
++}
++
++pub(crate) fn install_device_lost_callback(device: &wgpu::Device) {
++    device.set_device_lost_callback(move |reason, message| {
++        let reason = format!("{reason:?}");
++        let hooks = device_lost_hooks().lock().unwrap().clone();
++        for cb in hooks {
++            let _ =
++                cb.call2(&JsValue::NULL, &JsValue::from_str(&reason), &JsValue::from_str(&message));
++        }
++    });
++}
++
++pub(crate) fn hook_current_device() {
++    install_device_lost_callback(tract_wgpu::wgpu_context().device());
++}
++
+ impl Tensor {
+     /// Copy an OffscreenCanvas into RGB NCHW f32 on the GPU, without CPU pixel readback.
+     /// The whole canvas is used at its current positive width and height.
+@@ -85,6 +114,15 @@ impl WgpuMask {
+         Ok(Self { texture, handle, width, height })
+     }
+ 
++    /// Rebuild the mask texture after a device rebind (same size).
++    /// The JavaScript handle changes; call [`Self::texture`] again.
++    pub fn reallocate(&mut self) -> Result<()> {
++        let (texture, handle) = tract_wgpu::mask_texture(self.width, self.height)?;
++        self.texture = texture;
++        self.handle = handle;
++        Ok(())
++    }
++
+     /// The JavaScript GPUTexture, for sampling on the shared GPUDevice.
+     pub fn texture(&self) -> JsValue {
+         self.handle.clone()
+diff --git a/examples/pixel-lab/web/Cargo.toml b/examples/pixel-lab/web/Cargo.toml
+index 83345fd52..9578e4daa 100644
+--- a/examples/pixel-lab/web/Cargo.toml
++++ b/examples/pixel-lab/web/Cargo.toml
+@@ -27,6 +27,7 @@ tract = { path = "../../../api/rs", default-features = false, features = [
+ [target.'cfg(target_arch = "wasm32")'.dependencies]
+ console_error_panic_hook = "0.1"
+ getrandom = { workspace = true, features = ["wasm_js"] }
++js-sys = "0.3"
+ wasm-bindgen = "0.2"
+ wasm-bindgen-futures = "0.4"
+ web-sys = { version = "0.3", features = ["OffscreenCanvas", "VideoFrame"] }
+diff --git a/examples/pixel-lab/web/src/lib.rs b/examples/pixel-lab/web/src/lib.rs
+index 978748149..51fb30c21 100644
+--- a/examples/pixel-lab/web/src/lib.rs
++++ b/examples/pixel-lab/web/src/lib.rs
+@@ -35,6 +35,9 @@ pub struct Segmenter {
+     std: [f32; 3],
+     /// Official RVM bytes, kept so a new factor can be built without the page sending them again.
+     rvm_model: Option<Vec<u8>>,
++    /// Still-segmenter ONNX bytes (for [`Self::rebind`]).
++    still_model: Option<Vec<u8>>,
++    f16_body: bool,
+     ratio: Cell<Option<f32>>,
+     /// Networks already built for a factor. Switching back does not build again.
+     prepared: RefCell<Vec<RvmReady>>,
+@@ -181,6 +184,44 @@ fn build_rvm(model: &[u8], width: u32, height: u32, ratio: f32) -> Result<RvmRea
+     Ok(RvmReady { ratio, runnable, shapes, recurrent_f16: recurrent_dt == "f16", graph })
+ }
+ 
++fn build_still(
++    model: &[u8],
++    width: u32,
++    height: u32,
++    f16_body: bool,
++) -> Result<(tract::Runnable, String), JsValue> {
++    let options = OnnxOptions::new().ignore_value_info(true);
++    let mut inference = tract::onnx()
++        .map_err(js_error)?
++        .load_buffer_with_options(model, options)
++        .map_err(js_error)?;
++    inference.set_input_fact(0, format!("1,3,{height},{width},f32").as_str()).map_err(js_error)?;
++    inference.set_output_fact(0, ()).map_err(js_error)?;
++    let mut model = inference.into_model().map_err(js_error)?;
++    if model.input_count().map_err(js_error)? != 1 || model.output_count().map_err(js_error)? != 1 {
++        return Err(JsValue::from_str("Expected a single RGB input and single alpha-mask output"));
++    }
++    let output = model.output_fact(0).map_err(js_error)?.to_string();
++    if output != format!("1,1,{height},{width},f32") {
++        return Err(JsValue::from_str(&format!("Unexpected mask shape {output}")));
++    }
++    // Longpipe keeps an f32 camera and an f32 mask. The body runs in f16,
++    // and f16 accumulation is on only while this model is prepared.
++    if f16_body {
++        model.transform(r#"{"name":"f32_to_f16","keep_io":true}"#).map_err(js_error)?;
++    }
++    let runtime = tract::runtime_for_name("wgpu").map_err(js_error)?;
++    let runnable = if f16_body {
++        let scope =
++            KnobScope::new([("TRACT_WGPU_ALLOW_F16_ACCUMULATION", "true")]).map_err(js_error)?;
++        scope.enter(|| runtime.prepare(model)).map_err(js_error)?
++    } else {
++        runtime.prepare(model).map_err(js_error)?
++    };
++    let graph = runnable.cost_json().map_err(js_error)?;
++    Ok((runnable, graph))
++}
++
+ #[wasm_bindgen]
+ impl Segmenter {
+     /// Prepare a single-input RGB NCHW ONNX segmenter at `width` x `height`.
+@@ -202,42 +243,8 @@ impl Segmenter {
+         };
+         console_error_panic_hook::set_once();
+         tract::wgpu::init().await.map_err(js_error)?;
+-        let options = OnnxOptions::new().ignore_value_info(true);
+-        let mut inference = tract::onnx()
+-            .map_err(js_error)?
+-            .load_buffer_with_options(&model, options)
+-            .map_err(js_error)?;
+-        inference
+-            .set_input_fact(0, format!("1,3,{height},{width},f32").as_str())
+-            .map_err(js_error)?;
+-        inference.set_output_fact(0, ()).map_err(js_error)?;
+-        let mut model = inference.into_model().map_err(js_error)?;
+-        if model.input_count().map_err(js_error)? != 1
+-            || model.output_count().map_err(js_error)? != 1
+-        {
+-            return Err(JsValue::from_str(
+-                "Expected a single RGB input and single alpha-mask output",
+-            ));
+-        }
+-        let output = model.output_fact(0).map_err(js_error)?.to_string();
+-        if output != format!("1,1,{height},{width},f32") {
+-            return Err(JsValue::from_str(&format!("Unexpected mask shape {output}")));
+-        }
+-        // Longpipe keeps an f32 camera and an f32 mask. The body runs in f16,
+-        // and f16 accumulation is on only while this model is prepared.
+         let f16_body = f16_body.unwrap_or(false);
+-        if f16_body {
+-            model.transform(r#"{"name":"f32_to_f16","keep_io":true}"#).map_err(js_error)?;
+-        }
+-        let runtime = tract::runtime_for_name("wgpu").map_err(js_error)?;
+-        let runnable = if f16_body {
+-            let scope = KnobScope::new([("TRACT_WGPU_ALLOW_F16_ACCUMULATION", "true")])
+-                .map_err(js_error)?;
+-            scope.enter(|| runtime.prepare(model)).map_err(js_error)?
+-        } else {
+-            runtime.prepare(model).map_err(js_error)?
+-        };
+-        let graph = runnable.cost_json().map_err(js_error)?;
++        let (runnable, graph) = build_still(&model, width, height, f16_body)?;
+         let state = runnable.spawn_state().map_err(js_error)?;
+         let mask = tract::WgpuMask::new(width, height).map_err(js_error)?;
+         Ok(Self {
+@@ -251,6 +258,8 @@ impl Segmenter {
+             mean,
+             std,
+             rvm_model: None,
++            still_model: Some(model),
++            f16_body,
+             ratio: Cell::new(None),
+             prepared: RefCell::new(Vec::new()),
+         })
+@@ -287,6 +296,8 @@ impl Segmenter {
+             mean: [0.0; 3],
+             std: [1.0; 3],
+             rvm_model: Some(model),
++            still_model: None,
++            f16_body: false,
+             ratio: Cell::new(Some(ratio)),
+             prepared: RefCell::new(vec![ready]),
+         })
+@@ -339,6 +350,38 @@ impl Segmenter {
+         self.graph.borrow().clone()
+     }
+ 
++    /// Register `(reason: string, message: string) => void` for WebGPU device loss.
++    /// `reason` is `Unknown` for an unexpected loss and `Destroyed` when rebind
++    /// drops the previous device. Call [`Self::rebind`] after this returns.
++    pub fn on_device_lost(&self, cb: js_sys::Function) {
++        tract::on_wgpu_device_lost(cb);
++    }
++
++    /// Rebuild pipelines, buffers and the mask on a fresh GPU device after a loss.
++    /// Recurrent RVM state is cleared. The mask texture handle changes; call
++    /// [`Self::mask_texture`] and [`Self::device`] again.
++    pub async fn rebind(&mut self) -> Result<(), JsValue> {
++        tract::wgpu::rebind().await.map_err(js_error)?;
++        self.mask.reallocate().map_err(js_error)?;
++        if let Some(bytes) = self.rvm_model.as_deref() {
++            let ratio = self.ratio.get().unwrap_or(1.0);
++            let ready = build_rvm(bytes, self.width, self.height, ratio)?;
++            *self.state.borrow_mut() = ready.runnable.spawn_state().map_err(js_error)?;
++            *self.recurrent.borrow_mut() = rvm_memory(&ready.shapes, ready.recurrent_f16)?;
++            *self.graph.borrow_mut() = ready.graph.clone();
++            self.ratio.set(Some(ready.ratio));
++            *self.prepared.borrow_mut() = vec![ready];
++        } else if let Some(bytes) = self.still_model.as_deref() {
++            let (runnable, graph) = build_still(bytes, self.width, self.height, self.f16_body)?;
++            *self.state.borrow_mut() = runnable.spawn_state().map_err(js_error)?;
++            *self.recurrent.borrow_mut() = Vec::new();
++            *self.graph.borrow_mut() = graph;
++        } else {
++            return Err(JsValue::from_str("No model bytes retained for rebind"));
++        }
++        Ok(())
++    }
++
+     /// Submit GPU canvas ingest, inference and mask export, with no tensor readback.
+     pub fn run(&self, canvas: web_sys::OffscreenCanvas) -> Result<(), JsValue> {
+         if canvas.width() != self.width || canvas.height() != self.height {
+diff --git a/gpu/src/device.rs b/gpu/src/device.rs
+index 771a619c0..a070ed916 100644
+--- a/gpu/src/device.rs
++++ b/gpu/src/device.rs
+@@ -136,6 +136,14 @@ pub fn set_context(curr_context: Box<dyn DeviceContext>) -> TractResult<()> {
+     }
+ }
+ 
++/// Replace the process GPU context after a device loss. Existing tensors and
++/// pipelines bound to the old device are invalid; callers must rebuild them.
++pub fn replace_context(curr_context: Box<dyn DeviceContext>) -> TractResult<()> {
++    let mut context = DEVICE_CONTEXT.lock().unwrap();
++    *context = Some(curr_context);
++    Ok(())
++}
++
+ pub fn get_context() -> TractResult<Box<dyn DeviceContext>> {
+     let guard = DEVICE_CONTEXT.lock().map_err(|_| anyhow!("Cannot read GPU Context"))?;
+     guard.as_ref().cloned().ok_or_else(|| anyhow!("GPU Context not initialized"))
+diff --git a/wgpu/src/context.rs b/wgpu/src/context.rs
+index 3ee174835..1ccdbdf57 100644
+--- a/wgpu/src/context.rs
++++ b/wgpu/src/context.rs
+@@ -4,7 +4,7 @@ use std::collections::HashSet;
+ use std::ffi::c_void;
+ use std::mem::ManuallyDrop;
+ use std::num::NonZeroU64;
+-use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
++use std::sync::{Arc, Mutex, RwLock, Weak};
+ use tract_core::tract_linalg::block_quant::BlockQuantStorage;
+ 
+ #[cfg(not(target_arch = "wasm32"))]
+@@ -101,20 +101,47 @@ fn bump(i: usize) {
+     CACHE_STATS[i].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+ }
+ 
+-fn context_slot() -> &'static OnceLock<WgpuContext> {
+-    static INSTANCE: OnceLock<WgpuContext> = OnceLock::new();
++fn context_slot() -> &'static Mutex<Option<WgpuContext>> {
++    static INSTANCE: Mutex<Option<WgpuContext>> = Mutex::new(None);
+     &INSTANCE
+ }
+ 
+ /// Whether this process has created its wgpu context (and so holds a live device).
+ pub fn wgpu_context_created() -> bool {
+-    context_slot().get().is_some()
++    context_slot().lock().unwrap().is_some()
+ }
+ 
+ fn install_context(ctxt: WgpuContext) -> TractResult<WgpuContext> {
+     let _ = tract_gpu::device::set_context(Box::new(ctxt.clone()));
+-    let _ = context_slot().set(ctxt.clone());
+-    Ok(context_slot().get().cloned().unwrap_or(ctxt))
++    *context_slot().lock().unwrap() = Some(ctxt.clone());
++    Ok(ctxt)
++}
++
++/// Drop this thread's queue, then the process wgpu context, so
++/// [`wgpu_context_async`] can build a new device after a loss. Existing GPU
++/// tensors and pipelines are invalid afterward.
++pub fn clear_wgpu_context() {
++    release_thread_queue();
++    *context_slot().lock().unwrap() = None;
++    *tract_gpu::device::DEVICE_CONTEXT.lock().unwrap() = None;
++}
++
++/// Install a fresh context after [`clear_wgpu_context`], replacing the
++/// tract-gpu device slot as well.
++pub fn replace_wgpu_context(ctxt: WgpuContext) -> TractResult<WgpuContext> {
++    let _ = tract_gpu::device::replace_context(Box::new(ctxt.clone()));
++    *context_slot().lock().unwrap() = Some(ctxt.clone());
++    Ok(ctxt)
++}
++
++/// Drop the queue cached on this thread while the thread is still alive, so
++/// its buffers are freed instead of leaked from the TLS destructor.
++fn release_thread_queue() {
++    WGPU_QUEUE.with(|cell| {
++        if let Some(mut queue) = cell.borrow_mut().take() {
++            queue.release_gpu_objects();
++        }
++    });
+ }
+ 
+ /// Native: creates the adapter synchronously. Wasm: panics unless
+@@ -127,8 +154,8 @@ pub fn wgpu_context() -> WgpuContext {
+ /// As [`wgpu_context`], reporting a host with no usable adapter instead of
+ /// panicking, which is what `Runtime::check` needs to answer.
+ pub fn try_wgpu_context() -> TractResult<WgpuContext> {
+-    if let Some(ctxt) = context_slot().get() {
+-        return Ok(ctxt.clone());
++    if let Some(ctxt) = context_slot().lock().unwrap().clone() {
++        return Ok(ctxt);
+     }
+     #[cfg(target_arch = "wasm32")]
+     bail!(
+@@ -141,8 +168,8 @@ pub fn try_wgpu_context() -> TractResult<WgpuContext> {
+         // the tract-gpu and wgpu slots independently, so they could keep different ones.
+         static INIT: Mutex<()> = Mutex::new(());
+         let _guard = INIT.lock().unwrap();
+-        if let Some(ctxt) = context_slot().get() {
+-            return Ok(ctxt.clone());
++        if let Some(ctxt) = context_slot().lock().unwrap().clone() {
++            return Ok(ctxt);
+         }
+         install_context(WgpuContext::new()?)
+     }
+@@ -151,13 +178,22 @@ pub fn try_wgpu_context() -> TractResult<WgpuContext> {
+ /// One-shot async device init. Safe to call from wasm `wasm_bindgen` async
+ /// startup; subsequent [`wgpu_context`] calls are free.
+ pub async fn wgpu_context_async() -> TractResult<WgpuContext> {
+-    if let Some(ctxt) = context_slot().get() {
+-        return Ok(ctxt.clone());
++    if let Some(ctxt) = context_slot().lock().unwrap().clone() {
++        return Ok(ctxt);
+     }
+     let ctxt = WgpuContext::new_async().await?;
+     install_context(ctxt)
+ }
+ 
++/// Build a new device and install it after a loss ([`clear_wgpu_context`] first).
++/// Tensors, pipelines and the calling thread's queue from the old device are
++/// dropped. Other threads still holding a queue must not use it.
++pub async fn wgpu_context_rebind() -> TractResult<WgpuContext> {
++    clear_wgpu_context();
++    let ctxt = WgpuContext::new_async().await?;
++    replace_wgpu_context(ctxt)
++}
++
+ #[derive(Clone)]
+ pub struct WgpuContext {
+     inner: Arc<WgpuContextInner>,
+@@ -1148,6 +1184,9 @@ pub(crate) struct ExportSlot {
+ 
+ pub struct WgpuQueue {
+     context: WgpuContext,
++    /// Set once GPU objects have been released or leaked, so [`Drop`] does not
++    /// take the uniform buffer a second time.
++    released: Cell<bool>,
+     encoder: RefCell<Option<wgpu::CommandEncoder>>,
+     pending: RefCell<Vec<Dispatch>>,
+     uniform_staging: RefCell<Vec<u8>>,
+@@ -1308,6 +1347,7 @@ impl WgpuQueue {
+         });
+         Ok(Self {
+             context,
++            released: Cell::new(false),
+             encoder: RefCell::new(None),
+             pending: RefCell::new(vec![]),
+             uniform_staging: RefCell::new(vec![]),
+@@ -1343,9 +1383,12 @@ impl WgpuQueue {
+ 
+     /// wgpu-core buffer drop takes a TLS snatch lock. Doing that from this
+     /// thread-local's destructor panics (`cannot access a Thread Local Storage
+-    /// value during or after destruction`). Leak GPU objects; the device lives
+-    /// in a process-level `OnceLock` for the rest of the run.
++    /// value during or after destruction`). Leak GPU objects on that path.
++    /// [`clear_wgpu_context`] releases them first, while the thread is alive.
+     fn leak_gpu_objects(&mut self) {
++        if self.released.replace(true) {
++            return;
++        }
+         std::mem::forget(self.encoder.replace(None));
+         std::mem::forget(self.staging.replace(None));
+         std::mem::forget(self.queries.replace(None));
+@@ -1361,6 +1404,28 @@ impl WgpuQueue {
+         }
+     }
+ 
++    /// Drop GPU objects while this thread is still running. [`Drop`] only
++    /// leaks them, because that path also runs during TLS destruction.
++    fn release_gpu_objects(&mut self) {
++        if self.released.replace(true) {
++            return;
++        }
++        drop(self.encoder.borrow_mut().take());
++        self.pending.borrow_mut().clear();
++        drop(self.staging.borrow_mut().take());
++        drop(self.queries.borrow_mut().take());
++        drop(self.ingest.borrow_mut().take());
++        drop(self.export_group.borrow_mut().take());
++        self.retained.borrow_mut().clear();
++        self.retained_textures.borrow_mut().clear();
++        self.buffer_slots.borrow_mut().clear();
++        self.partition_sets.borrow_mut().clear();
++        self.repacked.borrow_mut().clear();
++        unsafe {
++            drop(ManuallyDrop::take(&mut self.uniform));
++        }
++    }
++
+     /// A storage buffer of `size` bytes for this position in the frame's
+     /// allocation sequence. Reuses a buffer that position held before, the
+     /// oldest one nothing holds any more; a position whose buffers are all
+diff --git a/wgpu/src/lib.rs b/wgpu/src/lib.rs
+index f1f8df2fe..e097492ee 100644
+--- a/wgpu/src/lib.rs
++++ b/wgpu/src/lib.rs
+@@ -17,7 +17,10 @@
+ //! (`linalg/MULTITHREAD_BENCHMARKS.md`). In a video call that is the correct
+ //! trade: inference must not take four CPU cores.
+ //!
+-//! Startup is one async (`wgpu_context_async`). Fully-covered models stay
++//! Startup is one async (`wgpu_context_async`). After a lost device,
++//! `wgpu_context_rebind` drops this thread's queue and installs a new one.
++//! Tensors and pipelines from the old device are invalid and must be rebuilt.
++//! Fully-covered models stay
+ //! synchronous: **one await at the end of `run()`**. On web, `PollType::Wait`
+ //! is a no-op — do not use blocking `to_host` unless Cargo feature `jspi` is
+ //! on (JSPI suspends across `mapAsync`; Safari 26 lacks it, Safari 27 has it).
+@@ -49,9 +52,9 @@ use tract_core::transform::ModelTransform;
+ pub use memory::WgpuTurnHandler;
+ 
+ pub use crate::context::{
+-    CACHE_STATS, KernelTime, WgpuBuffer, WgpuContext, WgpuQueue, set_dispatch_capture,
+-    take_dispatch_labels, try_wgpu_context, wgpu_context, wgpu_context_async, wgpu_context_created,
+-    with_wgpu_queue,
++    CACHE_STATS, KernelTime, WgpuBuffer, WgpuContext, WgpuQueue, clear_wgpu_context,
++    set_dispatch_capture, take_dispatch_labels, try_wgpu_context, wgpu_context, wgpu_context_async,
++    wgpu_context_created, wgpu_context_rebind, with_wgpu_queue,
+ };
+ pub use crate::coverage::{UncoveredOp, ensure_wgpu_coverage, mid_graph_readbacks, uncovered_ops};
+ pub use crate::jspi::{hybrid_fallback_available, jspi_in_browser};
