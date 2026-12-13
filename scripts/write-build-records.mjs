@@ -3,11 +3,11 @@
 //
 //   node scripts/write-build-records.mjs
 //
-// SHA256SUMS lists only the three runtime modules release.yml uploads, so
-// scripts/fetch-release-wasm.sh can download exactly those files.
-// pulsefx_full.wasm (and a relaxed-simd audio build, if one validated) is recorded
-// in build/WASM-RECORDS.json and pkg/BUILD.json, not in SHA256SUMS, until the
-// owner decides it is a release asset.
+// SHA256SUMS lists every wasm module the build installs. release.yml uploads
+// those files, and fetch-release-wasm.sh downloads every non-comment line.
+// The page loads the three separate modules. pulsefx_full.wasm is a release
+// asset as well. A relaxed-simd audio file is listed only when wasm-opt
+// installed it. This build has no second face-module wasm.
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
@@ -16,13 +16,14 @@ import {fileURLToPath} from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = '1.0.0-rc.1';
-const runtime = [
+const release = [
   ['pulsefx_audio.wasm', 'sdk/pulsefx-audio/pulsefx_audio.wasm'],
   ['pulsefx_video_face.wasm', 'sdk/pulsefx-video/pulsefx_video_face.wasm'],
   ['pulsefx_video_bg.wasm', 'sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm'],
-];
-const extra = [
   ['pulsefx_full.wasm', 'build/pulsefx-full/pulsefx_full.wasm'],
+];
+// Installed only when wasm-opt accepts the module. Not a second face wasm.
+const optionalRelease = [
   ['pulsefx_audio+relaxed-simd.wasm', 'build/relaxed/pulsefx_audio.wasm'],
 ];
 
@@ -32,7 +33,7 @@ function sha256(path) {
 function describe(name, rel) {
   const path = resolve(root, rel);
   if (!existsSync(path)) return null;
-  return {name, path: rel, bytes: statSync(path).size, sha256: sha256(path), releaseAsset: runtime.some(([, r]) => r === rel)};
+  return {name, path: rel, bytes: statSync(path).size, sha256: sha256(path), releaseAsset: true};
 }
 function git(args) {
   try { return execFileSync('git', args, {encoding: 'utf8'}).trim(); }
@@ -61,7 +62,7 @@ const wasmOpt = (toolVersion('wasm-opt', ['--version']).match(/\d+/) || [''])[0]
 const builtAt = new Date().toISOString();
 
 const modules = [];
-for (const [name, rel] of runtime) {
+for (const [name, rel] of release) {
   const row = describe(name, rel);
   if (!row) {
     console.error(`error: missing ${rel}. Run scripts/build-wasm.sh first.`);
@@ -69,7 +70,7 @@ for (const [name, rel] of runtime) {
   }
   modules.push(row);
 }
-for (const [name, rel] of extra) {
+for (const [name, rel] of optionalRelease) {
   const row = describe(name, rel);
   if (row) modules.push(row);
 }
@@ -77,11 +78,8 @@ for (const [name, rel] of extra) {
 const header = [
   `# sha256  path  version=${VERSION} tract=${tractCommit} rustc=${rustc} wasm-opt=${wasmOpt}`,
   '# Release assets for v1.0.0-rc.1. fetch-release-wasm.sh downloads every non-comment line.',
-  '# pulsefx_full.wasm is built and hashed in build/WASM-RECORDS.json. It is not a release',
-  '# asset until the owner says so: the runtime loads the three modules below, not the combined one.',
+  '# The page loads the three separate modules. pulsefx_full.wasm is a release asset too.',
 ];
-const full = modules.find(m => m.name === 'pulsefx_full.wasm');
-if (full) header.push(`# not-uploaded  ${full.sha256}  ${full.bytes}  ${full.path}`);
 const sums = `${header.join('\n')}\n${modules.filter(m => m.releaseAsset).map(m => `${m.sha256}  ${m.path}`).join('\n')}\n`;
 writeFileSync(resolve(root, 'SHA256SUMS'), sums);
 

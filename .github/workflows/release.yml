@@ -34,8 +34,9 @@ jobs:
       - name: source archive
         run: |
           git archive --format=tar.gz --prefix=pulsefx-sdk/ -o pulsefx-sdk-source.tar.gz HEAD
-      # pulsefx_full.wasm is built and hashed in pkg/BUILD.json. It is not uploaded.
-      # The runtime loads the three modules below. See RELEASE-CHECKLIST.md.
+      # Every wasm module the build installs. The page loads the three separate
+      # modules. pulsefx_full.wasm is uploaded as well. No second face-module
+      # wasm is produced. Relaxed-simd wasm-opt does not install a file.
       - uses: softprops/action-gh-release@v2
         with:
           prerelease: ${{ contains(github.ref_name, '-rc') }}
@@ -44,6 +45,7 @@ jobs:
             sdk/pulsefx-audio/pulsefx_audio.wasm
             sdk/pulsefx-video/pulsefx_video_face.wasm
             sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm
+            build/pulsefx-full/pulsefx_full.wasm
             sdk/pulsefx-video/pkg/pulsefx_video.js
             SHA256SUMS
             pulsefx-sdk-source.tar.gz

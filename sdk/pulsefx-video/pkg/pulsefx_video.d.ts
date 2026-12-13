@@ -38,6 +38,12 @@ export class Segmenter {
      */
     run(canvas: OffscreenCanvas): void;
     /**
+     * [`Segmenter::run`] on `crop` (`[x, y, width, height]` in display pixels) of a camera
+     * frame, resized to the model resolution on the GPU. The frame is read in place, so it
+     * may be closed once this returns.
+     */
+    run_frame(frame: VideoFrame, crop: Float32Array | number[]): void;
+    /**
      * Use a different downsample factor without restarting the camera.
      *
      * The first time a factor is used, its network is built. A factor already built in this
@@ -45,7 +51,18 @@ export class Segmenter {
      * factor. The mask texture stays the camera size. The same factor is left as it is.
      */
     set_ratio(ratio: number): number;
+    /**
+     * Runs the model once on `canvas`, leaving the recurrent memory as it was, so the browser
+     * starts compiling its shaders before there is a camera frame. Returns before it is done.
+     */
+    warm_up(canvas: OffscreenCanvas): void;
 }
+
+/**
+ * Set one Tract knob before the device is created or a model is prepared.
+ * `value` is the string the knob parser accepts (`true`, `false`, or an integer).
+ */
+export function set_tract_knob(name: string, value: string): void;
 
 /**
  * Lets tract use the GPU's matrix units, where the browser has them. Call it before the first
@@ -64,12 +81,15 @@ export interface InitOutput {
     readonly segmenter_graph: (a: number) => [number, number];
     readonly segmenter_mask_texture: (a: number) => any;
     readonly segmenter_run: (a: number, b: any) => [number, number];
+    readonly segmenter_run_frame: (a: number, b: any, c: number, d: number) => [number, number];
     readonly segmenter_set_ratio: (a: number, b: number) => [number, number, number];
+    readonly segmenter_warm_up: (a: number, b: any) => [number, number];
+    readonly set_tract_knob: (a: number, b: number, c: number, d: number) => [number, number];
     readonly use_cooperative_matrices: () => [number, number];
-    readonly __wasm_bindgen_func_elem_6882: (a: number, b: number, c: any) => [number, number];
-    readonly __wasm_bindgen_func_elem_6882_11: (a: number, b: number, c: any) => [number, number];
-    readonly __wasm_bindgen_func_elem_6997: (a: number, b: number, c: any) => [number, number];
-    readonly __wasm_bindgen_func_elem_6998: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_7058: (a: number, b: number, c: any) => [number, number];
+    readonly __wasm_bindgen_func_elem_7058_14: (a: number, b: number, c: any) => [number, number];
+    readonly __wasm_bindgen_func_elem_7197: (a: number, b: number, c: any) => [number, number];
+    readonly __wasm_bindgen_func_elem_7198: (a: number, b: number, c: any, d: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

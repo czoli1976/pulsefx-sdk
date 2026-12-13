@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Download the wasm attached to a GitHub Release and check SHA256SUMS.
+# Every non-comment line is fetched by file name and written to its path,
+# including build/pulsefx-full/pulsefx_full.wasm.
 # This script does not create the repository or the release.
 #
 # Default (owner confirmed 13 Dec 2026): github.com/czoli1976/pulsefx-sdk

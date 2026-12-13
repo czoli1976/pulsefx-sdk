@@ -10,7 +10,7 @@ Nothing in this file creates a repository, tag, or release. The owner does that.
 
 ## What a fresh clone needs
 
-1. The three runtime wasm files, checked against `SHA256SUMS`.
+1. The four release wasm files, checked against `SHA256SUMS`.
 2. `./fetch-assets.sh`, which downloads ONNX weights and runs `scripts/convert-models.sh` (NNEF). That step needs rustc >= 1.91.
 3. `./run.sh`, then http://localhost:8735/samples/playground/ .
 
@@ -37,12 +37,13 @@ Override with `PULSEFX_RELEASE_BASE` or pass another version as the first argume
 - `sdk/pulsefx-audio/pulsefx_audio.wasm`
 - `sdk/pulsefx-video/pulsefx_video_face.wasm`
 - `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm`
+- `build/pulsefx-full/pulsefx_full.wasm`
 - `sdk/pulsefx-video/pkg/pulsefx_video.js`
-- `SHA256SUMS` (the three wasm files only; comment lines are not downloaded)
+- `SHA256SUMS` (one line per installed wasm; comment lines are not downloaded)
 - `pulsefx-sdk-source.tar.gz` (git archive of the tag, including committed weights)
 - `samples/playground/weights/**/*.nnef.tgz` (produced by `fetch-assets.sh`, not committed)
 
-`build/pulsefx-full/pulsefx_full.wasm` is built and its sha256 is stored in `sdk/pulsefx-video/pkg/BUILD.json`. It is **not** uploaded. The runtime does not load it. See the decision below.
+The page loads the three separate modules. `pulsefx_full.wasm` is still uploaded. There is one face module. The relaxed-simd audio build is not installed: wasm-opt 108 cannot parse it, and `scripts/build-wasm.sh` deletes that output.
 
 Wasm bytes are not committed. After any Tract rebuild, rerun `node scripts/write-build-records.mjs`. That rewrites `SHA256SUMS`, both manifest hashes, and `pkg/BUILD.json` from the files on disk. It does not change Tract pins or pixel-lab sources.
 
@@ -95,11 +96,9 @@ Do not publish from this branch.
 
 `test.yml` runs `./test.sh` with no wasm build. The two FFT Istft tests skip when `pulsefx_video_face.wasm` is absent, so a clean checkout can pass.
 
-## Owner decision still open
+## Release assets decided
 
-Should `pulsefx_full.wasm` be a `v1.0.0-rc.1` release asset?
-
-It is produced by `scripts/build-wasm.sh` (segmenter and the audio ABI in one module). The page loads the three separate modules, not this one. `SHA256SUMS` omits it so `fetch-release-wasm.sh` does not ask for a file the release does not upload. Its size and sha256 are in `pkg/BUILD.json` after a build. Adding it means uploading it from `release.yml` and adding a non-comment line to `SHA256SUMS` inside `scripts/write-build-records.mjs`.
+On 13 Dec 2026 the owner decided that every wasm module this build installs is a `v1.0.0-rc.1` release asset: `pulsefx_audio.wasm`, `pulsefx_video_face.wasm`, `pulsefx_video_bg.wasm`, and `pulsefx_full.wasm`. `release.yml` uploads them. `SHA256SUMS` lists them as non-comment lines. `pkg/BUILD.json` marks each `releaseAsset: true`. No second face-module wasm is produced.
 
 ## Release notes for v1.0.0-rc.1
 
@@ -111,7 +110,7 @@ Video: person segmentation and matting. The default model is RVM fp16 (`rvm`). `
 
 Audio: noise suppression. The default is DeepFilterNet3 at 48 kHz (`dfn3-48k`). FastEnhancer Tiny and Base, GTCRN, DTLN, DPDFNet, and UL-UNAS stay selectable. The voice gate is not selectable. Light models use execution `auto`. Heavy models use `worker`.
 
-Three wasm modules ship as release assets: `pulsefx_audio.wasm`, `pulsefx_video_face.wasm`, and `pulsefx_video_bg.wasm`. A combined `pulsefx_full.wasm` is built and recorded, and is not a release asset unless the owner adds it.
+Four wasm modules ship as release assets: `pulsefx_audio.wasm`, `pulsefx_video_face.wasm`, `pulsefx_video_bg.wasm`, and `pulsefx_full.wasm`. The page loads the three separate modules. No second face-module wasm ships.
 
 Model weights ship, including FastEnhancer, UL-UNAS, DPDFNet, and the Silero VAD file. The Silero file is unused by this API. RVM weights are GPL-3.0; the licence text is next to the weight. Mezon-NS weights, the Vonage selfie segmenter, and the private call clips are not included.
 

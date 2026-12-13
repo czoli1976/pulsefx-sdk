@@ -34,7 +34,7 @@ Open http://localhost:8735/samples/playground/ . The clone URL is the planned pu
 | `sdk/pulsefx-audio/pulsefx_audio.wasm` | Tract CPU runtime for audio, including pulsed DeepFilterNet3. Loads NNEF only. Release asset. |
 | `sdk/pulsefx-video/pulsefx_video_face.wasm` | Tract CPU runtime for face landmarks. Loads NNEF only. Release asset. |
 | `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm` | GPU person segmenter (`pulsefx_video.js` loads it). NNEF for fixed models; ONNX remains for RVM. Release asset. |
-| `build/pulsefx-full/pulsefx_full.wasm` | Segmenter plus the audio ABI, linked once. Built and recorded in `pkg/BUILD.json`. Not a release asset until the owner says so. |
+| `build/pulsefx-full/pulsefx_full.wasm` | Segmenter plus the audio ABI, linked once. Release asset. The page still loads the three separate modules. |
 
 The segmenter and `pulsefx_full.wasm` are wasm-opt'd before wasm-bindgen: binaryen 108 run afterwards exports the funcref table as `__wbindgen_externrefs`, and the glue then throws in `table.set`.
 

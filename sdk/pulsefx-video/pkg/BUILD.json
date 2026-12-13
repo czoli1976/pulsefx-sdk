@@ -30,7 +30,7 @@
       "bytes": 18382688,
       "sha256": "19965eb2d172cf6a8d37171171d9a0b201946be7d21c307c62726656b9c3f946",
       "path": "build/pulsefx-full/pulsefx_full.wasm",
-      "releaseAsset": false
+      "releaseAsset": true
     }
   }
 }
