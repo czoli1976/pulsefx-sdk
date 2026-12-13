@@ -47,6 +47,7 @@ jobs:
             sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm
             build/pulsefx-full/pulsefx_full.wasm
             sdk/pulsefx-video/pkg/pulsefx_video.js
+            build/pulsefx-full/pulsefx_full.js
             SHA256SUMS
             pulsefx-sdk-source.tar.gz
             samples/playground/weights/**/*.nnef.tgz

@@ -6,7 +6,7 @@
   "note": "Checkout matches the pin, then scripts/patch-pixel-lab-nnef.py edits pixel-lab in the build tree. That patch is not committed upstream.",
   "rustc": "1.100.1 (20ddd0171 2026-11-25)",
   "wasmOpt": "108",
-  "builtAt": "2026-12-13T18:24:54.763Z",
+  "builtAt": "2026-12-13T20:21:24.247Z",
   "modules": {
     "pulsefx_audio.wasm": {
       "bytes": 12816882,
@@ -30,6 +30,18 @@
       "bytes": 18404557,
       "sha256": "4ccf04e12a940784224276243a68b9372ba01e7cf21e20166b04baaef7db7b04",
       "path": "build/pulsefx-full/pulsefx_full.wasm",
+      "releaseAsset": true
+    },
+    "pulsefx_video.js": {
+      "bytes": 62248,
+      "sha256": "51c1dd006225ba2e0633b6a045f87b092d6c4a8ad2fefe1810c9449b97da889a",
+      "path": "sdk/pulsefx-video/pkg/pulsefx_video.js",
+      "releaseAsset": true
+    },
+    "pulsefx_full.js": {
+      "bytes": 66197,
+      "sha256": "3dd154aa4c0da689e2663c3f0a9d7aed32f2e7e8c9c277b067f28d9dd85c519b",
+      "path": "build/pulsefx-full/pulsefx_full.js",
       "releaseAsset": true
     }
   }

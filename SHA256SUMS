@@ -1,7 +1,10 @@
 # sha256  path  version=1.0.0-rc.1 tract=5e7bd47d95a8801ee8980b65453e83b9cc77a936 rustc=1.100.1 (20ddd0171 2026-11-25) wasm-opt=108
 # Release assets for v1.0.0-rc.1. fetch-release-wasm.sh downloads every non-comment line.
+# Four wasm modules, plus wasm-bindgen JS glue. Audio and face are C ABI and have no JS glue.
 # The page loads the three separate modules. pulsefx_full.wasm is a release asset too.
 568e622b565bd611cb86b401e40d2d19d424e220af1645df562ed60831e0762d  sdk/pulsefx-audio/pulsefx_audio.wasm
 e5bb7fdc349efa79ec321db29ea421ebd8d29f36f9f0140dd5df7f48cfd9a1b9  sdk/pulsefx-video/pulsefx_video_face.wasm
 150ff91a043e2f24b5a11bca59c5571e1c3ef285b6205a1c49f6340262817d73  sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm
 4ccf04e12a940784224276243a68b9372ba01e7cf21e20166b04baaef7db7b04  build/pulsefx-full/pulsefx_full.wasm
+51c1dd006225ba2e0633b6a045f87b092d6c4a8ad2fefe1810c9449b97da889a  sdk/pulsefx-video/pkg/pulsefx_video.js
+3dd154aa4c0da689e2663c3f0a9d7aed32f2e7e8c9c277b067f28d9dd85c519b  build/pulsefx-full/pulsefx_full.js

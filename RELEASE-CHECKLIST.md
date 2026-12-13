@@ -38,8 +38,9 @@ Override with `PULSEFX_RELEASE_BASE` or pass another version as the first argume
 - `sdk/pulsefx-video/pulsefx_video_face.wasm`
 - `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm`
 - `build/pulsefx-full/pulsefx_full.wasm`
-- `sdk/pulsefx-video/pkg/pulsefx_video.js`
-- `SHA256SUMS` (one line per installed wasm; comment lines are not downloaded)
+- `sdk/pulsefx-video/pkg/pulsefx_video.js` (wasm-bindgen glue for the background module)
+- `build/pulsefx-full/pulsefx_full.js` (wasm-bindgen glue for the combined module)
+- `SHA256SUMS` (one line per wasm and JS glue file; comment lines are not downloaded; audio and face are C ABI and have no JS glue)
 - `pulsefx-sdk-source.tar.gz` (git archive of the tag, including committed weights)
 - `samples/playground/weights/**/*.nnef.tgz` (produced by `fetch-assets.sh`, not committed)
 
@@ -98,7 +99,7 @@ Do not publish from this branch.
 
 ## Release assets decided
 
-On 13 Dec 2026 the owner decided that every wasm module this build installs is a `v1.0.0-rc.1` release asset: `pulsefx_audio.wasm`, `pulsefx_video_face.wasm`, `pulsefx_video_bg.wasm`, and `pulsefx_full.wasm`. `release.yml` uploads them. `SHA256SUMS` lists them as non-comment lines. `pkg/BUILD.json` marks each `releaseAsset: true`. No second face-module wasm is produced.
+On 13 Dec 2026 the owner decided that every wasm module this build installs is a `v1.0.0-rc.1` release asset: `pulsefx_audio.wasm`, `pulsefx_video_face.wasm`, `pulsefx_video_bg.wasm`, and `pulsefx_full.wasm`. `release.yml` uploads them. `SHA256SUMS` lists them as non-comment lines, and also lists the wasm-bindgen glue `pulsefx_video.js` and `pulsefx_full.js`. Audio and face have no JS glue. `pkg/BUILD.json` marks each wasm `releaseAsset: true`. No second face-module wasm is produced.
 
 ## Release notes for v1.0.0-rc.1
 

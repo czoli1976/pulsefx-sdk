@@ -3,11 +3,12 @@
 //
 //   node scripts/write-build-records.mjs
 //
-// SHA256SUMS lists every wasm module the build installs. release.yml uploads
-// those files, and fetch-release-wasm.sh downloads every non-comment line.
-// The page loads the three separate modules. pulsefx_full.wasm is a release
-// asset as well. A relaxed-simd audio file is listed only when wasm-opt
-// installed it. This build has no second face-module wasm.
+// SHA256SUMS lists every wasm module the build installs, plus the wasm-bindgen
+// JS glue for the modules that have it. release.yml uploads those files, and
+// fetch-release-wasm.sh downloads every non-comment line. Audio and face are
+// C ABI and have no JS glue. The page loads the three separate modules.
+// pulsefx_full.wasm is a release asset as well. A relaxed-simd audio file is
+// listed only when wasm-opt installed it. This build has no second face-module wasm.
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {existsSync, mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
@@ -25,6 +26,11 @@ const release = [
 // Installed only when wasm-opt accepts the module. Not a second face wasm.
 const optionalRelease = [
   ['pulsefx_audio+relaxed-simd.wasm', 'build/relaxed/pulsefx_audio.wasm'],
+];
+// wasm-bindgen glue. Audio and face have none.
+const glueRelease = [
+  ['pulsefx_video.js', 'sdk/pulsefx-video/pkg/pulsefx_video.js'],
+  ['pulsefx_full.js', 'build/pulsefx-full/pulsefx_full.js'],
 ];
 
 function sha256(path) {
@@ -74,10 +80,19 @@ for (const [name, rel] of optionalRelease) {
   const row = describe(name, rel);
   if (row) modules.push(row);
 }
+for (const [name, rel] of glueRelease) {
+  const row = describe(name, rel);
+  if (!row) {
+    console.error(`error: missing JS glue ${rel}. Run scripts/build-wasm.sh first.`);
+    process.exit(1);
+  }
+  modules.push(row);
+}
 
 const header = [
   `# sha256  path  version=${VERSION} tract=${tractCommit} rustc=${rustc} wasm-opt=${wasmOpt}`,
   '# Release assets for v1.0.0-rc.1. fetch-release-wasm.sh downloads every non-comment line.',
+  '# Four wasm modules, plus wasm-bindgen JS glue. Audio and face are C ABI and have no JS glue.',
   '# The page loads the three separate modules. pulsefx_full.wasm is a release asset too.',
 ];
 const sums = `${header.join('\n')}\n${modules.filter(m => m.releaseAsset).map(m => `${m.sha256}  ${m.path}`).join('\n')}\n`;
