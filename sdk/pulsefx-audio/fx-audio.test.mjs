@@ -11,11 +11,14 @@ import {normalizeManifest, listAudioModels} from './manifest.mjs';
 
 const run = (p, x, q = 128) => { const y = new Float32Array(x.length); for (let o = 0; o < x.length; o += q) p.process(x.subarray(o, o + q), y.subarray(o, o + q)); return y; };
 const sine = (n, f, a = 0.5) => Float32Array.from({length: n}, (_, i) => a * Math.sin(2 * Math.PI * f * i / 48000));
-const tractHost = async () => (await import('./tools/node-loader.mjs')).tract();   // the audio worker's tract-host.mjs on fx_tract_wasm.wasm
+const faceWasm = new URL('../pulsefx-video/pulsefx_video_face.wasm', import.meta.url);
+const haveFaceWasm = fs.existsSync(faceWasm);
+const skipNoFaceWasm = !haveFaceWasm && 'pulsefx_video_face.wasm is not in the tree (run scripts/build-wasm.sh or scripts/fetch-release-wasm.sh)';
+const tractHost = async () => (await import('./tools/node-loader.mjs')).tract();   // the audio worker's tract-host.mjs on the face wasm
 const RESEARCH = process.env.PULSEFX_RESEARCH_DIR ? process.env.PULSEFX_RESEARCH_DIR.replace(/\/?$/, '/') : '';
 const haveResearch = !!RESEARCH && fs.existsSync(RESEARCH + 'work/gtcrn_enh_gtcrn_simple_cpu.wav');
 
-test('FFT: rfft matches a direct DFT and Tract Istft (rect window, hop n) inverts it', async () => {
+test('FFT: rfft matches a direct DFT and Tract Istft (rect window, hop n) inverts it', {skip: skipNoFaceWasm}, async () => {
   const n = 64, f = new FFT(n), x = Float32Array.from({length: n}, (_, i) => Math.sin(i * 0.3) + 0.2 * Math.cos(i * 1.7) + (i % 5) * 0.01);
   const X = f.rfft(x, new Float32Array(n + 2));
   for (const k of [0, 3, 17, 32]) { let re = 0, im = 0; for (let t = 0; t < n; t++) { re += x[t] * Math.cos(2 * Math.PI * k * t / n); im -= x[t] * Math.sin(2 * Math.PI * k * t / n); }
@@ -291,7 +294,7 @@ test('worklet extra delay (A/V match): slides in and out without a click, fail-o
 });
 
 // ---------------- mixed-radix FFT, model look-ahead (lag), manifest gate, lazy/disabled models ----------------
-test('FFT: mixed-radix sizes 320 and 960 (DPDFNet, DeepFilterNet) match a direct DFT and round-trip through Tract Istft', async () => {
+test('FFT: mixed-radix sizes 320 and 960 (DPDFNet, DeepFilterNet) match a direct DFT and round-trip through Tract Istft', {skip: skipNoFaceWasm}, async () => {
   for (const n of [320, 960]) {
     const f = new FFT(n), x = Float32Array.from({length: n}, (_, i) => Math.sin(i * 0.37) + 0.3 * Math.cos(i * i * 0.001) + (i % 7) * 0.01);
     const X = f.rfft(x, new Float32Array(n + 2));
@@ -513,12 +516,10 @@ function countHeap(fn) {
   return {f, a};
 }
 
-test('warmed Tract hop allocates no JS heap buffers', async () => {
+test('warmed Tract hop allocates no JS heap buffers', {skip: !(haveFaceWasm && fs.existsSync(new URL('../../samples/playground/weights/audio/gtcrn_simple.nnef.tgz', import.meta.url))) && 'pulsefx_video_face.wasm or gtcrn_simple.nnef.tgz is not in the tree'}, async () => {
   const {loadTractHost} = await import('./tract-host.mjs');
   const {normalizeManifest} = await import('./manifest.mjs');
   const proto = new URL('../../samples/playground/', import.meta.url);
-  const faceWasm = new URL('../pulsefx-video/pulsefx_video_face.wasm', import.meta.url);
-  if (!fs.existsSync(faceWasm)) return; // clean clone: run scripts/fetch-release-wasm.sh or scripts/build-wasm.sh
   const host = await loadTractHost(fs.readFileSync(faceWasm));
   assert.equal(typeof host.exports.fx_bind_input, 'function', 'pulsefx_video_face.wasm is missing the bound-slot ABI (rebuild it)');
   const man = normalizeManifest(JSON.parse(fs.readFileSync(new URL('./models.json', import.meta.url))));

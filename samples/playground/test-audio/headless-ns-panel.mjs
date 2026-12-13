@@ -50,7 +50,7 @@ await page.waitForFunction(() => window.__fxAudio.fx && window.__fxAudio.outTrac
 await sleep(4000);
 result.afterStart = await snap();
 
-// Switch to another light model and watch the pill, then the active id.
+// Switch to FastEnhancer Base, which stays selectable, and watch the pill, then the active id.
 const target = 'fastenhancer-b-48k';
 await page.select('#fxaModel', target);
 const pillDuring = [];

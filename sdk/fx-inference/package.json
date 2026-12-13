@@ -1,0 +1,24 @@
+{
+  "name": "fx-inference",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "type": "module",
+  "description": "PulseFX segmentation manifest and model selection. The directory stays fx-inference so existing relative imports keep working. Not published yet.",
+  "license": "Apache-2.0",
+  "exports": {
+    "./models.json": "./models.json",
+    "./models.mjs": "./models.mjs",
+    "./model-select.mjs": "./model-select.mjs",
+    "./*": "./*"
+  },
+  "files": [
+    "*.mjs",
+    "!*.test.mjs",
+    "models.json",
+    "MANIFEST.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
+  }
+}

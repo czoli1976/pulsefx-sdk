@@ -9,7 +9,7 @@ From the repository root:
 ./run.sh
 ```
 
-Open http://localhost:8735/samples/playground/ in Chrome or Edge with WebGPU. The default video model is RVM fp16. The default noise-suppression model is FastEnhancer Tiny. The voice gate is off. RVM edge refine is off.
+Open http://localhost:8735/samples/playground/ in Chrome or Edge with WebGPU. The default video model is RVM fp16. The default noise-suppression model is DeepFilterNet3 (`dfn3-48k`). RVM edge refine is off. The voice gate is not in this release.
 
 One audio clip ships in the tree: `audio-samples/noisy-speech-48k.wav` (LibriVox, public domain speech). Other mixes described in `audio-samples/README.md` are optional local rebuilds and are not listed in `samples.json`.
 

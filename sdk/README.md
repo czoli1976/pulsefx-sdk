@@ -1,6 +1,6 @@
 # PulseFX SDK
 
-Browser compositor for head-locked effects, built from the PixelLab compositor in [sonos/tract](https://github.com/sonos/tract/tree/main/examples/pixel-lab/web/site) (MIT OR Apache-2.0). PixelLab sources are in `vendor/pixellab/`.
+Browser compositor for head-locked effects. The upstream compositor example lives in [sonos/tract](https://github.com/sonos/tract/tree/main/examples/pixel-lab/web/site) (MIT OR Apache-2.0) and is credited in the repository NOTICE. Unmodified sources are in `vendor/pixellab/`.
 
 ## Inference
 
@@ -21,7 +21,7 @@ GRU/LSTM audio models stay on wasm even when inference resolved to webgpu. DPDFN
 
 ## Blur strength
 
-`backgroundBlur` takes `'low'`, `'high'`, or a finite sigma in full-resolution pixels. The numeric range is **20–48**, the PixelLab low and high presets. Details, the sample, and the clamp rules are in [docs/blur-strength.md](docs/blur-strength.md).
+`backgroundBlur` takes `'low'`, `'high'`, or a finite sigma in full-resolution pixels. The numeric range is **20–48**, the PulseFX compositor low and high presets. Details, the sample, and the clamp rules are in [docs/blur-strength.md](docs/blur-strength.md).
 
 ```js
 import { createPipeline, BLUR_SIGMA_RANGE } from './pulsefx-compositor/pipeline.mjs';
@@ -55,7 +55,7 @@ node --test pulsefx-core/*.test.mjs pulsefx-compositor/*.test.mjs fx-inference/*
 
 ## pulsefx-audio
 
-Supported noise-suppression models, all through tract: DeepFilterNet3 (48 kHz, 10 ms hop), GTCRN (16 kHz, 16 ms hop, with the GRU reset fix), UL-UNAS (16 kHz, 16 ms hop), DTLN (16 kHz, 8 ms hop), and DPDFNet (Ceva), all eight published variants, hop 10 ms, window 20 ms, algorithmic latency 60 ms. FastEnhancer Tiny (`fastenhancer-t-48k`) is the default noise-suppression model. The weights licence is not stated; see MODEL-LICENCES.md.
+Supported noise-suppression models, all through tract: DeepFilterNet3 (48 kHz, 10 ms hop), GTCRN (16 kHz, 16 ms hop, with the GRU reset fix), UL-UNAS (16 kHz, 16 ms hop), DTLN (16 kHz, 8 ms hop), and DPDFNet (Ceva), all eight published variants, hop 10 ms, window 20 ms, algorithmic latency 60 ms. DeepFilterNet3 (`dfn3-48k`) is the default noise-suppression model. FastEnhancer Tiny and Base are selectable; their weights licence is not stated (see MODEL-LICENCES.md).
 
 > **High-end machines only.** `dpdfnet4`, `dpdfnet8`, `dpdfnet8-8khz` and all 48 kHz models (`dpdfnet2-48khz-hr`, `dpdfnet8-48khz-hr`) need a lot more CPU than the standard models. On our test box (shared Intel Xeon VM, tract WebAssembly SIMD, Node/V8, per 10 ms audio hop) they used 39–63% of the hop budget, and `dpdfnet8-48khz-hr` used **90–97%** (median; occasionally over 100%). That leaves almost nothing for video inference, resampling and the browser, so on ordinary laptops and phones they can drop audio. Start with `dpdfnet2` (26–28%) or `dpdfnet-baseline` (11–12%). Use `fx.audio.benchmark()` to check your hardware and watch `getStats().audio.deadlineMisses`. Timings are not browser measurements; yours will differ.
 
@@ -118,12 +118,12 @@ No browser run yet. Tone tests only, no listening test. The effect on model qual
 
 ## Layout
 
-- `pulsefx-compositor/` — pass planning, PixelLab pairing and mask-hold, WGSL, and GLSL generated from the render shaders. The logo overlay lives in `pulsefx-compositor/`.
+- `pulsefx-compositor/` — pass planning, the PulseFX compositor pairing and mask-hold, WGSL, and GLSL generated from the render shaders. The logo overlay lives in `pulsefx-compositor/`.
 - `pulsefx-core/` — frame pump, frame rate, Firefox completion poll, cooperative-matrix detection, video restart, worker startup. See [COMPATIBILITY.md](COMPATIBILITY.md).
-- `fx-inference/` — the PixelLab model catalog and the MediaPipe face mesh used as a temporary landmark source.
-- `vendor/pixellab/` — unmodified PixelLab sources.
+- `fx-inference/` — the PulseFX compositor model catalog and the MediaPipe face mesh used as a temporary landmark source.
+- `vendor/pixellab/` — unmodified the PulseFX compositor sources.
 
-Frame submission, once the compositor draws, keeps PixelLab's limit unchanged: `MAX_GPU_FRAMES` is 3, a new camera frame is dropped instead of queued, completion is `queue.onSubmittedWorkDone` with the Firefox poll, and `requestVideoFrameCallback` still dedupes with `isNewSourceFrame`. That policy is not extended here.
+Frame submission, once the compositor draws, keeps the PulseFX compositor's limit unchanged: `MAX_GPU_FRAMES` is 3, a new camera frame is dropped instead of queued, completion is `queue.onSubmittedWorkDone` with the Firefox poll, and `requestVideoFrameCallback` still dedupes with `isNewSourceFrame`. That policy is not extended here.
 
 ## Roadmap
 
@@ -131,7 +131,7 @@ Proven first. Tract is the only inference runtime. `inference.backend: 'auto'` i
 
 ### Phase 1 — video core and the demo
 
-Goal: a camera or recorded frame, tract inference for the face and the selfie mask on WASM SIMD or WebGPU, and the PixelLab compositor features that are already specified: blur, solid colour, image and video backgrounds, mask refinement, temporal mask hold, motion warp, and frame pairing. Added 28 Nov: a logo overlay as a built-in final pass, toggled with `fx.video.setEnabled('overlay', boolean)` on the same `passes` map as the other pass toggles, with no pipeline rebuild and no frame gap. The overlay implementation is in `pulsefx-compositor/`. Include the browser workarounds (Firefox completion probe, Chrome worker bootstrap, Chrome video `src` handling) and `getStats` for sync and latency. The demo page is part of this phase.
+Goal: a camera or recorded frame, tract inference for the face and the selfie mask on WASM SIMD or WebGPU, and the PulseFX compositor features that are already specified: blur, solid colour, image and video backgrounds, mask refinement, temporal mask hold, motion warp, and frame pairing. Added 28 Nov: a logo overlay as a built-in final pass, toggled with `fx.video.setEnabled('overlay', boolean)` on the same `passes` map as the other pass toggles, with no pipeline rebuild and no frame gap. The overlay implementation is in `pulsefx-compositor/`. Include the browser workarounds (Firefox completion probe, Chrome worker bootstrap, Chrome video `src` handling) and `getStats` for sync and latency. The demo page is part of this phase.
 
 Exit: the demo shows those background modes with a real mask, effects off is raw and uncounted, effects on does not present a raw frame, and the unit tests stay green.
 
@@ -152,12 +152,12 @@ Exit: the public resample API is unchanged, the custom FIR is selected only insi
 Deferred, not deleted from the tree if code already exists:
 
 - WebNN, via tract only, after it ships stable in browsers. Until then, WASM SIMD and WebGPU.
-- WebGL2 coverage beyond the best-effort session (motion warp and the rest of the PixelLab pass set).
+- WebGL2 coverage beyond the best-effort session (motion warp and the rest of the PulseFX compositor pass set).
 - fx-adapters (LiveKit, Vonage, Twilio).
 - pulsefx-audio extras: AEC and AGC models. Chrome's neural residual echo estimator (ML-REE, TFLite inside AEC3, default-on in desktop Google Chrome 154, September 2026) is internal-only, with no web API, constraint, or stats, and unlicensed weights, so pulsefx-audio cannot reuse it. Echo cancellation stays with the browser AEC.
 - FastEnhancer Tiny and Base are supported. The weights licence is not stated; see the repo MODEL-LICENCES.md.
 - Captioning and translation.
 - On-device benchmark and automatic model-size selection.
-- Back-pressure extensions beyond PixelLab’s three-frame drop. There is no pressure state machine, pressure event, or auto-downgrade.
+- Back-pressure extensions beyond the PulseFX compositor's three-frame drop. There is no pressure state machine, pressure event, or auto-downgrade.
 - Turning subgroup matrices on by default. They stay opt-in.
 - Future upstream proposal to sonos/tract: inverse STFT with overlap-add op. Future item, not immediate work. Tract already has forward FFT, streaming forward STFT (it pulsifies), and inverse FFT via the core Fft op's inverse flag (rustfft 6.4.1, wasm_simd). It has no ISTFT op (ONNX defines none; tract fails with `Unimplemented(ISTFT)`), no overlap-add primitive with hop-size stitching, and no Vorbis or square-root Hann window generators, so pulsefx-audio supplies ISTFT, overlap-add, and those windows in its Rust glue today. Overlap-add can be composed in-graph from inverse Fft plus `ConvTranspose(stride=hop)`, as tract's voicechat example does. The proposed op would build on the Fft inverse flag, be pulsable, and take window, hop, and length parameters mirroring Stft. Per the owner's standing rule, there are no pull requests or pushes to sonos/tract for now.

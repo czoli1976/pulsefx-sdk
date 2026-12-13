@@ -12,7 +12,7 @@
   <a class="skip" href="#content">Skip to content</a>
   
 <aside class="draft-banner" role="note">
-  <p><strong>PulseFX SDK 1.0.0.</strong> Tract is the inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
+  <p><strong>PulseFX SDK 1.0.0-rc.1.</strong> Tract is the inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
 </aside>
 
   <header class="top">
@@ -29,7 +29,7 @@
     </nav>
   </header>
   <div class="docs-layout" id="content"><aside class="docs-side" aria-label="Docs"><h2>Documentation</h2><a href="../docs/index.html">Docs home</a><a href="../docs/getting-started.html">Getting started</a><a href="../docs/video.html" aria-current="page">Video API</a><a href="../docs/audio.html">Audio API</a><a href="../docs/prop-packs.html">Prop packs</a><a href="../docs/models.html">Model catalogue</a><a href="../docs/hosting.html">Hosting and CDN</a><a href="../docs/browsers.html">Browser support</a></aside><div class="docs-body"><h1>Video API</h1>
-<p class="lede"><code>createVideoEffects</code> is the public entry in <code>pulsefx-video/index.mjs</code>. It is a track-in / track-out wrapper around PixelLab’s compositor and tract-wgpu segmenter. PixelLab sources were adapted only as listed in <code>sdk/pulsefx-video/PIXELLAB-CHANGES.md</code>.</p>
+<p class="lede"><code>createVideoEffects</code> is the public entry in <code>pulsefx-video/index.mjs</code>. It is a track-in / track-out wrapper around the PulseFX compositor and tract-wgpu segmenter. Upstream compositor sources were adapted only as listed in <code>sdk/pulsefx-video/PIXELLAB-CHANGES.md</code>.</p>
 
 <h2>Create</h2>
 <pre><code>import {createVideoEffects, videoEffectsSupport} from '/pulsefx-video/index.mjs';
@@ -47,7 +47,7 @@ const fx = await createVideoEffects({
   motion: false,
   harmonize: false,
   f16: false, sharedDevice, cooperative: false,
-  switchable: true,               // default; set false for PixelLab’s zero-copy path (setModel then throws)
+  switchable: true,               // default; set false for the zero-copy path (setModel then throws)
   frameRate: 30,
   logLevel, onEvent, canvas,
   face: {landmarker: 'fast'},     // or 'accurate'; optional urls override FACE_ASSETS
@@ -76,23 +76,23 @@ const fx = await createVideoEffects({
     <tr><td><code>fx.buildInfo()</code></td><td><code>{sdk, sdkCommit, tract, tractCommit}</code> from <code>pkg/BUILD.json</code>.</td></tr>
   </tbody>
 </table></div>
-<p><code>onEvent</code> receives <code>download</code>, <code>status</code>, <code>mask</code>, <code>composite</code>, <code>fatal</code>, and, during a switch, <code>{type: 'model', phase: 'switching'|'switched', modelId, from}</code> or <code>{type: 'error', phase: 'switch', …}</code>. Prop events: <code>proptracking</code>, <code>properror</code>, <code>facemodel</code>. When the tab becomes visible again, stats counters restart and <code>liveSince</code> moves (PixelLab’s <code>visibilitychange</code> behaviour).</p>
+<p><code>onEvent</code> receives <code>download</code>, <code>status</code>, <code>mask</code>, <code>composite</code>, <code>fatal</code>, and, during a switch, <code>{type: 'model', phase: 'switching'|'switched', modelId, from}</code> or <code>{type: 'error', phase: 'switch', …}</code>. Prop events: <code>proptracking</code>, <code>properror</code>, <code>facemodel</code>. When the tab becomes visible again, stats counters restart and <code>liveSince</code> moves (the compositor's <code>visibilitychange</code> behaviour).</p>
 
 <h2>Live <code>setModel</code></h2>
-<p>A second, unchanged PixelLab worker loads the new model while the current one keeps producing frames. The swap happens once the new worker has produced a mask <strong>and</strong> a composited frame. The old worker is then terminated. The latest call wins: an earlier pending switch rejects with <code>AbortError</code>. A failure rejects, emits an error event, and the old model keeps running. Per-model defaults follow the new model. Background, harmonize and hold-off carry over. Stats reset. <code>f16</code>, <code>sharedDevice</code> and <code>cooperative</code> given at creation apply to the new worker too.</p>
-<p>An <code>OffscreenCanvas</code> can be transferred to only one worker, so with <code>switchable: true</code> (the default) each worker draws into its own canvas and the output canvas copies the active one with one 2D <code>drawImage</code> per composited frame. <code>createVideoEffects({switchable: false})</code> keeps PixelLab’s exact zero-copy path and <code>setModel</code> throws. <strong>The copy cost has not been measured on a real GPU</strong> (the build box has none).</p>
+<p>A second, unchanged segmenter worker loads the new model while the current one keeps producing frames. The swap happens once the new worker has produced a mask <strong>and</strong> a composited frame. The old worker is then terminated. The latest call wins: an earlier pending switch rejects with <code>AbortError</code>. A failure rejects, emits an error event, and the old model keeps running. Per-model defaults follow the new model. Background, harmonize and hold-off carry over. Stats reset. <code>f16</code>, <code>sharedDevice</code> and <code>cooperative</code> given at creation apply to the new worker too.</p>
+<p>An <code>OffscreenCanvas</code> can be transferred to only one worker, so with <code>switchable: true</code> (the default) each worker draws into its own canvas and the output canvas copies the active one with one 2D <code>drawImage</code> per composited frame. <code>createVideoEffects({switchable: false})</code> keeps the zero-copy path and <code>setModel</code> throws. <strong>The copy cost has not been measured on a real GPU</strong> (the build box has none).</p>
 <p>A camera-frame grab for the pending model is retried 3 times, 25&nbsp;ms apart; if it is still unusable the switch stays pending until the next delivered frame. A switch fails only on a real error (download, init, or a worker fatal) or after 15&nbsp;s; the old model keeps running.</p>
 
 <h2>Choosing a model and option defaults</h2>
 <p><code>model</code> may be an exact id (<code>'lp-large'</code>, <code>'rvm-fp32'</code>) or a family name (<code>'mediapipe'</code>, <code>'lp'</code>, <code>'rvm'</code>). With no <code>model</code>, the SDK keeps the previous variant while it is still offered, else <code>rvm</code> (as a family, so the precision rule applies), else the first offered. Family selection uses shape, then precision (fp16 when the adapter has <code>shader-f16</code>), then closest input size. Exact ids that are not offered for the size throw and nothing changes. Longpipe variants (<code>lp-*</code>) need <code>shader-f16</code> in tract-wgpu; without it, <code>rvm</code> resolves to <code>rvm-fp32</code>.</p>
 <ul class="compact">
-  <li><code>hold</code> (Hold uncertain mask) follows PixelLab: every model except RVM. <code>info.supportsHold</code> is false for RVM and the option is ignored.</li>
-  <li><code>refine</code> (Smooth mask edges) is a deliberate departure from PixelLab: the SDK starts it <strong>off for RVM</strong> (the matte is already precise) and on for every other model. Passing <code>refine: true</code> still works for RVM. No PixelLab file was changed for this.</li>
+  <li><code>hold</code> (Hold uncertain mask) follows the upstream default: every model except RVM. <code>info.supportsHold</code> is false for RVM and the option is ignored.</li>
+  <li><code>refine</code> (Smooth mask edges) is a deliberate departure from the upstream default: the SDK starts it <strong>off for RVM</strong> (the matte is already precise) and on for every other model. Passing <code>refine: true</code> still works for RVM. No upstream compositor file was changed for this.</li>
 </ul>
 <p>The catalogue, licences and Hugging Face URLs are on the <a href="models.html">models</a> page. <code>performance</code> in <code>models.json</code> is <code>null</code> until measured on named hardware; no estimates are stored.</p>
 
 <h2>Backends</h2>
-<p>Inference and the compositor are chosen separately (<code>sdk/pulsefx-core/BACKENDS.md</code>). <code>auto</code> probes features and may fall back; an explicit backend that is missing throws. Probes do not read a user-agent string. PixelLab’s compositor in <code>pulsefx-video</code> has <strong>no WebGL2 path</strong> — video effects need WebGPU. A WebGL2/CPU session exists under <code>pulsefx-compositor/</code> and is used by the older <code>sdk/demo</code> only; it is not the full PixelLab pass set (motion warp, temporal mask hold and mask refinement are missing there).</p>
+<p>Inference and the compositor are chosen separately (<code>sdk/pulsefx-core/BACKENDS.md</code>). <code>auto</code> probes features and may fall back; an explicit backend that is missing throws. Probes do not read a user-agent string. The PulseFX compositor in <code>pulsefx-video</code> has <strong>no WebGL2 path</strong> — video effects need WebGPU. A WebGL2/CPU session exists under <code>pulsefx-compositor/</code> and is used by the older <code>sdk/demo</code> only; it is not the full compositor pass set (motion warp, temporal mask hold and mask refinement are missing there).</p>
 <p>Subgroup matrices stay opt-in and off by default. The shipped <code>pixel-lab-web</code> <code>pkg/</code> was built before the <code>use_cooperative_matrices</code> export existed; that is harmless while the feature stays off.</p>
 
 <h2>Audio-reactive flame</h2>
@@ -113,7 +113,7 @@ fx.getStats().props.flame;       // {..., audio: true, level} after sensitivity,
 <h2>Not built</h2>
 <ul class="compact">
   <li>Behind-the-person prop occlusion, more than one face, GPU timing of the prop pass.</li>
-  <li>A WebGL2 path for PixelLab’s compositor, so video is not available without WebGPU.</li>
+  <li>A WebGL2 path for the PulseFX compositor, so video is not available without WebGPU.</li>
   <li>Real-GPU numbers for the switch copy, or for end-to-end frame time. Do not treat software-GPU (SwiftShader / lavapipe) figures as device performance.</li>
   <li>LiveKit, Vonage or Twilio adapters — the page publishes <code>fx.track</code> itself.</li>
 </ul>

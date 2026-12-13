@@ -1,3 +1,6 @@
+# GitHub Actions for the public repository github.com/czoli1976/pulsefx-sdk.
+# Origin (ckristian-zoli/fx-sdk-playground) does not run this file.
+# Do not tag or run it until the owner publishes. v1.0.0-rc.1 is a prerelease.
 name: release
 
 on:
@@ -28,11 +31,15 @@ jobs:
           node-version: '22'
       - name: unit tests
         run: ./test.sh
-      - name: source bundle without weights
+      - name: source archive
         run: |
           git archive --format=tar.gz --prefix=pulsefx-sdk/ -o pulsefx-sdk-source.tar.gz HEAD
+      # pulsefx_full.wasm is built and hashed in pkg/BUILD.json. It is not uploaded.
+      # The runtime loads the three modules below. See RELEASE-CHECKLIST.md.
       - uses: softprops/action-gh-release@v2
         with:
+          prerelease: ${{ contains(github.ref_name, '-rc') }}
+          name: PulseFX SDK ${{ github.ref_name }}
           files: |
             sdk/pulsefx-audio/pulsefx_audio.wasm
             sdk/pulsefx-video/pulsefx_video_face.wasm

@@ -1,34 +1,39 @@
 # Model weights stay out of git except the public files small enough to publish.
-# Mezon-NS weights: licence unknown. Never commit, ship, or serve.
+# Mezon-NS weights: never commit, ship, or serve.
+# Vonage selfie tflite, woman_on_video_call.mp4, wipe.webm, and Longpipe call clips stay out.
 *.onnx
-!prototype/weights/face/blaze_face_short_range.onnx
-!prototype/weights/face/face_landmark_192.onnx
-!prototype/weights/pp_humanseg_v2.onnx
-!prototype/weights/rvm_mobilenetv3_fp16.onnx
+!samples/playground/weights/face/blaze_face_short_range.onnx
+!samples/playground/weights/face/face_landmark_192.onnx
+!samples/playground/weights/pp_humanseg_v2.onnx
+!samples/playground/weights/rvm_mobilenetv3_fp16.onnx
 !samples/playground/weights/selfie_multiclass.onnx
-!prototype/weights/audio/fastenhancer_t_spec_48k.onnx
-!prototype/weights/audio/fastenhancer_b_spec_48k.onnx
-!prototype/weights/audio/gtcrn_simple.onnx
-!prototype/weights/audio/ulunas_stream_simple.onnx
-!prototype/weights/audio/silero_vad_16k_op15_sr16k.onnx
+!samples/playground/weights/audio/fastenhancer_t_spec_48k.onnx
+!samples/playground/weights/audio/fastenhancer_b_spec_48k.onnx
+!samples/playground/weights/audio/gtcrn_simple.onnx
+!samples/playground/weights/audio/ulunas_stream_simple.onnx
+!samples/playground/weights/audio/silero_vad_16k_op15_sr16k.onnx
 **/weights/local-only/
 **/mezon*.onnx
 **/*mezon*
+**/*vonage_selfie*
+**/*woman_on_video_call*
+**/*wipe.webm
+**/*longpipe*call*
 *.onnx.local
 *.nnef.tgz
 *.nnef.tgz.shapes
 
-# Large fetched or local-only media
-prototype/backgrounds/video/*.mp4
-!prototype/backgrounds/video/14380224_1280_720_24fps.mp4
-prototype/audio-samples/*.wav
-!prototype/audio-samples/noisy-speech-48k.wav
-!prototype/audio-samples/noisy-vctk-fullband-48k.wav
-!prototype/audio-samples/noisy-vctk-16k-48k.wav
-prototype/audio-samples/*.flac
-prototype/audio-samples/*.mp3
-prototype/audio-samples/src/*.wav
-prototype/audio-samples/src/*.mp3
+# Large fetched or local-only media. The playground lives in samples/playground.
+samples/playground/backgrounds/video/*.mp4
+!samples/playground/backgrounds/video/14380224_1280_720_24fps.mp4
+samples/playground/audio-samples/*.wav
+!samples/playground/audio-samples/noisy-speech-48k.wav
+!samples/playground/audio-samples/noisy-vctk-fullband-48k.wav
+!samples/playground/audio-samples/noisy-vctk-16k-48k.wav
+samples/playground/audio-samples/*.flac
+samples/playground/audio-samples/*.mp3
+samples/playground/audio-samples/src/*.wav
+samples/playground/audio-samples/src/*.mp3
 sdk/public/samples/*.mp4
 !sdk/public/samples/sample-call-720p.mp4
 !sdk/public/samples/sample-call-720p-hard.mp4
@@ -41,12 +46,21 @@ sdk/pulsefx-video/pulsefx_video_face.wasm
 sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm
 sdk/pulsefx-video/pkg/pixel_lab_web_bg.wasm
 sdk/pulsefx-video/pkg/*.wasm.part.*
+sdk/pulsefx-video/pkg/*.wasm.d.ts
+*.wasm.o3
+*.wasm.oz
 
 # Local Tract checkout used by scripts/build-wasm.sh (never commit upstream)
 third_party/
 
-# Combined module output (scripts/build-wasm.sh). Not shipped as the runtime.
+# Combined module output (scripts/build-wasm.sh). Not a release asset until the owner says so.
 build/pulsefx-full/
+build/relaxed/
+build/wasm-sizes.txt
+build/WASM-RECORDS.json
+build/*.wasm
+build/*.o3
+build/*.oz
 
 # Build caches and junk
 **/target/

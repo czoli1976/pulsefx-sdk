@@ -22,6 +22,9 @@ need wasm-bindgen
 
 rustc_ver=$(rustc --version | awk '{print $2}')
 echo "rustc $rustc_ver"
+# The tract checkout's rust-toolchain.toml selects "stable", which may not be
+# this rustc and may lack the wasm32 target. Keep one compiler for every module.
+export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-$rustc_ver}"
 python3 - << PY
 import sys
 parts = [int(x) for x in "${rustc_ver}".split(".")[:2]]
@@ -68,8 +71,8 @@ optimise() {
   local before after3 afterz choice
   before=$(bytes "$src")
   record "cargo  $label  $before"
-  wasm-opt -O3 "${CPU_FEATURES[@]}" "${extra[@]}" --strip-debug --strip-producers "$src" -o "$dest.o3"
-  wasm-opt -Oz "${CPU_FEATURES[@]}" "${extra[@]}" --strip-debug --strip-producers "$src" -o "$dest.oz"
+  wasm-opt -O3 "${CPU_FEATURES[@]}" "${extra[@]}" --strip-debug --strip-producers "$src" -o "$dest.o3" || return 1
+  wasm-opt -Oz "${CPU_FEATURES[@]}" "${extra[@]}" --strip-debug --strip-producers "$src" -o "$dest.oz" || return 1
   after3=$(bytes "$dest.o3")
   afterz=$(bytes "$dest.oz")
   record "opt-O3 $label  $after3"
@@ -140,17 +143,9 @@ PY
 record "bindgen pulsefx_full  $(bytes "$FULL_DIR/pulsefx_full.wasm")"
 rm -f "$FULL_DIR/pulsefx_full.pre.wasm" "$FULL_DIR/pulsefx_full.d.ts" "$FULL_DIR/pulsefx_full_bg.wasm.d.ts"
 
-{
-  echo "# sha256  bytes  path  tract=$TRACT_COMMIT rustc=$(rustc --version)"
-  files=(
-    "$ROOT/sdk/pulsefx-audio/pulsefx_audio.wasm"
-    "$ROOT/sdk/pulsefx-video/pulsefx_video_face.wasm"
-    "$ROOT/sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm"
-    "$FULL_DIR/pulsefx_full.wasm"
-  )
-  if [[ -f "$RELAXED_DIR/pulsefx_audio.wasm" ]]; then files+=("$RELAXED_DIR/pulsefx_audio.wasm"); fi
-  sha256sum "${files[@]}" | sed "s|$ROOT/||"
-} | tee "$SUMS"
+# Checksums, manifest hashes and pkg/BUILD.json. Rerun this alone after a later
+# Tract rebuild: node scripts/write-build-records.mjs
+TRACT_COMMIT="$TRACT_COMMIT" TRACT_DIR="$TRACT_DIR" node "$ROOT/scripts/write-build-records.mjs" | tee -a "$SIZELOG"
 echo "wasm-bindgen $(wasm-bindgen --version)"
 echo "wrote $SUMS"
 echo "sizes in $SIZELOG"

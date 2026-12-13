@@ -1,10 +1,10 @@
-# pulsefx-video: PixelLab's compositor and segmenter as the SDK's video effects
+# pulsefx-video: the PulseFX compositor and segmenter as the SDK's video effects
 
-Everything here except `video-effects.mjs` is PixelLab's code (sonos/tract `examples/pixel-lab/web/site`, MIT OR Apache-2.0),
+Everything here except `video-effects.mjs` is the upstream compositor (see NOTICE) (sonos/tract `examples/pixel-lab/web/site`, MIT OR Apache-2.0),
 copied from `vendor/pixellab/`. Nothing was rewritten; every adaptation is listed in [PIXELLAB-CHANGES.md](PIXELLAB-CHANGES.md)
 and recorded line by line in `adaptations/*.diff` (`pulsefx-video.test.mjs` fails on any unlisted change).
 
-`video-effects.mjs` is the track-in/track-out wrapper: it is PixelLab `main.js` start()/frame loop (createImageBitmap, `frame-pump`, `GpuClient`
+`video-effects.mjs` is the track-in/track-out wrapper: it follows the upstream `main.js` start()/frame loop (createImageBitmap, `frame-pump`, `GpuClient`
 requests) without the page. `createVideoEffects({track, model, background})` returns `{track, setBackground, ...}`.
 The worker centre-crops ("cover") any input size to the output canvas, so a camera that changes resolution keeps the same output track.
 
@@ -29,14 +29,14 @@ fx.setHold(bool)  fx.setHarmonize(bool)  fx.running  fx.stop()
 ```
 * Entry point: `pulsefx-video/index.mjs` (`createVideoEffects`, `videoEffectsSupport`, `VIEWS`, `selectModel`, `modelsForSize`, `modelFamilies`, `DEFAULT_MODEL_ID`, `MODELS`, `CAPTURES`, `modelInfo`). Everything else here is internal.
 * No canvas, model entry or live stats object is exposed. `onEvent` receives `download`, `status`, `mask`, `composite` and `fatal` events.
-* When the tab becomes visible again while running, the stats counters restart and `liveSince` moves (PixelLab `main.js`: `visibilitychange` -> `resetStats()`); frames resume on their own. `stop()` removes this listener and the input track's `ended` listener; the track ending, a fatal worker error, or a failed init also stop and clean up.
+* When the tab becomes visible again while running, the stats counters restart and `liveSince` moves (the upstream `main.js`: `visibilitychange` -> `resetStats()`); frames resume on their own. `stop()` removes this listener and the input track's `ended` listener; the track ending, a fatal worker error, or a failed init also stop and clean up.
 
 ## Live model switching (`fx.setModel(idOrFamily)`)
-PixelLab locks the model while the camera is live (its main.js restarts the worker). The SDK adds a live switch without
-editing any PixelLab file:
+The upstream example locks the model while the camera is live (its main.js restarts the worker). The SDK adds a live switch without
+editing an upstream compositor file:
 * The request resolves like `createVideoEffects({model})` (`selectModel` for the current size and shader-f16; exact ids that
   are not offered throw and nothing changes).
-* A second, unchanged PixelLab worker (`worker.js`) loads the new model while the current one keeps producing frames. The
+* A second, unchanged segmenter worker (`worker.js`) loads the new model while the current one keeps producing frames. The
   loading worker is fed camera frames one at a time; the swap happens once it has produced a mask **and** a composited frame
   after it. The old worker is then terminated, which frees its tract segmenter, GPU device and textures.
 * `fx.track` is the same `MediaStreamTrack` object before and after, so a Twilio / Vonage / LiveKit publication is untouched.
@@ -49,27 +49,27 @@ editing any PixelLab file:
 
 How (and the one cost): an `OffscreenCanvas` can be transferred to one worker only, so with `switchable: true` (the default)
 each model's worker draws into its own canvas and the output canvas copies the active one with one 2D `drawImage` per
-composited frame. `createVideoEffects({switchable: false})` keeps PixelLab's exact zero-copy path (the output canvas goes
+composited frame. `createVideoEffects({switchable: false})` keeps the zero-copy path (the output canvas goes
 straight to the worker) and `setModel` throws. The copy cost has not been measured on a real GPU yet (the box has none).
 
 ## Per-model option defaults (`optionDefaults(entry)`)
-* `hold` (Hold uncertain mask): PixelLab's rule, `holdsUncertainMask` — every model except RVM; ignored for RVM (`info.supportsHold === false`).
-* `refine` (Smooth mask edges): **deliberate departure from PixelLab, by owner decision (28 Nov 2026).** PixelLab starts it on for every model; the SDK starts it **off for RVM** (its matte is already precise) and on for every other model. It applies only when the caller does not pass `refine`; `refine: true` (or `setOptions({refine: true})`) still works for RVM. No PixelLab file was changed for this (`refinesByDefault` lives in `fx-inference/model-select.mjs`).
+* `hold` (Hold uncertain mask): the upstream rule, `holdsUncertainMask` — every model except RVM; ignored for RVM (`info.supportsHold === false`).
+* `refine` (Smooth mask edges): **deliberate departure from the upstream default, by owner decision (28 Nov 2026).** The upstream example starts it on for every model; the SDK starts it **off for RVM** (its matte is already precise) and on for every other model. It applies only when the caller does not pass `refine`; `refine: true` (or `setOptions({refine: true})`) still works for RVM. No upstream compositor file was changed for this (`refinesByDefault` lives in `fx-inference/model-select.mjs`).
 
 ## Choosing a model (`fx-inference/model-select.mjs`)
-`model` is optional: an exact id (`'lp-large'`, `'rvm-fp32'`) or a family name (`'mediapipe'`, `'lp'`, `'rvm'`, ...). Nothing in `models.mjs` was edited; this builds on PixelLab's `modelsFor` / `frameShape` and `main.js showModels()`. There is no per-family code.
+`model` is optional: an exact id (`'lp-large'`, `'rvm-fp32'`) or a family name (`'mediapipe'`, `'lp'`, `'rvm'`, ...). Nothing in `models.mjs` was edited; this builds on the upstream `modelsFor` / `frameShape` and `main.js showModels()`. There is no per-family code.
 * **Families come from the table.** `family(entry) = entry.family ?? first dash-separated part of entry.id` (`mediapipe`, `mediapipe-landscape` -> `mediapipe`; `lp-xs`..`lp-xl` -> `lp`; `rvm`, `rvm-fp32` -> `rvm`). A new variant joins a family by naming its id that way (or setting `family`); a new family needs no code.
 * **Size** is the track's first frame (or `width`/`height`).
-* **No `model`:** keep `previous` while still offered, else `rvm` (resolved as a family, so the precision rule applies), else the first offered (PixelLab `showModels`).
+* **No `model`:** keep `previous` while still offered, else `rvm` (resolved as a family, so the precision rule applies), else the first offered (upstream `showModels`).
 * **Family request, rules in order, for every family:** (1) shape: only variants `modelsFor(w, h)` offers (RVM fits every shape, the others their own `frameShape`); none left throws. (2) precision: if variants differ (`fp16` in their file/url), prefer those matching the adapter, fp16 with `shader-f16` or when unknown, otherwise the rest (`shaderF16` option; the wrapper asks the adapter); soft, nothing is dropped if none match. (3) size: closest input, `|ln(mw/sw)| + |ln(mh/sh)|`; a variant with no fixed input (RVM) counts as an exact fit. (4) a tie goes to the earlier table entry.
 * **Names that are both an id and a family** (`mediapipe`, `rvm`) are read as the family: same variant as the exact id when that is usable, otherwise the right one. Other exact ids are never remapped and throw if not offered for the size; unknown names throw with the ids and families.
 * Examples (shaderF16 unknown): 640×360 -> `mediapipe-landscape`, `lp-large`, `rvm`; 1280×720 -> `mediapipe-landscape`, `lp-xl`, `rvm`; 720×720 -> `mediapipe`, `rvm`, and `lp`/`modnet`/`pp` throw (no square variant). Without shader-f16, `rvm` -> `rvm-fp32`.
-* Longpipe (`lp-*`) needs `shader-f16` in tract-wgpu; `selectModel` does not filter on it (PixelLab does not either).
+* Longpipe (`lp-*`) needs `shader-f16` in tract-wgpu; `selectModel` does not filter on it (the upstream example does not either).
 * Result: `fx.modelId` (variant), `fx.family`, `fx.info.families` (families offered for this size, with their variant ids).
 
 ## Needs
 * `pkg/` (tract-wgpu `Segmenter`, wasm-bindgen): `cargo build --release -p pixel-lab-web --target wasm32-unknown-unknown` then `wasm-bindgen --target web --out-dir pulsefx-video/pkg` (see tract `examples/pixel-lab/web/build.sh`). Not committed (27 MB).
-* WebGPU in workers. PixelLab's compositor has **no WebGL2 path**; `pulsefx-compositor/` (WebGL2/WebGPU/CPU sessions, unused by pulsefx-video) is kept as is.
+* WebGPU in workers. The PulseFX compositor has **no WebGL2 path**; `pulsefx-compositor/` (WebGL2/WebGPU/CPU sessions, unused by pulsefx-video) is kept as is.
 * Model files: `url` entries (`models/*.onnx`) are fetched relative to `pulsefx-video/worker.js`; the rest come from Hugging Face. Cache API name `pixel-lab-models`.
 
 ## Head-locked props
@@ -82,7 +82,7 @@ straight to the worker) and `setModel` throws. The copy cost has not been measur
 * **Animated stickers:** `setProp({..., src: 'sheet.png', animation: {cols, rows, frames?, fps, loop?}})` draws a sprite sheet. The sheet uploads once, and each frame only the cell index (one float) is written. `scale` is the width of one cell, in face widths. The whole sheet is capped at 1024 px on its longer side (`MAX_STICKER_SIDE`).
 * **Flame:** `setProp({..., render: 'flame', animation: {...}, flame: {intensity, heat, embers, loopSeconds, seed, baseAt, height}})` draws the procedural WGSL flame (`pulsefx-compositor/shaders/flame.wgsl` via `flame-pass.mjs`), rising from the sticker's rectangle.
   * The rectangle is placed like any sticker. The flame base sits at `baseAt` of its height, and the flame is `height` × the rectangle tall, so the shader and the sheet fallback line up.
-  * The pass copies the rectangle under the flame (for the heat shimmer) and draws one quad. It runs after the props pass and before the logo: `compositor.js` already calls `props.encode()` right before `encodeOverlay`, so no PixelLab file changed.
+  * The pass copies the rectangle under the flame (for the heat shimmer) and draws one quad. It runs after the props pass and before the logo: `compositor.js` already calls `props.encode()` right before `encodeOverlay`, so no upstream compositor file changed.
   * The pipeline builds on first use. If it fails, the prop's sprite sheet is drawn instead: `getStats().props.flame = {render: 'shader' | 'sheet' | 'building', error, drawn, quadPx}`.
   * Only one shader flame is drawn per frame; any other flame props draw their sheet.
 * **Not built:** props on the hand (hand tracking was dropped on 29 Nov 2026; the pack's `palm/HAND-TRACKING.md` is a proposal only). The playground does not show a control for it.

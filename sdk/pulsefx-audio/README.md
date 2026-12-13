@@ -1,14 +1,13 @@
-# pulsefx-audio (test-page SDK copy)
+# pulsefx-audio
 
-Noise suppression with a Silero VAD gate, track in / track out, on **Tract wasm only** (the page's
-`sdk/pulsefx-video/fx_tract_wasm.wasm`, the same binary the face worker uses). Built 28 Nov 2026 from the research in
-`$PULSEFX_RESEARCH_DIR` (REPORT.md, silero-vad.md, audio-stats-design.md, model-switching.md).
+Noise suppression, track in / track out, on Tract wasm only (`sdk/pulsefx-audio/pulsefx_audio.wasm`).
+DeepFilterNet3 at 48 kHz (`dfn3-48k`) is the default. The voice gate is not selectable in 1.0.0-rc.1.
 
 ```js
 import {createAudioEffects} from '/pulsefx-audio/index.mjs';
 const ctx = new AudioContext({sampleRate: 48000});
-const fx = await createAudioEffects({audioContext: ctx, wasmUrl: '/pulsefx-video/fx_tract_wasm.wasm', weightsUrl: '/samples/playground/weights/audio/',
-  model: 'dfn3-48k'});          // getUserMedia stays page-side. DeepFilterNet3 is the default. The voice gate is not in this release.
+const fx = await createAudioEffects({audioContext: ctx, wasmUrl: '/pulsefx-audio/pulsefx_audio.wasm', weightsUrl: '/samples/playground/weights/audio/',
+  model: 'dfn3-48k'});          // getUserMedia stays page-side. DeepFilterNet3 is the default.
 const out = await fx.process(micTrack);                               // MediaStreamTrack in -> MediaStreamTrack out
 fx.setModel('gtcrn-16k'); fx.set({attenLimDb: 12, vad: {mode: 'attenuate', attenuateDb: -12}}); fx.setBypass(true);
 fx.getStats().audio;   // model / vad / levels / latency / worklet

@@ -45,7 +45,7 @@ single thread. Script: `./hand/run-tract.mjs`; results: `tract-hand.json`.
 - **Where it runs:** in a worker, so it does not block the main thread. But it competes with the face worker for CPU. Use a separate worker (`hand-worker.js`) so face and hand run in parallel on multi-core machines.
 - **Browser speed:** browser wasm with SIMD may be faster or slower than Node. Measure it there before committing.
 
-## Where it plugs in (minimal addition, no PixelLab rewrite)
+## Where it plugs in (minimal addition, no compositor rewrite)
 1. **`pulsefx-video/hand-worker.js`** (new, a copy of the `face-worker.js` shape): `init` {wasmUrl, detectorUrl, landmarkerUrl} and
    `track` {bitmap, t}. It returns 21 landmarks in frame pixels plus presence. The pre and post processing reuse `face-track.mjs`
    helpers (`letterbox`, `rgbaToTensorInto`, `decodeBest` with 2016 hand anchors, `cropFromLandmarks`, `OneEuro`).

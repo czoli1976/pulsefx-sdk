@@ -15,7 +15,7 @@ Served from `samples/playground/weights/` (URL `/pulsefx-video/models/…`) or f
 | `pp-humanseg-v2` | PaddleSeg, file from tract-test-assets (see `FETCH.json`) | Apache-2.0 | Local file. |
 | `modnet` | yakhyo/modnet `modnet_webcam.onnx` | Apache-2.0 | Local file after fetch. |
 | `lp-xs`, `lp-small`, `lp-medium`, `lp-large`, `lp-xl` | Hugging Face `Longpipe/longpipe` | MIT | f16 body. Needs `shader-f16`. |
-| `rvm` (default) | RobustVideoMatting v1.0.0, fp16 graph derived from the official fp32 file | **GPL-3.0** | Local file. Refine starts off. Hold unsupported. |
+| `rvm` (default) | RobustVideoMatting v1.0.0, fp16 graph derived from the official fp32 file | **GPL-3.0** | Local file. The GPL-3.0 text is `samples/playground/weights/rvm-LICENSE-GPL-3.0.txt`, next to the weight. Refine starts off. Hold unsupported. |
 | `rvm-fp32` | same project, fp32 ONNX (see `FETCH.json`) | **GPL-3.0** | Used when `shader-f16` is missing. |
 
 `performance` on these entries is null until measured on named hardware.
@@ -46,7 +46,7 @@ Loaded only when props are on. Google MediaPipe, Apache-2.0, Copyright Google LL
 
 ## Voice activity
 
-Not in this release. `models.json` has no `type: "vad"` entry, and `PulseFX.create` rejects a `vad` option. Silero and the energy detector are not selectable.
+Not selectable in 1.0.0-rc.1. `models.json` has no enabled `type: "vad"` entry, and `PulseFX.create` rejects a `vad` option. `samples/playground/weights/audio/silero_vad_16k_op15_sr16k.onnx` stays in the tree: on 3 Dec 2026 the owner decided that every model weight ships with this release, with none excluded. The file is unused by the 1.0.0-rc.1 API.
 
 ## Sample media (not model weights)
 
@@ -56,6 +56,22 @@ Not in this release. `models.json` has no `type: "vad"` entry, and `PulseFX.crea
 | VCTK and hard-cases mixes | Described in `samples/playground/audio-samples/README.md` and `PROVENANCE.md` (CC BY 4.0, public domain, CC BY-SA 3.0, CC BY 3.0, CC0). | **Not in the tree and not in `FETCH.json`.** Rebuild locally if you need them. They are not listed in `samples.json`. |
 | Background and call videos named with Pexels ids | Pexels licence. Author not recorded in this tree. | Large files are fetched by `fetch-assets.sh` when a verified URL is in `FETCH.json`. |
 
+## Weights that ship
+
+On 3 December 2026 the owner decided that every model weight ships with this release, including FastEnhancer, UL-UNAS and DPDFNet. None of those weights are excluded, gated, or flagged in the package. The notes below are the licence facts, not a proposal to drop a file.
+
+### FastEnhancer
+
+`fastenhancer_t_spec_48k.onnx` (144,919 bytes) and `fastenhancer_b_spec_48k.onnx` (444,150 bytes) are in the tree. `models.json` records: code is MIT (aask1357/fastenhancer); the weights licence is not stated on the upstream release; the 48 kHz training data includes CC BY-NC material. The owner accepted that on 28 Nov 2026 and, on 3 Dec 2026, decided the files stay in the public tree. This file is not a new legal opinion.
+
+### UL-UNAS
+
+`ulunas_stream_simple.onnx` (788,967 bytes) is in the tree. `models.json` records MIT for the Xiaobin-Rong/ul-unas code and the ONNX export in that repository. The paper is IEEE TASLP 2026 (arXiv 2503.00340). No separate weight-licence review, beyond that manifest line, is written down here. The file stays, by the 3 Dec 2026 decision.
+
+### DPDFNet
+
+The ONNX files are not committed. `./fetch-assets.sh` downloads them from the Ceva-IP/DPDFNet card, which says Apache-2.0 for code and weights. Training-data provenance (DNS4, MLS, DPCRN-cleaned speech) is not stated on the model card and has not been legally reviewed. The paper is CC BY-NC-ND and covers the text only. The weights still ship when a release is fetched or built, by the 3 Dec 2026 decision.
+
 ## Never shipped
 
-Mezon-NS weights are not in this tree, are not in `FETCH.json`, and are refused by `samples/playground/serve.py` (any path containing `mezon`, and `weights/local-only/`).
+Mezon-NS weights, `vonage_selfie_segmenter.tflite`, `woman_on_video_call.mp4`, and `wipe.webm` are not in this tree and are not in `FETCH.json`. `samples/playground/serve.py` refuses any path containing `mezon` and `weights/local-only/`.

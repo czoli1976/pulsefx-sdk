@@ -83,7 +83,7 @@ At most 8 props can be on at once. The visor and the glitch band both sit on the
 - **Per frame:** one uniform write, one copy of the flame rectangle and one 6-vertex draw. No texture uploads.
 - **Wired into the SDK (29 Nov 2026):** the SDK copies are `pulsefx-compositor/shaders/flame.wgsl` (byte-identical to `palm/flame.wgsl`)
   and `pulsefx-compositor/flame-pass.mjs`. `prop-pass.mjs` draws it after the sticker pass and before the logo (`compositor.js`
-  calls `props.encode()` right before `encodeOverlay`, so no PixelLab file changed). The live loop is 8 s (`liveLoopSeconds`).
+  calls `props.encode()` right before `encodeOverlay`, so no upstream compositor file changed). The live loop is 8 s (`liveLoopSeconds`).
 
 **Sheet fallback** (`render: 'sheet'`, the `animation` block):
 - 48 frames, 24 fps, 2 s loop, baked from the shader.

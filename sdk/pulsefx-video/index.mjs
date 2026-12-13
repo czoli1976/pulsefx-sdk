@@ -1,4 +1,4 @@
-// pulsefx-video public entry point. Everything else in this folder is internal (PixelLab's worker, compositor and motion code).
+// pulsefx-video public entry point. Everything else in this folder is internal (segmenter worker, compositor and motion code).
 export {createVideoEffects, videoEffectsSupport, VIEWS, PASSES, PROPS, FACE_ASSETS, FACE_LANDMARKERS} from './video-effects.mjs';
 export {selectModel, modelsForSize, modelFamilies, optionDefaults, refinesByDefault, featuresOf, supports, listModels, DEFAULT_MODEL_ID} from '../fx-inference/model-select.mjs';
 export {MODELS, MANIFEST, MANIFEST_URL, CAPTURES, model as modelInfo} from '../fx-inference/models.mjs';

@@ -1,0 +1,35 @@
+{
+  "name": "pulsefx-video",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "type": "module",
+  "description": "PulseFX video effects. Person segmentation, background, and head-locked props. Not published yet.",
+  "license": "Apache-2.0",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.mjs"
+    }
+  },
+  "types": "./index.d.ts",
+  "files": [
+    "*.mjs",
+    "!*.test.mjs",
+    "*.js",
+    "*.d.ts",
+    "README.md",
+    "pkg/**",
+    "!pkg/**/*.wasm",
+    "!PIXELLAB-CHANGES.md",
+    "!adaptations/**"
+  ],
+  "dependencies": {
+    "fx-inference": "1.0.0-rc.1",
+    "pulsefx-compositor": "1.0.0-rc.1",
+    "pulsefx-core": "1.0.0-rc.1"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "next"
+  }
+}

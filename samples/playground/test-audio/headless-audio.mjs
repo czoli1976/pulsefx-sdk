@@ -22,7 +22,7 @@ await page.waitForFunction(() => window.__fxAudio.fx && window.__fxAudio.outTrac
 result.info = await page.evaluate(() => window.__fxAudio.fx.info);
 result.vadDefaultOff = await page.evaluate(() => !document.getElementById('fxaVad').checked && window.__fxAudio.fx.getStats().audio.vad.enabled === false);
 await page.$eval('#fxaVad', e => { if (!e.checked) e.click(); });
-await step('fastenhancer-t-48k passthrough gate, 8 s', 8000);
+await step('default dfn3-48k passthrough gate, 8 s', 8000);
 await page.$eval('#fxaPop', e => e.click()); await sleep(2500);
 await page.screenshot({path: `${out}/audio-scope-popout.png`});
 await page.$eval('#fxaPop', e => e.click()); await page.$eval('#fxAudioSection', e => e.scrollIntoView()); await sleep(1500);
@@ -87,6 +87,7 @@ const lat = id => by(id)?.latency?.algorithmicMs;
 const baseOn = avOn.latency.totalMs - avOn.latency.extraMs, wantExtra = 140 - baseOn - 30;
 const first = result.steps[0], sa = by('suppress-always'), fin = by('final');
 result.checks = {
+  defaultModelIsDfn3: first.model?.id === 'dfn3-48k',
   outputHasAudio: first.levels.output.rmsDb > -90 && first.scope.levels.out.rms > -90,
   gateToggled: fin.vad.onsets >= 2,
   // NS model must keep inferring while the VAD is on (passthrough at start, and suppress-always later). framesSkipped is only for standby / NS off, not the VAD.
