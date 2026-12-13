@@ -143,7 +143,7 @@ async function markMissingMedia() {
   }
   const face = {
     fast: ['/pulsefx-video/models/face/blaze_face_short_range.nnef.tgz', '/pulsefx-video/models/face/face_landmark_192.nnef.tgz'],
-    accurate: ['/pulsefx-video/models/face/blaze_face_short_range.nnef.tgz', '/pulsefx-video/models/face/face_landmarks.onnx'],
+    accurate: ['/pulsefx-video/models/face/blaze_face_short_range.nnef.tgz', '/pulsefx-video/models/face/face_landmarks.nnef.tgz'],
   };
   const land = $('prModel');
   if (land) {

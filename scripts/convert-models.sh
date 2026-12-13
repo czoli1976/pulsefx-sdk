@@ -30,8 +30,10 @@ run "$W/audio/dfn3_erb_dec.onnx" "1,S,512;1,64,S,8;1,64,S,8;1,64,S,16;1,64,S,32"
 run "$W/audio/dfn3_df_dec.onnx" "1,S,512;1,64,S,96"
 run "$W/audio/silero_vad_16k_op15_sr16k.onnx" "1,576;2,1,128"
 # Face. Fixed NHWC sizes used by face-session.mjs.
+# The face wasm loads NNEF only, including the 256 px landmarker.
 run "$W/face/blaze_face_short_range.onnx" "1,128,128,3"
 run "$W/face/face_landmark_192.onnx" "1,192,192,3"
+run "$W/face/face_landmarks.onnx" "1,256,256,3"
 # Video models with a fixed input. RVM follows the camera and a downsample
 # ratio, so it is not a single concretised graph; convert-models leaves it ONNX.
 if [[ -f "$W/pp_humanseg_v2.onnx" ]]; then

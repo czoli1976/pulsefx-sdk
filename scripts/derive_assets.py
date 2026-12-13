@@ -6,15 +6,19 @@ examples/pixel-lab/web/prepare-models.py (cast_rvm). The face models are
 MediaPipe TFLite converted with tf2onnx 1.17.0, opset 17, batch fixed to 1,
 and float32 initializers (--dequantize), as in samples/playground/weights/face/PROVENANCE.md.
 Folded Silero is delegated to sdk/pulsefx-audio/tools/fold-silero-sr.py.
+
+`python3 scripts/derive_assets.py --only face_landmarks.onnx` converts just
+that landmarker. fetch-assets.py uses it for the FETCH.json derive entry.
 """
 import hashlib
+import re
 import subprocess
 import sys
 import urllib.request
 import zipfile
 from pathlib import Path
 
-from onnx import TensorProto, helper, load, save
+from onnx import TensorProto, helper, load, numpy_helper, save
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path("/tmp/fx-derived-src")
@@ -49,7 +53,11 @@ FACE = (
         "member": "face_landmarks_detector.tflite",
         "member_sha": "c7d54204ce0448474c7f3fa9af494787c0965cbdd6f20fc72867e43046bd43d5",
         "shape": [1, 256, 256, 3],
-        "expect": "42687f8526a38b683b2850ba91f559bfbd1a022d2af3ed165f1c0730c936533a",
+        # Stable bytes after stabilize_onnx. tf2onnx 1.17.0 does not assign
+        # const_fold_opt / new_shape / unk ids the same way twice, and the older
+        # recorded digest 42687f85… was not reproduced. See PROVENANCE.md.
+        "expect": "7068ad13ae0f1d28caebcf44f39fa2007b82d9a07dc8bed9b06690113608f966",
+        "stabilize": True,
         "dest": ROOT / "samples/playground/weights/face/face_landmarks.onnx",
     },
     {
@@ -138,6 +146,69 @@ def convert_face(tflite, destination, shape):
     subprocess.run(cmd, check=True)
 
 
+_GENERATED_INIT = re.compile(r"^(?P<prefix>const_fold_opt|new_shape)__\d+$")
+
+
+def _weight_key(array):
+    import numpy as np
+    data = np.ascontiguousarray(array)
+    return (str(data.dtype), tuple(int(dim) for dim in data.shape), hashlib.sha256(data.tobytes()).hexdigest())
+
+
+def stabilize_onnx(path):
+    """Make one tf2onnx graph into stable bytes without changing its weights.
+
+    tf2onnx 1.17.0 numbers const_fold_opt, new_shape, and the symbolic batch
+    name differently on each run, and it writes the local tflite path into the
+    graph doc string. Generated initializers are renamed in weight order, that
+    doc string is cleared, and a symbolic batch dimension is fixed to 1 (the
+    shape passed to --inputs).
+    """
+    model = load(path)
+    graph = model.graph
+    arrays = {init.name: numpy_helper.to_array(init) for init in graph.initializer}
+    first_use = {}
+    for node_index, node in enumerate(graph.node):
+        for slot, name in enumerate(node.input):
+            if name in arrays and name not in first_use:
+                first_use[name] = (node_index, slot)
+    grouped = {}
+    for name in arrays:
+        match = _GENERATED_INIT.match(name)
+        if match:
+            grouped.setdefault(match.group("prefix"), []).append(name)
+    rename = {}
+    for prefix, names in grouped.items():
+        names.sort(key=lambda name: (_weight_key(arrays[name]), first_use.get(name, (10**9, 0))))
+        for index, old in enumerate(names):
+            rename[old] = f"{prefix}__{index:04d}"
+    for node in graph.node:
+        for index, name in enumerate(node.input):
+            if name in rename:
+                node.input[index] = rename[name]
+    for init in graph.initializer:
+        if init.name in rename:
+            init.name = rename[init.name]
+    ordered = sorted(graph.initializer, key=lambda tensor: tensor.name)
+    del graph.initializer[:]
+    graph.initializer.extend(ordered)
+    del graph.value_info[:]
+    graph.doc_string = ""
+    model.doc_string = ""
+    model.producer_name = "tf2onnx"
+    model.producer_version = "1.17.0"
+
+    def fix_batch(value):
+        for dim in value.type.tensor_type.shape.dim:
+            if dim.dim_param:
+                dim.ClearField("dim_param")
+                dim.dim_value = 1
+
+    for value in list(graph.input) + list(graph.output):
+        fix_batch(value)
+    save(model, path)
+
+
 def report(path, expect):
     got = sha256(path)
     size = path.stat().st_size
@@ -150,31 +221,44 @@ def report(path, expect):
     return ok
 
 
-def main():
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    only = None
+    if argv:
+        if argv[:1] != ["--only"] or len(argv) != 2:
+            raise SystemExit("usage: derive_assets.py [--only NAME]")
+        only = argv[1]
     CACHE.mkdir(parents=True, exist_ok=True)
     results = []
+    if only:
+        face = [spec for spec in FACE if spec["name"] == only]
+        if not face:
+            raise SystemExit(f"unknown derived asset {only}")
+    else:
+        face = list(FACE)
 
-    print("RVM fp16")
-    official = CACHE / "rvm_mobilenetv3_fp16.official.onnx"
-    fetch(RVM_URL, official)
-    require_sha(official, RVM_OFFICIAL_SHA, "official RVM fp16")
-    rvm_out = ROOT / "samples/playground/weights/rvm_mobilenetv3_fp16.onnx"
-    cast_rvm(official, rvm_out)
-    results.append(report(rvm_out, RVM_SHA))
+    if not only:
+        print("RVM fp16")
+        official = CACHE / "rvm_mobilenetv3_fp16.official.onnx"
+        fetch(RVM_URL, official)
+        require_sha(official, RVM_OFFICIAL_SHA, "official RVM fp16")
+        rvm_out = ROOT / "samples/playground/weights/rvm_mobilenetv3_fp16.onnx"
+        cast_rvm(official, rvm_out)
+        results.append(report(rvm_out, RVM_SHA))
 
-    print("Silero VAD")
-    silero_in = CACHE / "silero_vad_16k_op15.onnx"
-    fetch(SILERO_URL, silero_in)
-    require_sha(silero_in, SILERO_UPSTREAM_SHA, "upstream Silero")
-    silero_out = ROOT / "samples/playground/weights/audio/silero_vad_16k_op15_sr16k.onnx"
-    silero_out.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        [str(VENV_PYTHON), str(ROOT / "sdk/pulsefx-audio/tools/fold-silero-sr.py"), str(silero_in), str(silero_out)],
-        check=True,
-    )
-    results.append(report(silero_out, SILERO_SHA))
+        print("Silero VAD")
+        silero_in = CACHE / "silero_vad_16k_op15.onnx"
+        fetch(SILERO_URL, silero_in)
+        require_sha(silero_in, SILERO_UPSTREAM_SHA, "upstream Silero")
+        silero_out = ROOT / "samples/playground/weights/audio/silero_vad_16k_op15_sr16k.onnx"
+        silero_out.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            [str(VENV_PYTHON), str(ROOT / "sdk/pulsefx-audio/tools/fold-silero-sr.py"), str(silero_in), str(silero_out)],
+            check=True,
+        )
+        results.append(report(silero_out, SILERO_SHA))
 
-    for spec in FACE:
+    for spec in face:
         print(spec["name"])
         downloaded = CACHE / Path(spec["url"]).name
         fetch(spec["url"], downloaded)
@@ -186,6 +270,8 @@ def main():
                 tflite.write_bytes(archive.read(spec["member"]))
             require_sha(tflite, spec["member_sha"], spec["member"])
         convert_face(tflite, spec["dest"], spec["shape"])
+        if spec.get("stabilize"):
+            stabilize_onnx(spec["dest"])
         results.append(report(spec["dest"], spec["expect"]))
 
     print("---")
