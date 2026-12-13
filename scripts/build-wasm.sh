@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Build the shipped wasm from a read-only sonos/tract checkout.
 # Never pushes. TRACT_DIR overrides the checkout. TRACT_REF overrides the pin
-# (default is sonos/tract main b8b67bf1). TRACT_REF=main checks out the branch tip.
+# (default is sonos/tract main f370faa1). TRACT_REF=main checks out the branch tip.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TRACT_DIR="${TRACT_DIR:-$ROOT/third_party/tract}"
-TRACT_REF="${TRACT_REF:-b8b67bf1da22ae92dbdd20b3faf3ad8a81717305}"
+TRACT_REF="${TRACT_REF:-f370faa13ba10cf586b66b51e437ff72de4a8388}"
 WASM_BINDGEN_VERSION="${WASM_BINDGEN_VERSION:-0.2.130}"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
 SUMS="$ROOT/SHA256SUMS"

@@ -73,6 +73,7 @@ export function entryFromManifest(e, base = MANIFEST_URL, workerDir = WORKER_DIR
   if (f.fp16 === 'optional') m.f16Option = true;
   if (f.fp16 === 'always') m.f16Body = true;
   if (f.sharedDevice === 'on') m.sharedDevice = true;
+  if (e.anyShape === true) m.anyShape = true;
   Object.defineProperty(m, 'manifest', {value: Object.freeze({...e, features: Object.freeze({...f})}), enumerable: false});
   return m;
 }
@@ -140,7 +141,7 @@ export function frameShape(width, height) {
 export function modelsFor(width, height) {
   const shape = frameShape(width, height);
   return MODELS.filter(entry => {
-    if (entry.kind === 'rvm') return true;
+    if (entry.kind === 'rvm' || entry.anyShape === true) return true;
     return frameShape(entry.width, entry.height) === shape;
   });
 }

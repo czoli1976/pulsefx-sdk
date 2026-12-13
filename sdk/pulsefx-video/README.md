@@ -15,14 +15,15 @@ fx.track            // processed MediaStreamTrack (hand this to Twilio / Vonage 
 fx.modelId          // id of the resolved variant (e.g. 'lp-large')
 fx.family           // its family ('lp')
 fx.info             // frozen: {modelId, modelName, family, families, defaults: {refine, hold}, supportsHold, ops, f16, sharedDevice, cooperative, width, height}
-fx.getStats()       // frozen snapshot: {sent, drops, mask, compositeMs, outputFrames, gpuFrames, liveSince}
+fx.getStats()       // frozen snapshot: {sent, drops, mask, compositeMs, outputFrames, gpuFrames, liveSince, ingest}
 fx.setBackground({mode: 'blur'|'colour'|'image'|'video', blur: 'low'|'high'|'custom', strength, colour, bitmap, video})
 fx.models()         // {camera, recommended, models: [...]} from fx-inference/models.json (see ../fx-inference/MANIFEST.md)
 await fx.setOverlay({bitmap|url, anchor, offset, size, opacity, blend}); fx.clearOverlay(); fx.setEnabled('overlay', bool)
 fx.buildInfo()      // {sdk, sdkCommit, tract, tractCommit} (pkg/BUILD.json, written by write-build-json.mjs)
 await fx.setModel('modnet')                   // live switch, id or family; same fx.track (see below)
 fx.switching                                 // id being loaded by setModel, or null
-fx.setOptions({refine, hold, view, motion})   // booleans, and view in VIEWS = ['final', 'composited', 'mask']; unknown keys or values throw
+fx.setOptions({refine, hold, view, motion, ingest})   // booleans, view in VIEWS, ingest in auto|videoframe|canvas
+// createVideoEffects({ingest: 'auto', tractKnobs})  auto is the default. tractKnobs overrides declared TRACT_* knobs.
 fx.setHold(bool)  fx.setHarmonize(bool)  fx.running  fx.stop()
 // createVideoEffects({..., logLevel}) and the pulsefx-core/logger.mjs exports: createLogger, setLogLevel, getLogLevel, addLogSink, LOG_LEVELS (default 'warn')
 ```

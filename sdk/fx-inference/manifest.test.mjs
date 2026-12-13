@@ -27,7 +27,13 @@ test('models.json rebuilds PixelLab\'s MODELS table, and Hugging Face weights us
   pp.bytes = 3460631;
   pp.sha256 = 'd2c05e92fd55be8a87a2463b54cbccf929bac632d1cb267be664b806e83a8880';
   pp.url = 'models/pp_humanseg_v2.nnef.tgz';
-  assert.deepEqual(plain(MODELS), want);
+  const shared = plain(MODELS).filter(m => m.id !== 'selfie-multiclass');
+  assert.deepEqual(shared, want);
+  const multi = plain(MODELS).find(m => m.id === 'selfie-multiclass');
+  assert.equal(multi.anyShape, true);
+  assert.equal(multi.bytes, 16304089);
+  assert.equal(multi.sha256, 'cd5b9ad028004bced4dab14b9910236a644842ed01b820e64eac99aa2559ae95');
+  assert.equal(multi.url, 'models/selfie_multiclass.onnx');
 });
 test('manifest shape: schema 1, data only, unique ids and files, one default (rvm)', () => {
   assert.equal(raw.schema, 1);
@@ -69,7 +75,7 @@ test('adding a model is appending an entry: it appears in MODELS shape and in li
 });
 test('listModels at 1280x720: 10 fit, square MediaPipe does not, recommended follows selectModel', () => {
   const l = listModels({width: 1280, height: 720, shaderF16: true});
-  assert.equal(l.models.filter(m => m.fits).length, 10);
+  assert.equal(l.models.filter(m => m.fits).length, 11);
   assert.equal(l.models.find(m => m.id === 'mediapipe').fits, false);
   assert.equal(l.recommended, selectModel({width: 1280, height: 720, shaderF16: true}).id);
   assert.equal(listModels({width: 1280, height: 720, shaderF16: false}).recommended, 'rvm-fp32');

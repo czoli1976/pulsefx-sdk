@@ -129,3 +129,18 @@ Measured, headless Chrome on the Mac, cache disabled, from picking the prop in t
 | mobile 430x932 DPR3, CPU 4x, slow4g (1.6 Mbit/s, 150 ms) | 42222 -> 4701 ms | 15008 -> 5843 ms |
 
 Wire bytes (white look incl. face png): 4086 KB -> 473 KB; black look: 1450 KB -> 554 KB. Raw: white 4.3 MB -> 0.63 MB (glb 0.55 MB + png 74 KB), black 1.45 MB -> 0.83 MB. Parse + upload + texture decode + pipeline creation total roughly 80-110 ms of the above; the rest is download. The CDP throttle covers page fetches only (not the face-worker model fetches).
+
+## External frame, background-only blur, wider edge, softer hold (13 Dec 2026)
+
+Taken from sonos/tract `examples/pixel-lab` on main (`0abea252`, `f196a39`) and the open compositor changes, adapted onto the existing working copies. `vendor/pixellab` stays the previous snapshot. Refine stays off unless the caller asks. Hold stays hidden for RVM.
+
+| file | change (one line each) |
+|---|---|
+| `pulsefx-video/compositor.js` | `VIDEO_UPLOAD` render pass copies a VideoFrame crop into the ring with `importExternalTexture` (`uploadVideoFrame`) |
+| `pulsefx-video/compositor.js` | blur downsample weights each pixel by background coverage (`1 - mask`) and the vertical pass divides colour by that weight |
+| `pulsefx-video/compositor.js` | refine, when on, uses an 11×11 bilateral neighbourhood; a soft alpha is biased by 0.035 toward the person |
+| `pulsefx-video/compositor.js` | a held mask is shaped with the smooth step from `mask-hold.mjs` (`held` uniform) instead of the hard 0.1/0.7 gate |
+| `pulsefx-video/worker.js` | `run_frame` reads the same crop when the segmenter exports it; otherwise the ImageBitmap path draws the canvas |
+| `pulsefx-video/worker.js` | `warm_up` runs once on a blank canvas after the model is prepared, when the export exists |
+| `pulsefx-video/worker.js` | `set_tract_knob` applies the init knob map before `Segmenter.create`, when the export exists |
+| `pulsefx-video/worker.js` | device loss calls `segmenter.rebind` when that export exists, and ignores a `destroyed` reason |

@@ -51,6 +51,31 @@
       }
     },
     {
+      "id": "selfie-multiclass",
+      "name": "MediaPipe multiclass 256 × 256",
+      "file": "selfie_multiclass.onnx",
+      "url": "../pulsefx-video/models/selfie_multiclass.onnx",
+      "bytes": 16304089,
+      "sha256": "cd5b9ad028004bced4dab14b9910236a644842ed01b820e64eac99aa2559ae95",
+      "source": "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite",
+      "anyShape": true,
+      "inputMode": "fixed",
+      "input": {"width": 256, "height": 256},
+      "mean": [0.5, 0.5, 0.5],
+      "std": [0.5, 0.5, 0.5],
+      "precision": "fp32",
+      "quality": "everything but the background class; the frame is stretched to a square",
+      "performance": {"msPerFrame": null, "measuredOn": null},
+      "default": false,
+      "features": {
+        "maskRefinement": "on",
+        "holdUncertain": "on",
+        "fp16": "unsupported",
+        "sharedDevice": "off",
+        "scale": "unsupported"
+      }
+    },
+    {
       "id": "pp-humanseg-v2",
       "name": "PP-HumanSegV2 256 × 144",
       "file": "pp_humanseg_v2.nnef.tgz",

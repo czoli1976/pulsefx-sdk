@@ -32,6 +32,10 @@ export interface PulseFXOptions {
   cooperative?: boolean;
   /** Same flag as cooperative. */
   subgroupMatrices?: boolean;
+  /** Camera ingest. auto sends a VideoFrame when both devices can import one, otherwise an ImageBitmap. */
+  ingest?: 'auto' | 'videoframe' | 'canvas';
+  /** Tract knob overrides. Defaults match the declared knobs. Names are TRACT_* strings. */
+  tractKnobs?: Record<string, boolean | number | null>;
   /** Built-in prop id, a pack spec, or null. */
   props?: string | {id: string; [key: string]: unknown} | null;
   /** Video model id or family from sdk/fx-inference/models.json. Default 'rvm'. */

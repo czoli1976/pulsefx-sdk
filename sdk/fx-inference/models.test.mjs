@@ -53,7 +53,7 @@ test('every model is pinned and has a 16-pixel-aligned size', () => {
 
 test('the uncertain-mask hold is for the single-frame models', () => {
   for (const id of ['rvm', 'rvm-fp32']) assert.equal(holdsUncertainMask(model(id)), false);
-  for (const id of ['mediapipe', 'mediapipe-landscape', 'pp-humanseg-v2', 'modnet', 'lp-xs', 'lp-small', 'lp-medium', 'lp-large', 'lp-xl']) {
+  for (const id of ['mediapipe', 'mediapipe-landscape', 'selfie-multiclass', 'pp-humanseg-v2', 'modnet', 'lp-xs', 'lp-small', 'lp-medium', 'lp-large', 'lp-xl']) {
     assert.equal(holdsUncertainMask(model(id)), true);
   }
 });
@@ -95,13 +95,13 @@ test('the model menu follows the capture aspect', () => {
   assert.equal(frameShape(256, 256), 'square');
   assert.equal(frameShape(180, 320), 'portrait');
   assert.deepEqual(modelsFor(1280, 720).map(entry => entry.id), [
-    'mediapipe-landscape', 'pp-humanseg-v2', 'modnet',
+    'mediapipe-landscape', 'selfie-multiclass', 'pp-humanseg-v2', 'modnet',
     'lp-xs', 'lp-small', 'lp-medium', 'lp-large', 'lp-xl',
     'rvm', 'rvm-fp32',
   ]);
   assert.deepEqual(modelsFor(640, 360).map(entry => entry.id), modelsFor(1920, 1080).map(entry => entry.id));
-  assert.deepEqual(modelsFor(256, 256).map(entry => entry.id), ['mediapipe', 'rvm', 'rvm-fp32']);
-  assert.deepEqual(modelsFor(180, 320).map(entry => entry.id), ['rvm', 'rvm-fp32']);
+  assert.deepEqual(modelsFor(256, 256).map(entry => entry.id), ['mediapipe', 'selfie-multiclass', 'rvm', 'rvm-fp32']);
+  assert.deepEqual(modelsFor(180, 320).map(entry => entry.id), ['selfie-multiclass', 'rvm', 'rvm-fp32']);
   assert.throws(() => frameShape(0, 180), /size/);
 });
 

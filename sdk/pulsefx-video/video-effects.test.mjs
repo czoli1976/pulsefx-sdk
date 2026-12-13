@@ -587,7 +587,7 @@ test('fx.models() is the manifest for this source: fits, recommended, features, 
   const {fx} = await make();
   const list = fx.models();
   assert.deepEqual(list.camera, {width: 640, height: 360});
-  assert.equal(list.models.length, 11);
+  assert.equal(list.models.length, 12);
   const rvm = list.models.find(m => m.id === 'rvm');
   assert.equal(rvm.fits, true); assert.equal(rvm.default, true); assert.equal(rvm.inputMode, 'camera');
   assert.deepEqual(rvm.features, {maskRefinement: 'off', holdUncertain: 'unsupported', fp16: 'unsupported', sharedDevice: 'off', scale: 'auto'});

@@ -21,6 +21,8 @@ import {normaliseProp, mapHeadToOutput, mapLandmarksToOutput, smoothLandmarks, B
 import {createFaceTracker} from './face-tracker.mjs';
 import {createAudioLevel, normaliseLevelOptions} from '../pulsefx-core/audio-level.mjs';
 import {VERSION, buildInfo, versionLine} from './version.mjs';
+import {resolveTractKnobs} from './tract-knobs.mjs';
+import {INGEST_MODES, resolveIngest} from './ingest.mjs';
 
 const log = createLogger('pulsefx-video');
 /** Passes setEnabled can toggle. */
@@ -29,12 +31,14 @@ const BLUR_LEVELS = Object.freeze(['low', 'high', 'custom']);
 
 /** Views PixelLab's main.js offers ('composited', 'mask'); 'final' is this wrapper's name for the default composited picture. */
 export const VIEWS = Object.freeze(['final', 'composited', 'mask']);
-const OPTION_KEYS = Object.freeze(['refine', 'hold', 'view', 'motion']);
+export {INGEST_MODES};
+const OPTION_KEYS = Object.freeze(['refine', 'hold', 'view', 'motion', 'ingest']);
 function checkOptions(next) {
   if (next === null || typeof next !== 'object') throw new TypeError('setOptions needs an object');
   for (const [key, value] of Object.entries(next)) {
     if (!OPTION_KEYS.includes(key)) throw new TypeError(`setOptions: unknown option "${key}" (known: ${OPTION_KEYS.join(', ')})`);
     if (key === 'view') { if (!VIEWS.includes(value)) throw new RangeError(`setOptions: view must be one of ${VIEWS.join(', ')}, got ${JSON.stringify(value)}`); }
+    else if (key === 'ingest') { if (!INGEST_MODES.includes(value)) throw new RangeError(`setOptions: ingest must be one of ${INGEST_MODES.join(', ')}, got ${JSON.stringify(value)}`); }
     else if (typeof value !== 'boolean') throw new TypeError(`setOptions: ${key} must be a boolean`);
   }
 }
@@ -123,12 +127,15 @@ export async function createVideoEffects({
   track, model, shaderF16, background = {mode: 'blur', blur: 'high'}, width, height,
   refine, hold, view = 'final', motion = false, harmonize = false,
   f16 = false, sharedDevice, cooperative = false, onEvent = () => {}, canvas, frameRate = 30, switchable = true, logLevel, face = {},
+  ingest = 'auto', tractKnobs = {},
 } = {}) {
   if (logLevel !== undefined) setLogLevel(logLevel);
   const unsupported = videoEffectsSupport();
   if (unsupported) throw new Error(unsupported);
   if (!track || track.kind !== 'video') throw new Error('createVideoEffects needs a video MediaStreamTrack');
   if (!VIEWS.includes(view)) throw new RangeError(`view must be one of ${VIEWS.join(', ')}`);
+  if (!INGEST_MODES.includes(ingest)) throw new RangeError(`ingest must be one of ${INGEST_MODES.join(', ')}, got ${JSON.stringify(ingest)}`);
+  const knobs = resolveTractKnobs(tractKnobs);
   if (background?.mode === 'video' && !isBackgroundVideo(background.video)) throw new TypeError(VIDEO_ELEMENT_ERROR);
   const video = document.createElement('video');
   video.muted = true; video.playsInline = true;
@@ -150,7 +157,7 @@ export async function createVideoEffects({
   const blit = switchable ? output.getContext('2d') : null;
   let live = true, pump = emptyPump(), cb = 0, bg = background;
   const explicit = {refine: refine !== undefined};
-  let opts = {refine, hold: hold ?? true, view, motion};
+  let opts = {refine, hold: hold ?? true, view, motion, ingest};
   let bgPump = null, overlay = null;   // overlay: {bitmap (kept for a model switch), opts, enabled}
   const fresh = () => ({sent: 0, drops: 0, mask: null, compositeMs: null, outputFrames: 0, gpuFrames: 0, liveSince: performance.now(), backgroundFrames: 0, backgroundDrops: 0, dbg: null});
   const stats = {...fresh(), overlay: {enabled: false, blend: null, width: null, height: null, encodeMs: null, gpuMs: null}, props: null};
@@ -240,7 +247,7 @@ export async function createVideoEffects({
     holder.client = p.client;   // lets a newer setModel or stop() cancel this load mid-init
     if (holder.initial) active = p;
     if (f16 && !offersF16(entry)) log.warn(`${entry.name}: fp16 is ${entry.manifest?.features?.fp16 ?? 'unsupported'} for this model (models.json); the f16 request is ignored`);
-    p.prepared = await p.client.request('init', {canvas: offscreen, model: entry.id, ratio: 'auto', f16: offersF16(entry) && f16, cooperative, sharedDevice: sharedDevice ?? sharesDeviceByDefault(entry)}, [offscreen], 180000);
+    p.prepared = await p.client.request('init', {canvas: offscreen, model: entry.id, ratio: 'auto', f16: offersF16(entry) && f16, cooperative, sharedDevice: sharedDevice ?? sharesDeviceByDefault(entry), knobs}, [offscreen], 180000);
     await backgroundTo(p);
     if (holdsUncertainMask(entry) && !opts.hold) await p.client.request('hold', {enabled: false});
     if (overlay) await overlayTo(p).catch(error => overlayError(error));
@@ -369,7 +376,20 @@ export async function createVideoEffects({
     onEvent({type: 'overlayerror', message});
     return error;
   }
+  const ingestFor = p => resolveIngest({
+    requested: opts.ingest,
+    devicesImport: p?.prepared?.videoFrames === true,
+    runFrame: p?.prepared?.runFrame === true,
+  });
   const sendFrame = async (p, bitmap) => p.client.request('frame', {bitmap, refine: refineFor(p.entry), hold: holdsUncertainMask(p.entry) && opts.hold, view: opts.view, motion: opts.motion}, [bitmap], 15000);
+  const captureFor = async p => {
+    const plan = ingestFor(p);
+    if (plan.effective === 'videoframe' && typeof VideoFrame === 'function') {
+      try { return new VideoFrame(video); }
+      catch { /* a browser that advertised import and then refused the frame uses the bitmap path */ }
+    }
+    return grabCameraFrame();
+  };
 
   let status = 'passthrough';
   let resolveReady, rejectReady;
@@ -418,7 +438,7 @@ export async function createVideoEffects({
     const p = pending;
     if (!p?.prepared || p.busy || !live) return;
     p.busy = true;
-    try { const bitmap = await grabCameraFrame(); if (p === pending && live) await sendFrame(p, bitmap); else bitmap.close(); }
+    try { const bitmap = await captureFor(p); if (p === pending && live) await sendFrame(p, bitmap); else bitmap.close(); }
     catch (error) {
       // Transient "image source is not usable": leave the switch pending; launch() retries on the next camera frame.
       // Genuine errors (worker/model failure, anything else) still fail the switch.
@@ -431,7 +451,7 @@ export async function createVideoEffects({
     (async () => {
       const p = active, stamp = lastMeta;
       try {
-        const bitmap = await createImageBitmap(video);
+        const bitmap = await captureFor(p);
         if (!live) return bitmap.close();
         if (faceTracker && wantsFace()) { faceTracker.setDebug(faceDebug || wantsPaint()); faceTracker.offer(video, video.videoWidth, video.videoHeight); }   // props: drop-if-busy, every 2nd frame
         const reply = await sendFrame(p, bitmap);
@@ -569,6 +589,7 @@ export async function createVideoEffects({
       }
       return Object.freeze({
         ...stats, status, modelId: active?.entry.id ?? selection.id, props: propStats(),
+        ingest: ingestFor(active),
         delay: {...delayStat.summary(), basis: delayStat.basis},
         fps: roll.output.length, modelFps: roll.mask.length, modelMs: meanOf(roll.mask), compositeMsMean: meanOf(roll.composite), inputFps,
       });

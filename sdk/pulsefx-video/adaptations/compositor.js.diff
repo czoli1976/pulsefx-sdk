@@ -2,11 +2,141 @@
 -const {presentationKey, ringSlot, shownPicture} = await import(`./pairing.mjs?stamp=${stamp}`);
 -const {BLEND_KEEP, SHOW_BACKGROUND, SHOW_PERSON} = await import(`./mask-hold.mjs?stamp=${stamp}`);
 +const {presentationKey, ringSlot, shownPicture} = await import(`../pulsefx-compositor/pairing.mjs?stamp=${stamp}`);
-+const {BLEND_KEEP, SHOW_BACKGROUND, SHOW_PERSON} = await import(`../pulsefx-compositor/mask-hold.mjs?stamp=${stamp}`);
++const {BLEND_KEEP, CURVE_BIAS, CURVE_END, CURVE_START} = await import(`../pulsefx-compositor/mask-hold.mjs?stamp=${stamp}`);
 +// fx-sdk adaptation (listed): logo overlay placement/options and its WGSL (pulsefx-compositor/overlay.mjs, shaders/overlay.wgsl).
 +const {BLENDS, MAX_SIDE, OVERLAY_DEFAULTS, normaliseOverlay, overlayRect} = await import(`../pulsefx-compositor/overlay.mjs?stamp=${stamp}`);
 +const OVERLAY = await (await fetch(new URL('../pulsefx-compositor/shaders/overlay.wgsl', import.meta.url))).text();
-@@ -244,0 +248,8 @@ function averageColour(source) {
+@@ -22,0 +26,3 @@ struct VsOut { @builtin(position) position: vec4f, @location(0) uv: vec2f };
++// Separable gaussian on the reduced frame. The source carries premultiplied
++// background colour in rgb and the background weight in alpha. The vertical
++// pass divides colour by weight, so only background pixels are averaged.
+@@ -26 +32 @@ function separableBlur(radius, sigma) {
+-struct Blur { step: vec2f, pad: vec2f };
++struct Blur { step: vec2f, divide: f32, pad: f32 };
+@@ -31,2 +37,3 @@ struct Blur { step: vec2f, pad: vec2f };
+-  var sum = vec3f(0.0);
+-  var total = 0.0;
++  var num = vec3f(0.0);
++  var den = 0.0;
++  var kern = 0.0;
+@@ -35,2 +42,11 @@ struct Blur { step: vec2f, pad: vec2f };
+-    sum += w * textureSampleLevel(source, linearSampler, in.uv + f32(i) * blur.step, 0.0).rgb;
+-    total += w;
++    let s = textureSampleLevel(source, linearSampler, in.uv + f32(i) * blur.step, 0.0);
++    num += w * s.rgb;
++    den += w * s.a;
++    kern += w;
++  }
++  let scale = max(kern, 1e-6);
++  let colour = num / scale;
++  let weight = den / scale;
++  if (blur.divide > 0.0) {
++    if (weight <= 1e-4) { return vec4f(0.0, 0.0, 0.0, 1.0); }
++    return vec4f(colour / weight, 1.0);
+@@ -38 +54 @@ struct Blur { step: vec2f, pad: vec2f };
+-  return vec4f(sum / max(total, 1e-6), 1.0);
++  return vec4f(colour, weight);
+@@ -44,3 +60,2 @@ const BLUR_HIGH = separableBlur(12, 6);
+-// Average the camera frame into the smaller blur target. The window is the
+-// source pixels covered by one output pixel. The loop allows nine so a size
+-// that does not divide evenly still covers the whole frame.
++// Average the camera frame into the smaller blur target. Each source pixel is
++// scaled by how much of it is background, and that weight is stored in alpha.
+@@ -48 +63 @@ const DOWNSAMPLE = FULLSCREEN + `
+-struct Down { window: vec2f, pad: vec2f };
++struct Down { window: vec2f, motion: f32, pad: f32 };
+@@ -51,0 +67,7 @@ struct Down { window: vec2f, pad: vec2f };
++@group(0) @binding(3) var maskTex: texture_2d<f32>;
++@group(0) @binding(4) var flowTex: texture_2d<f32>;
++fn shift(uv: vec2f) -> vec2f {
++  if (down.motion == 0.0) { return vec2f(0.0); }
++  let flow = textureSampleLevel(flowTex, linearSampler, uv, 0.0);
++  return select(vec2f(0.0), flow.xy / vec2f(textureDimensions(flowTex)), flow.z >= 0.35);
++}
+@@ -57 +79,2 @@ struct Down { window: vec2f, pad: vec2f };
+-  var total = 0.0;
++  var weight = 0.0;
++  var count = 0.0;
+@@ -63,2 +86,5 @@ struct Down { window: vec2f, pad: vec2f };
+-      sum += textureSampleLevel(source, linearSampler, p, 0.0).rgb;
+-      total += 1.0;
++      let coverage = textureSampleLevel(maskTex, linearSampler, p + shift(p), 0.0).r;
++      let w = 1.0 - coverage;
++      sum += textureSampleLevel(source, linearSampler, p, 0.0).rgb * w;
++      weight += w;
++      count += 1.0;
+@@ -67 +93,2 @@ struct Down { window: vec2f, pad: vec2f };
+-  return vec4f(sum / max(total, 1e-6), 1.0);
++  let n = max(count, 1e-6);
++  return vec4f(sum / n, weight / n);
+@@ -70 +97,10 @@ struct Down { window: vec2f, pad: vec2f };
+-// The mask arrives at model resolution. Refinement resamples it on a 5x5
++// Soft coverage is nudged toward the person on the final mix. A hard 0 or 1
++// is unchanged, so the background is not veiled. Refine stays off unless requested;
++// this bias still applies to a soft mask.
++const FOREGROUND_BIAS = 0.035;
++// 11×11 colour-weighted resample, used only when refine is on.
++const BILATERAL_RADIUS = 5;
++const BILATERAL_SPACE = 4.5 * (BILATERAL_RADIUS / 2) ** 2;
++const BILATERAL_COLOR = 0.02;
++
++// The mask arrives at model resolution. Refinement resamples it on an 11×11
+@@ -75 +111 @@ const COMPOSITE = FULLSCREEN + `
+-struct Params { colour: vec4f, maskTexel: vec2f, mode: u32, refine: u32, motion: u32, haveKey: u32, pad0: u32, pad1: u32, harmon: vec4f };
++struct Params { colour: vec4f, maskTexel: vec2f, mode: u32, refine: u32, motion: u32, haveKey: u32, held: u32, pad: u32, harmon: vec4f };
+@@ -143,2 +179,2 @@ fn refinedAlpha(uv: vec2f, centre: vec3f, shift: vec2f) -> f32 {
+-  for (var y = -2; y <= 2; y++) {
+-    for (var x = -2; x <= 2; x++) {
++  for (var y = -${BILATERAL_RADIUS}; y <= ${BILATERAL_RADIUS}; y++) {
++    for (var x = -${BILATERAL_RADIUS}; x <= ${BILATERAL_RADIUS}; x++) {
+@@ -148 +184 @@ fn refinedAlpha(uv: vec2f, centre: vec3f, shift: vec2f) -> f32 {
+-      let w = exp(-dot(offset, offset) / 4.5 - dot(d, d) / 0.02);
++      let w = exp(-dot(offset, offset) / ${BILATERAL_SPACE} - dot(d, d) / ${BILATERAL_COLOR});
+@@ -156,0 +193,4 @@ fn refinedAlpha(uv: vec2f, centre: vec3f, shift: vec2f) -> f32 {
++fn shaped(alpha: f32) -> f32 {
++  if (params.held == 0u) { return alpha; }
++  return smoothstep(${CURVE_START}, ${CURVE_END}, alpha + ${CURVE_BIAS});
++}
+@@ -165,0 +206 @@ fn refinedAlpha(uv: vec2f, centre: vec3f, shift: vec2f) -> f32 {
++  alpha = shaped(alpha);
+@@ -182 +223 @@ fn refinedAlpha(uv: vec2f, centre: vec3f, shift: vec2f) -> f32 {
+-    if (kept >= 5) { alpha = nearby; }
++    if (kept >= 5) { alpha = shaped(nearby); }
+@@ -191 +232,3 @@ fn refinedAlpha(uv: vec2f, centre: vec3f, shift: vec2f) -> f32 {
+-  return vec4f(mix(bg, harmonized(fg), alpha), 1.0);
++  let soft = alpha > 0.0 && alpha < 1.0;
++  let coverage = select(alpha, clamp(alpha + ${FOREGROUND_BIAS}, 0.0, 1.0), soft);
++  return vec4f(mix(bg, harmonized(fg), coverage), 1.0);
+@@ -195,2 +238 @@ fn refinedAlpha(uv: vec2f, centre: vec3f, shift: vec2f) -> f32 {
+-// mask-hold.mjs. Red is the mask that is drawn. Green is the mix, before the
+-// hard picture gate, and the next mask blends against that.
++// mask-hold.mjs. The composite draws this mix, and the next mask blends against it.
+@@ -206,5 +247,0 @@ fn uncertainty_of(v: f32) -> f32 {
+-fn shown_of(blended: f32) -> f32 {
+-  if (blended >= ${SHOW_PERSON}) { return 1.0; }
+-  if (blended <= ${SHOW_BACKGROUND}) { return 0.0; }
+-  return blended;
+-}
+@@ -214,2 +251,2 @@ fn shown_of(blended: f32) -> f32 {
+-  let stored = textureLoad(previousMask, coord, 0);
+-  let history = select(stored.g, raw, holdParams.seed == 1u);
++  let stored = textureLoad(previousMask, coord, 0).r;
++  let history = select(stored, raw, holdParams.seed == 1u);
+@@ -217,2 +254 @@ fn shown_of(blended: f32) -> f32 {
+-  let shown = shown_of(blended);
+-  return vec4f(shown, blended, 0.0, shown);
++  return vec4f(blended, 0.0, 0.0, 1.0);
+@@ -225,0 +262,9 @@ const HARMONIZE_STRENGTH=0.14;
++// A camera VideoFrame, read in place, resampled into a ring slot. crop is the shown part of the
++// frame, as an origin and size in [0, 1].
++const VIDEO_UPLOAD = FULLSCREEN + `
++@group(0) @binding(0) var src: texture_external;
++@group(0) @binding(1) var smp: sampler;
++@group(0) @binding(2) var<uniform> crop: vec4f;
++@fragment fn fs(in: VsOut) -> @location(0) vec4f {
++  return vec4f(textureSampleBaseClampToEdge(src, smp, crop.xy + in.uv * crop.zw).rgb, 1.0);
++}`;
+@@ -244,0 +290,8 @@ function averageColour(source) {
 +function bytesEqual(a, b) {
 +  const aa = a instanceof ArrayBuffer ? new Uint8Array(a) : new Uint8Array(a);
 +  const bb = b instanceof ArrayBuffer ? new Uint8Array(b) : (b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b));
@@ -15,38 +145,51 @@
 +  for (let i = 0; i < x.byteLength; i++) if (x[i] !== y[i]) return false;
 +  return true;
 +}
-@@ -250 +261,3 @@ export class Compositor {
+@@ -250 +303,3 @@ export class Compositor {
 -    context.configure({device,format,alphaMode:'opaque'});
 +    // fx-sdk adaptation (listed): + COPY_SRC, so the overlay pass can copy the logo's rectangle of the composited frame.
 +    // P4: COPY_SRC only when overlay needs a under-copy of the canvas.
 +    context.configure({device,format,alphaMode:'opaque',usage:GPUTextureUsage.RENDER_ATTACHMENT});
-@@ -258 +271,3 @@ export class Compositor {
+@@ -255,2 +310,2 @@ export class Compositor {
+-    const [composite,blurLow,blurHigh,downsample,hold]=await Promise.all([
+-      pipeline(COMPOSITE,format),pipeline(BLUR_LOW,'rgba8unorm'),pipeline(BLUR_HIGH,'rgba8unorm'),pipeline(DOWNSAMPLE,'rgba8unorm'),pipeline(HOLD,'rgba8unorm'),
++    const [composite,blurLow,blurHigh,downsample,hold,videoUpload]=await Promise.all([
++      pipeline(COMPOSITE,format),pipeline(BLUR_LOW,'rgba8unorm'),pipeline(BLUR_HIGH,'rgba8unorm'),pipeline(DOWNSAMPLE,'rgba8unorm'),pipeline(HOLD,'rgba8unorm'),pipeline(VIDEO_UPLOAD,'rgba8unorm'),
+@@ -258 +313,3 @@ export class Compositor {
 -    return new Compositor(device,maskTexture,canvas,context,composite,blurLow,blurHigh,downsample,hold);
-+    const compositor = new Compositor(device,maskTexture,canvas,context,composite,blurLow,blurHigh,downsample,hold);
++    const compositor = new Compositor(device,maskTexture,canvas,context,composite,blurLow,blurHigh,downsample,hold,videoUpload);
 +    Object.assign(compositor, {format, overlayPipeline: await pipeline(OVERLAY, format), canvasCopySrc: false});   // fx-sdk: overlay pass; P4 COPY_SRC lazy
 +    return compositor;
-@@ -271,0 +287,4 @@ export class Compositor {
+@@ -261,2 +318,5 @@ export class Compositor {
+-  constructor(device,maskTexture,canvas,context,composite,blurLow,blurHigh,downsample,holdPipeline) {
+-    Object.assign(this,{device,maskTexture,context,composite,blurLow,blurHigh,downsample,holdPipeline});
++  constructor(device,maskTexture,canvas,context,composite,blurLow,blurHigh,downsample,holdPipeline,videoUpload) {
++    Object.assign(this,{device,maskTexture,context,composite,blurLow,blurHigh,downsample,holdPipeline,videoUpload});
++    this.videoCrop=device.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
++    this.videoCropKey='';
++    this.ringViews=new WeakMap();
+@@ -271,0 +332,4 @@ export class Compositor {
 +    this.lastParamsBytes = null; // P6: skip writeBuffer when unchanged
 +    this.blurViewCache = new WeakMap(); // P6: reuse texture views
 +    this.outputView = null;
 +    this.outputTex = null;
-@@ -306 +325,2 @@ export class Compositor {
+@@ -306 +370,2 @@ export class Compositor {
 -  setImage(bitmap) {
 +  // fx-sdk adaptation (listed): `video: true` (a video background frame) reads the ambient colour back only every 15th frame.
 +  setImage(bitmap, {video = false} = {}) {
-@@ -307,0 +328,2 @@ export class Compositor {
+@@ -307,0 +373,2 @@ export class Compositor {
 +    const readAmbient = !video || (this.videoFrames = (this.videoFrames ?? -1) + 1) % 15 === 0;
 +    if (!video) this.videoFrames = -1;
-@@ -326 +348 @@ export class Compositor {
+@@ -326 +393 @@ export class Compositor {
 -    this.imageAmbient = averageColour(this.imageCanvas);
 +    if (readAmbient) this.imageAmbient = averageColour(this.imageCanvas);
-@@ -337,0 +360,2 @@ export class Compositor {
+@@ -337,0 +405,2 @@ export class Compositor {
 +      this.holdBindCache = new Map();
 +      this.holdMaskView = null;
-@@ -355,0 +380,2 @@ export class Compositor {
+@@ -355,0 +425,2 @@ export class Compositor {
 +    this.holdBindCache = new Map();
 +    this.holdMaskView = null;
-@@ -360,5 +386,11 @@ export class Compositor {
+@@ -360,5 +431,11 @@ export class Compositor {
 -    const group = this.device.createBindGroup({layout: this.holdPipeline.getBindGroupLayout(0), entries: [
 -      {binding: 0, resource: this.maskTexture.createView()},
 -      {binding: 1, resource: previous.createView()},
@@ -63,30 +206,92 @@
 +      ]});
 +      this.holdBindCache.set(key, group);
 +    }
-@@ -394 +426,3 @@ export class Compositor {
+@@ -394 +471,3 @@ export class Compositor {
 -  setBlur(level = 'high') {
 +  // fx-sdk adaptation (listed): 'custom' runs the High blur (8× shrink, same kernel) with its sample spacing scaled by
 +  // strength / 50, strength 0 to 100 (50 = High exactly, 0 = shrink only, 100 = twice High's spacing).
 +  setBlur(level = 'high', strength = 50) {
-@@ -396 +430,2 @@ export class Compositor {
+@@ -396 +475,2 @@ export class Compositor {
 -    this.blurLevel = level === 'low' ? 'low' : 'high';
 +    this.blurLevel = level === 'low' ? 'low' : level === 'custom' ? 'custom' : 'high';
 +    const spacing = this.blurLevel === 'custom' ? Math.max(0, Math.min(100, Number(strength) || 0)) / 50 : 1;
-@@ -401,2 +436,2 @@ export class Compositor {
+@@ -400,3 +480,3 @@ export class Compositor {
+-    const write = (buffer, step) => this.device.queue.writeBuffer(buffer, 0, new Float32Array([step[0], step[1], 0, 0]));
 -    write(this.reducedStep, [1 / width, 0]);
 -    write(this.reducedDown, [0, 1 / height]);
-+    write(this.reducedStep, [spacing / width, 0]);
-+    write(this.reducedDown, [0, spacing / height]);
-@@ -420,0 +456 @@ export class Compositor {
++    const write = (buffer, step, divide) => this.device.queue.writeBuffer(buffer, 0, new Float32Array([step[0], step[1], divide, 0]));
++    write(this.reducedStep, [spacing / width, 0], 0);
++    write(this.reducedDown, [0, spacing / height], 1);
+@@ -420,0 +501 @@ export class Compositor {
 +      this.blurViewCache = new WeakMap();
-@@ -532 +568,5 @@ export class Compositor {
+@@ -432 +513 @@ export class Compositor {
+-  uploadFrame(source, frameId = 0) {
++  claimSlot(frameId) {
+@@ -435 +516 @@ export class Compositor {
+-    if (index < 0) return;
++    if (index < 0) return null;
+@@ -438 +519,32 @@ export class Compositor {
+-    this.device.queue.copyExternalImageToTexture({source}, {texture: slot.texture}, [this.width, this.height]);
++    return slot;
++  }
++
++  uploadFrame(source, frameId = 0) {
++    const slot = this.claimSlot(frameId);
++    if (slot) this.device.queue.copyExternalImageToTexture({source}, {texture: slot.texture}, [this.width, this.height]);
++  }
++
++  // Resample crop ([x, y, width, height] in source pixels) of a VideoFrame into the ring.
++  // The frame is read in place, so the caller may close it once this returns.
++  uploadVideoFrame(frame, crop, frameId = 0) {
++    const slot = this.claimSlot(frameId);
++    if (!slot) return;
++    const uv = new Float32Array([crop[0] / frame.displayWidth, crop[1] / frame.displayHeight, crop[2] / frame.displayWidth, crop[3] / frame.displayHeight]);
++    const key = uv.join();
++    if (key !== this.videoCropKey) {
++      this.device.queue.writeBuffer(this.videoCrop, 0, uv);
++      this.videoCropKey = key;
++    }
++    const group = this.device.createBindGroup({layout: this.videoUpload.getBindGroupLayout(0), entries: [
++      {binding: 0, resource: this.device.importExternalTexture({source: frame})},
++      {binding: 1, resource: this.sampler},
++      {binding: 2, resource: {buffer: this.videoCrop}},
++    ]});
++    const encoder = this.device.createCommandEncoder({label: 'camera upload'});
++    const view = this.cached(this.ringViews, slot.texture, () => slot.texture.createView());
++    const pass = encoder.beginRenderPass({colorAttachments: [{view, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1]}]});
++    pass.setPipeline(this.videoUpload);
++    pass.setBindGroup(0, group);
++    pass.draw(3);
++    pass.end();
++    this.device.queue.submit([encoder.finish()]);
+@@ -466 +578 @@ export class Compositor {
+-  downFrom(source) {
++  downFrom(source, mask, flow) {
+@@ -472,2 +584,7 @@ export class Compositor {
+-    return this.cached(cache, 'down', () => this.device.createBindGroup({layout: this.downsample.getBindGroupLayout(0), entries: [
+-      {binding: 0, resource: this.sampler}, {binding: 1, resource: source.createView()}, {binding: 2, resource: {buffer: this.downWindow}}]}));
++    const key = this.textureId(mask) + ':' + this.textureId(flow);
++    return this.cached(cache, key, () => this.device.createBindGroup({layout: this.downsample.getBindGroupLayout(0), entries: [
++      {binding: 0, resource: this.sampler},
++      {binding: 1, resource: source.createView()},
++      {binding: 2, resource: {buffer: this.downWindow}},
++      {binding: 3, resource: mask.createView()},
++      {binding: 4, resource: flow.createView()}]}));
+@@ -506 +623,2 @@ export class Compositor {
+-    const maskSource = this.settleHold(encoder) ?? this.maskTexture;
++    const steadied = this.settleHold(encoder);
++    const maskSource = steadied ?? this.maskTexture;
+@@ -528 +646 @@ export class Compositor {
+-    new Uint32Array(params,24,6).set([MODES[view==='mask'?'mask':this.mode],refine?1:0,warped?1:0,keyFrame?1:0,0,0]);
++    new Uint32Array(params,24,6).set([MODES[view==='mask'?'mask':this.mode],refine?1:0,warped?1:0,keyFrame?1:0,steadied?1:0,0]);
+@@ -532 +650,5 @@ export class Compositor {
 -    this.device.queue.writeBuffer(this.params,0,params);
 +    const paramsBytes = new Uint8Array(params);
 +    if (!this.lastParamsBytes || !bytesEqual(this.lastParamsBytes, paramsBytes)) {
 +      this.device.queue.writeBuffer(this.params,0,params);
 +      this.lastParamsBytes = paramsBytes.slice();
 +    }
-@@ -537,2 +577,7 @@ export class Compositor {
+@@ -537,2 +659,7 @@ export class Compositor {
 -    const pass=(attachment,pipeline,bind)=>{
 -      const render=encoder.beginRenderPass({colorAttachments:[{view:attachment,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1]}]});
 +    const viewOf = (tex) => {
@@ -96,21 +301,22 @@
 +    };
 +    const pass=(attachmentView,pipeline,bind)=>{
 +      const render=encoder.beginRenderPass({colorAttachments:[{view:attachmentView,loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1]}]});
-@@ -544,3 +589,3 @@ export class Compositor {
+@@ -544,3 +671,4 @@ export class Compositor {
 -      pass(shrunk.createView(), this.downsample, this.downFrom(source));
 -      pass(horizontal.createView(), this.activeBlur, this.reducedFrom(shrunk, 'h'));
 -      pass(shrunk.createView(), this.activeBlur, this.reducedFrom(horizontal, 'v'));
-+      pass(viewOf(shrunk), this.downsample, this.downFrom(source));
++      this.device.queue.writeBuffer(this.downWindow, 0, new Float32Array([this.width / shrunk.width, this.height / shrunk.height, warped ? 1 : 0, 0]));
++      pass(viewOf(shrunk), this.downsample, this.downFrom(source, maskSource, flow));
 +      pass(viewOf(horizontal), this.activeBlur, this.reducedFrom(shrunk, 'h'));
 +      pass(viewOf(shrunk), this.activeBlur, this.reducedFrom(horizontal, 'v'));
-@@ -549 +594,5 @@ export class Compositor {
+@@ -549 +677,5 @@ export class Compositor {
 -    pass(this.context.getCurrentTexture().createView(),this.composite,this.compositeFrom(source, flow, currentLuma, boundKey, boundFrame, blurTexture, maskSource));
 +    const outTex = this.context.getCurrentTexture();
 +    if (this.outputTex !== outTex) { this.outputTex = outTex; this.outputView = outTex.createView(); }
 +    pass(this.outputView,this.composite,this.compositeFrom(source, flow, currentLuma, boundKey, boundFrame, blurTexture, maskSource));
 +    const props = view === 'mask' || !this.props ? {enabled: false} : this.props.encode(encoder, this.context.getCurrentTexture(), maskSource);   // fx-sdk: head-locked props pass (pulsefx-compositor/prop-pass.mjs), before the logo; maskSource: 'behind the person' props
 +    const overlay = this.encodeOverlay(encoder);   // fx-sdk: final pass, on every drawn frame (live, held, warped, mask view)
-@@ -551 +600,63 @@ export class Compositor {
+@@ -551 +683,63 @@ export class Compositor {
 -    return {warped, held, synced, presented: presentationKey(picture)};
 +    return {warped, held, synced, presented: presentationKey(picture), overlay, props};
 +  }

@@ -20,13 +20,13 @@ default = ["c-exports"]
 c-exports = []
 
 [dependencies]
-# sonos/tract main b8b67bf1 (3 Dec 2026, 0.23.12-pre): Istft (#3576) and OpState export/import (#3584).
-# crates.io 0.23.11 does not have those APIs. No local patch. Fetched read-only; nothing is pushed.
+# sonos/tract main f370faa1 (12 Dec 2026): Istft and OpState export/import are included.
+# Symbolic Resize is upstream. No local resize patch. Fetched read-only; nothing is pushed.
 # NNEF only, CPU only. default-features = false. flate2 reads the .nnef.tgz archive.
 # No ONNX parser, no protobuf, no wgpu, no Metal, no CUDA.
-tract-nnef = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305", default-features = false, features = ["flate2"] }
-tract-core = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305", default-features = false }
-tract-pulse = { git = "https://github.com/sonos/tract", rev = "b8b67bf1da22ae92dbdd20b3faf3ad8a81717305", default-features = false }
+tract-nnef = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388", default-features = false, features = ["flate2"] }
+tract-core = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388", default-features = false }
+tract-pulse = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388", default-features = false }
 
 [profile.release]
 opt-level = 3

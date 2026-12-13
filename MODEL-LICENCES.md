@@ -11,6 +11,7 @@ Served from `samples/playground/weights/` (URL `/pulsefx-video/models/…`) or f
 | id | source | licence | notes |
 | --- | --- | --- | --- |
 | `mediapipe`, `mediapipe-landscape` | Hugging Face `onnx-community` (see `FETCH.json`) | Apache-2.0 | No sha256 in the segmenter manifest for these two. |
+| `selfie-multiclass` | MediaPipe image segmenter `selfie_multiclass_256x256` float32, converted to ONNX | Apache-2.0 | Person mask is one minus the background class. The TFLite file is not committed. RVM fp16 stays the default. |
 | `pp-humanseg-v2` | PaddleSeg, file from tract-test-assets (see `FETCH.json`) | Apache-2.0 | Local file. |
 | `modnet` | yakhyo/modnet `modnet_webcam.onnx` | Apache-2.0 | Local file after fetch. |
 | `lp-xs`, `lp-small`, `lp-medium`, `lp-large`, `lp-xl` | Hugging Face `Longpipe/longpipe` | MIT | f16 body. Needs `shader-f16`. |

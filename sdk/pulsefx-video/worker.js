@@ -25,6 +25,8 @@ let rvmSize = null;
 // How the latest camera frame was drawn. A finished mask is shown with these,
 // instead of waiting for the next camera frame.
 let shown = null;
+// Newest camera VideoFrame, kept open so inference can read it in place. Null on the bitmap path.
+let latest = null;
 // The picture last counted on the output. Redrawing that same picture is not a new frame.
 let lastPresented = null;
 // Last mask / view / refine that were actually drawn to the canvas (skip unchanged composites when Motion is off).
@@ -176,7 +178,7 @@ class MaskRelay {
     this.busy = true;
     try {
       const started = performance.now();
-      segmenter.run(modelCanvas);
+      runModel();
       const encoder = tractDevice.createCommandEncoder({label: 'mask pack+readback'});
       const pass = encoder.beginRenderPass({
         colorAttachments: [{
@@ -218,7 +220,7 @@ class SharedMask {
     this.busy = true;
     try {
       const started = performance.now();
-      segmenter.run(modelCanvas);
+      runModel();
       // Covers what is submitted so far, which is the inference without the composite.
       const inferred = tractPoll.track(tractDevice.queue.onSubmittedWorkDone());
       composer.setMaskFrame(this.frameId);
@@ -280,6 +282,46 @@ function canSkipRepeatComposite({refine, view}) {
   return true;
 }
 
+function runModel() {
+  if (latest && typeof segmenter.run_frame === 'function') segmenter.run_frame(latest.frame, latest.crop);
+  else segmenter.run(modelCanvas);
+}
+
+// Whether this GPU device can read a VideoFrame in place. A browser without it gets ImageBitmaps.
+async function importsVideoFrames(gpu) {
+  if (typeof VideoFrame === 'undefined' || typeof gpu.importExternalTexture !== 'function') return false;
+  let frame;
+  try {
+    const canvas = new OffscreenCanvas(2, 2);
+    canvas.getContext('2d').fillRect(0, 0, 2, 2);
+    frame = new VideoFrame(canvas, {timestamp: 0});
+    gpu.pushErrorScope('validation');
+    try { gpu.importExternalTexture({source: frame}); }
+    finally { if (await gpu.popErrorScope()) return false; }
+    return true;
+  } catch {
+    return false;
+  } finally {
+    frame?.close();
+  }
+}
+
+function keepLatest(frame, crop) {
+  latest?.frame.close();
+  latest = frame && {frame, crop};
+}
+
+function applyKnobs(wasmNs, knobs) {
+  const set = wasmNs.set_tract_knob;
+  if (typeof set !== 'function' || !knobs) return [];
+  const applied = [];
+  for (const [name, value] of Object.entries(knobs)) {
+    set(name, String(value));
+    applied.push(name);
+  }
+  return applied;
+}
+
 // Start an inference on the latest camera frame if none is running. When a mask lands and a newer
 // frame is already there, the next inference starts at once instead of waiting for the next frame.
 function inferLatest() {
@@ -288,19 +330,21 @@ function inferLatest() {
   mask.frameId = inferredFrame;
   composer.setInferenceFrame(inferredFrame);
   if (motion) composer.captureKey(inferredFrame);
-  modelContext.drawImage(frameCanvas, 0, 0, modelCanvas.width, modelCanvas.height);
+  if (!latest) modelContext.drawImage(frameCanvas, 0, 0, modelCanvas.width, modelCanvas.height);
   mask.infer().then(inferLatest, error => post({fatal: `Inference failed: ${error?.message || error}`}));
 }
 
 async function command(type, payload) {
   if (type === 'init') {
     const m = model(payload.model);
-    const [{Segmenter, use_cooperative_matrices: useCooperativeMatrices}, bytes, {Compositor}] = await Promise.all([wasm(), download(m), stamped('compositor.js')]);
+    const [wasmNs, bytes, {Compositor}] = await Promise.all([wasm(), download(m), stamped('compositor.js')]);
+    const {Segmenter, use_cooperative_matrices: useCooperativeMatrices} = wasmNs;
     const width = m.kind === 'rvm' ? payload.canvas.width : m.width;
     const height = m.kind === 'rvm' ? payload.canvas.height : m.height;
     const ratio = m.kind === 'rvm' ? rvmScale(width, height, payload.ratio) : undefined;
     post({prepare: 0.1, status: `Preparing ${m.name} on WebGPU…`});
     if (payload.cooperative) useCooperativeMatrices();
+    const knobsApplied = applyKnobs(wasmNs, payload.knobs);
     segmenter = m.kind === 'rvm'
       ? await Segmenter.create_rvm(bytes, width, height, ratio)
       : await Segmenter.create(bytes, width, height, m.mean, m.std, runsF16(m, payload.f16));
@@ -321,7 +365,21 @@ async function command(type, payload) {
     compositePoll = shared ? tractPoll : poll(device);
     for (const d of new Set([tractDevice, device])) {
       d.addEventListener('uncapturederror', event => post({fatal: `WebGPU: ${event.error.message}`}));
-      d.lost.then(info => post({fatal: `WebGPU device lost: ${info.message}`}));
+      d.lost.then(async info => {
+        if (info.reason === 'destroyed') return;
+        if (typeof segmenter?.rebind === 'function') {
+          try {
+            await segmenter.rebind();
+            tractDevice = segmenter.device();
+            post({device: 'rebound', message: info.message});
+            return;
+          } catch (error) {
+            post({fatal: `WebGPU device lost: ${error?.message || error}`});
+            return;
+          }
+        }
+        post({fatal: `WebGPU device lost: ${info.message}`});
+      });
     }
     let target;
     if (shared) {
@@ -341,12 +399,18 @@ async function command(type, payload) {
     frameContext = frameCanvas.getContext('2d');
     modelCanvas = new OffscreenCanvas(width, height);
     modelContext = modelCanvas.getContext('2d');
+    if (typeof segmenter.warm_up === 'function') segmenter.warm_up(modelCanvas);
     framesSeen = inferredFrame = 0;
     lastPresented = null;
     lastPresentedMaskId = -1;
     lastDrawnRefine = lastDrawnView = null;
+    keepLatest(null);
     rvmSize = m.kind === 'rvm' ? {width, height} : null;
-    return {ops, ratio, f16: runsF16(m, payload.f16), cooperative: usesCooperative(tractDevice), sharedDevice: shared};
+    const videoFrames = await importsVideoFrames(tractDevice) && await importsVideoFrames(device);
+    return {
+      ops, ratio, f16: runsF16(m, payload.f16), cooperative: usesCooperative(tractDevice), sharedDevice: shared,
+      videoFrames, runFrame: typeof segmenter.run_frame === 'function', knobsApplied,
+    };
   }
   if (type === 'ratio') {
     if (!rvmSize) throw new Error('R factor is only for RVM');
@@ -418,21 +482,33 @@ async function command(type, payload) {
     return {};
   }
   if (type === 'frame') {
-    const bitmap = payload.bitmap;
+    const image = payload.bitmap ?? payload.image;
     if (gpuFrames >= MAX_GPU_FRAMES) {
-      bitmap.close();
+      image.close();
       return {dropped: true, gpuFrames, inferring: mask.busy};
     }
+    const isFrame = typeof VideoFrame !== 'undefined' && image instanceof VideoFrame && typeof segmenter.run_frame === 'function';
+    let kept = false;
     try {
-      const scale = Math.max(frameCanvas.width / bitmap.width, frameCanvas.height / bitmap.height);
+      const imageWidth = isFrame ? image.displayWidth : image.width;
+      const imageHeight = isFrame ? image.displayHeight : image.height;
+      const scale = Math.max(frameCanvas.width / imageWidth, frameCanvas.height / imageHeight);
       const width = frameCanvas.width / scale, height = frameCanvas.height / scale;
-      frameContext.drawImage(bitmap, (bitmap.width - width) / 2, (bitmap.height - height) / 2, width, height, 0, 0, frameCanvas.width, frameCanvas.height);
+      const crop = [(imageWidth - width) / 2, (imageHeight - height) / 2, width, height];
       const frameId = ++framesSeen;
       motion = Boolean(payload.motion);
       if (motion) await composer.ensureMotion();
-      composer.uploadFrame(frameCanvas, frameId);
+      if (isFrame) {
+        keepLatest(image, crop);
+        kept = true;
+        composer.uploadVideoFrame(image, crop, frameId);
+      } else {
+        keepLatest(null);
+        frameContext.drawImage(image, ...crop, 0, 0, frameCanvas.width, frameCanvas.height);
+        composer.uploadFrame(frameCanvas, frameId);
+      }
       inferLatest();
-    } finally { bitmap.close(); }
+    } finally { if (!kept) image.close(); }
     const hold = canHold && payload.hold;
     shown = {refine: payload.refine, view: payload.view, motion, hold};
     // With Motion off, skip redrawing an identical held picture; uploadFrame and infer still run.

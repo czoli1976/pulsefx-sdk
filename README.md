@@ -72,7 +72,7 @@ Defaults for 1.0.0: video model `rvm` (fp16), refine off, hold hidden for RVM, n
 
 `scripts/build-wasm.sh` clones [sonos/tract](https://github.com/sonos/tract) read-only into `third_party/tract` (or `$TRACT_DIR`) and checks out `$TRACT_REF`.
 
-The default ref is `b8b67bf1da22ae92dbdd20b3faf3ad8a81717305` (3 Dec 2026, `0.23.12-pre`). The script does not push. crates.io 0.23.11 (published 2026-11-27) does not have Istft or OpState. This tree was built with rustc 1.100.1 and wasm-bindgen 0.2.130.
+The default ref is `f370faa13ba10cf586b66b51e437ff72de4a8388` (12 Dec 2026). The script does not push. crates.io 0.23.11 (published 2026-11-27) does not have Istft or OpState. The build needs rustc >= 1.91 and wasm-bindgen 0.2.130.
 
 Release profile for the CPU crates: `lto = true`, `codegen-units = 1`, `opt-level = 3`, `panic = "abort"`, `strip = true`, `+simd128`. `wasm-opt` 108 then runs `-O3` and `-Oz` with `--enable-simd --enable-bulk-memory --enable-multivalue --enable-nontrapping-float-to-int --enable-sign-ext --enable-reference-types --enable-mutable-globals --strip-debug --strip-producers`, and the smaller output is kept. Measured on this build (`wc -c`):
 

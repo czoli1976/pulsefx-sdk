@@ -73,6 +73,25 @@ if old in src:
     src = src.replace(old, new, 1)
 elif "Prebuilt Tract NNEF" not in src:
     sys.exit("pixel-lab create() loader was not found; patch not applied")
+knob = '''
+/// Set one Tract knob before the device is created or a model is prepared.
+/// `value` is the string the knob parser accepts (`true`, `false`, or an integer).
+#[wasm_bindgen]
+pub fn set_tract_knob(name: &str, value: &str) -> Result<(), JsValue> {
+    set_config_global(name, value).map_err(|error| JsValue::from_str(&format!("{error:#}")))
+}
+'''
+if "fn set_tract_knob" not in src:
+    marker = "pub fn use_cooperative_matrices()"
+    at = src.find(marker)
+    if at < 0:
+        sys.exit("pixel-lab use_cooperative_matrices was not found; knob export not applied")
+    # Insert after the function that follows the marker's closing brace.
+    end = src.find("\n}\n", at)
+    if end < 0:
+        sys.exit("pixel-lab use_cooperative_matrices was not closed; knob export not applied")
+    src = src[: end + 3] + knob + src[end + 3 :]
+
 if "mod pulsefx_glue" not in src:
     src += f"""
 #[cfg(feature = "full")]

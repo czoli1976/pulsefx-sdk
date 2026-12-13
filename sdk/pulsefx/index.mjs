@@ -89,6 +89,8 @@ export function resolvePlan(options = {}) {
     audio,
     prop,
     cooperative,
+    ingest: options.ingest,
+    tractKnobs: options.tractKnobs,
     logLevel: options.logLevel,
     audioWasmUrl: options.audioWasmUrl ?? AUDIO_WASM,
     weightsUrl: options.weightsUrl ?? AUDIO_WEIGHTS,
@@ -170,6 +172,8 @@ export async function create(stream, options = {}) {
       model: plan.model,
       background: background.image ? {mode: 'blur', blur: 'high'} : background,
       cooperative: coop.pass,
+      ingest: plan.ingest,
+      tractKnobs: plan.tractKnobs,
       logLevel: plan.logLevel,
     });
     if (background.image) await videoFx.setBackground({mode: 'image', bitmap: background.image.bitmap ?? background.image});
