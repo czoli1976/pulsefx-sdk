@@ -1,63 +1,54 @@
 # Getting started
 
-Draft for PulseFX 1.0.0. The snippets call `PulseFX.create` as implemented in `sdk/pulsefx/index.mjs`. Types and errors are in [api-reference.md](api-reference.md).
+Draft for PulseFX **1.0.0-rc.1**. The snippets call `PulseFX.create` as implemented in `sdk/pulsefx/index.mjs`. Types, stats, and errors are in [api-reference.md](api-reference.md).
 
-PulseFX is a bench for what an engine like [Sonos Tract](https://github.com/sonos/tract) can run on the web today. Tract is the runtime. You can try several models for noise suppression, background blur, and background replacement on a camera `MediaStream`. Ckristian Zoli holds the copyright on this SDK (`NOTICE`) and is a contributor to Tract. This page does not attribute particular Tract pull requests.
+PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can run on the web today. Tract is the runtime, pinned for this candidate at `f370faa13ba10cf586b66b51e437ff72de4a8388`. You can try several models for noise suppression, background blur, and background replacement on a camera `MediaStream`. Ckristian Zoli holds the copyright on this SDK (`NOTICE`) and is a contributor to Tract. This page does not attribute particular Tract pull requests.
 
-The package is a source release. `package.json` is `"private": true` and `"version": "1.0.0"`, so `npm publish` is refused. There is no npm install step.
+`package.json` is `"private": true` and `"version": "1.0.0-rc.1"`. There is no npm install. Stable 1.0.0 is not tagged.
 
 ## What the page needs
 
 - A checkout of this repository.
 - Python 3 from the standard library, for `./run.sh`.
-- Node.js 22 or newer, for `./test.sh` (README).
+- Node.js 22 or newer, for `./test.sh`.
 - A Rust toolchain only if you rebuild wasm with `scripts/build-wasm.sh`.
-- Chrome or Edge with WebGPU, including in workers, for any video effect. WebGL 2 is not a video path in 1.0.0.
+- Chrome or Edge with WebGPU, including in workers, for any video effect. WebGL 2 is not a video path in this candidate.
 - Camera and microphone permission. Capture needs localhost or HTTPS.
 
-`PulseFX.support()` returns `''` when video can start, or one sentence when it cannot (`sdk/pulsefx/index.mjs`). Audio denoise does not need WebGPU.
+`PulseFX.support()` returns `''` when video can start, or one sentence when it cannot. Audio denoise does not need WebGPU.
 
-Firefox and Safari are described in `sdk/COMPATIBILITY.md`. The README says they have not been walked end to end for this release.
+What has actually been run is the headless section of `sdk/COMPATIBILITY.md` (13 Dec 2026). Real-GPU runs and Safari are still pending. See [Browser](api-reference.md#browser).
 
 ## Fetch the weights
-
-From the repository root:
 
 ```sh
 ./fetch-assets.sh
 ```
 
-That script reads `FETCH.json`, checks size and sha256 (`scripts/fetch-assets.py`), and then runs `scripts/convert-models.sh`, which writes the NNEF archives the page loads next to the ONNX sources. The local server answers 404 for any path containing `mezon` and for `weights/local-only/` (`samples/playground/serve.py`).
+That script reads `FETCH.json`, checks size and sha256, then runs `scripts/convert-models.sh`. The local server answers 404 for `weights/local-only/`.
 
 ## Fetch or build the wasm
 
-The three wasm files are not stored in git (`NOTICE`).
+The wasm files are not stored in git. `scripts/fetch-release-wasm.sh` defaults to:
 
-```sh
-./scripts/fetch-release-wasm.sh
-```
+`https://github.com/czoli1976/pulsefx-sdk/releases/download/v1.0.0-rc.1`
 
-The script downloads `SHA256SUMS` and the files it names from `PULSEFX_RELEASE_BASE`, or from `https://github.com/ckristian-zoli/pulsefx-sdk/releases/download/v1.0.0` when that variable is unset. If the URL is missing, the script exits and tells you to build locally or set `PULSEFX_RELEASE_BASE`. The README says to confirm that GitHub account name before relying on the URL.
-
-**TODO:** whether that public release URL exists is not confirmed in this tree. The script's own error text says the public repository may not exist yet.
-
-To build instead:
+That URL is **available once published**. The repository is not created yet (`README.md`, `RELEASE-CHECKLIST.md`). Until then the script exits and tells you to build locally or set `PULSEFX_RELEASE_BASE`.
 
 ```sh
 ./scripts/build-wasm.sh
 ```
 
-The script clones [sonos/tract](https://github.com/sonos/tract) read-only into `third_party/tract` (or `$TRACT_DIR`) and checks out `$TRACT_REF`. The README's default ref is `b8b67bf1da22ae92dbdd20b3faf3ad8a81717305`. The script does not push. The README says this tree was built with rustc 1.100.1 and wasm-bindgen 0.2.130.
+The script clones Tract read-only and checks out `$TRACT_REF`. It does not push. After a build, `scripts/write-build-records.mjs` writes `SHA256SUMS` and `sdk/pulsefx-video/pkg/BUILD.json`.
 
-The modules are:
+| File | Bytes | sha256 |
+| --- | --- | --- |
+| `sdk/pulsefx-audio/pulsefx_audio.wasm` | 12816882 | `568e622b565bd611cb86b401e40d2d19d424e220af1645df562ed60831e0762d` |
+| `sdk/pulsefx-video/pulsefx_video_face.wasm` | 12816006 | `e5bb7fdc349efa79ec321db29ea421ebd8d29f36f9f0140dd5df7f48cfd9a1b9` |
+| `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm` | 16740485 | `882959fd073e0f24d317d072f11749e2b6255c446363bb2aceca461c8f02620e` |
+| `build/pulsefx-full/pulsefx_full.wasm` | 18382688 | `19965eb2d172cf6a8d37171171d9a0b201946be7d21c307c62726656b9c3f946` |
 
-| File | Where the build writes it |
-| --- | --- |
-| `pulsefx_audio.wasm` | `sdk/pulsefx-audio/pulsefx_audio.wasm` |
-| `pulsefx_video_face.wasm` | `sdk/pulsefx-video/pulsefx_video_face.wasm` |
-| `pulsefx_video_bg.wasm` | `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm` |
-
-**TODO:** byte sizes of the final NNEF-only build are not filled in. Do not copy the README's current byte table forward as those sizes. That table describes a segmenter build that still keeps ONNX for RVM.
+Those figures are the rc.1 records. The page loads the first three. `pulsefx_full.wasm` is a release asset and is not what the sample page loads.
 
 ## Serve the checkout
 
@@ -65,55 +56,51 @@ The modules are:
 ./run.sh
 ```
 
-The default port is 8735. Pass another port if it is busy: `./run.sh 8745`. The script sets `FX_SDK_ROOT` to `./sdk` and runs `samples/playground/serve.py` on `127.0.0.1`. Open:
+The default port is 8735. `./run.sh` sets `FX_SDK_ROOT` to `./sdk` and runs `samples/playground/serve.py` on `127.0.0.1`. Open:
 
 http://localhost:8735/samples/playground/
 
-The server maps `/pulsefx/`, `/pulsefx-video/`, `/pulsefx-audio/`, `/pulsefx-core/`, `/pulsefx-compositor/`, `/fx-inference/`, and `/public/` into `sdk/`, and `/samples/playground/` onto the sample page. It sends COOP, COEP, and CORP on every response. These markdown files are not served: a path ending in `.md` is refused.
+The server maps `/pulsefx/` into `sdk/pulsefx/`. A page has to be loaded from that origin. The import `/pulsefx/index.mjs` does not resolve from `file://`.
 
-A page has to be loaded from that origin. The import URL `/pulsefx/index.mjs` is the mapping above, not a path that works from `file://`.
+## Playground
 
-## Playground demo
+The page on this tree is `samples/playground/index.html`. Its title is "PulseFX — Playground". It calls `createVideoEffects` and `createAudioEffects` (`samples/playground/js/app.js`). It does not call `PulseFX.create`.
 
-Mission control is the playground shell on `feat/playground-mission-control` at `8255a03a` and `feat/playground-nerd-toggle` at `fe1680de` (stacked on that branch). Those commits are not in this docs branch. On those branches `./run.sh` serves http://localhost:8735/prototype/ (`prototype/index.html`, title "PulseFX Playground — Mission control"). `./run.sh` on this docs branch still opens http://localhost:8735/samples/playground/.
+**TODO:** a shell titled Mission control, with an "I am a nerd" switch, is not in this tree. The notes below are the controls that are.
 
-The page still calls `createVideoEffects` and `createAudioEffects`. Both branches leave a TODO that `PulseFX.create` is not what the page calls.
+### View toggles
 
-### Mission control
+The bar above the picture is COMPOSITED, SIDE BY SIDE, and MASK (ALPHA) (`#viewSeg`).
 
-The header subtitle is "Mission control". The layout is the dark HUD in `prototype/css/mission-control.css`. The side column has Source (Camera, Video file, Sample video, and Start), Audio (Off or Noise suppression), Background (Off, Blur, Replace), a logo block, and a prop strip. The header shows the PulseFX name and a Tract badge ("Powered by Tract", plus the build line in `#ver` when the page can read it). With the nerd switch off, the Video file button and the logo block are hidden; Camera, Sample video, Start, audio, background, and props stay.
+- COMPOSITED is the default. The raw `<video id="cam">` stays hidden (`#rawView` is shown only when the stage has class `split`).
+- SIDE BY SIDE adds that class and shows the raw source next to the output.
+- MASK calls `fx.setOptions({view: 'mask'})`. The other two modes call `setOptions({view: 'composited'})`.
+- `?layout=split` selects SIDE BY SIDE on load.
 
-### Simple view and "I am a nerd"
+"Effects on" is a separate switch. Turning it off shows the raw track in the processed tile (`#bypass`) and leaves the SDK running.
 
-The default is the simple view. The header switch is labelled "I am a nerd" (`#nerdToggle`). It is off unless something below turns it on. `<html>` starts as `data-nerd="off"`.
+### Pickers
 
-`prototype/js/mission.js` reads the flag in this order:
-
-1. `?nerd=1` or `?nerd=0` wins.
-2. Otherwise `localStorage` key `pulsefx-nerd`, when the stored value is `1` or `0`.
-3. Otherwise off.
-
-An inline script in `prototype/index.html` applies the same choice before first paint. Turning the switch writes `pulsefx-nerd` as `1` or `0`. If the URL already has a `nerd` parameter, the switch rewrites that parameter with `history.replaceState`. It does not add the parameter when the URL has none. The switch sets `document.documentElement.dataset.nerd` to `on` or `off`. It does not start, stop, or change the running effect (`sdk/fx-core/playground-mission.test.mjs` checks that `applyNerd` does not call `startStop`, `setModel`, `fxaStart`, `createVideoEffects`, or `createAudioEffects`).
-
-Off hides the detail layer. While `data-nerd` is `off`, the CSS hides status chips, the logo block, source hints (`#srcHint`, `#negotiated`), the camera device and size pickers (`#camBox`), the Video file source button, the corner labels, the HUD chips, the Activity button, Advanced settings, Activity Monitor, the log, and the video stats overlay (`.float-stats`). Source, noise suppression, background, props, and the Tract badge stay.
-
-On shows that layer. Advanced settings still start collapsed (`data-view="simple"`, `#advToggle` `aria-expanded="false"`). The collapse control is the "Advanced settings" button (`#advToggle`). It sits inside `.adv`, which is part of the detail layer, so it is on screen only while the nerd switch is on. Clicking it sets `data-view` to `advanced` or back to `simple` and shows or hides `#advBody`. `?view=advanced` opens that body on load. The body holds Models & backends, Audio scope, Tract runtime, Prop detail, Performance & stats, and Developer: custom model. The custom-model drop is labelled "not built". Threads are labelled "not wired".
-
-### Live model switching
-
-**TODO:** nerd-mode model pickers, including whether a change calls `PulseFX.setModel` and whether the audio list is one of those pickers. Other branches are building this. The Mission control commits above are not that work.
+- Source: a `<select id="source">` of cameras, plus the test clip and the two sample videos. Resolution chips apply on the next Start.
+- Segmentation: `<select id="model">`. While the camera is running, a change calls `fx.setModel(id)` on the video-effects object. The new model loads beside the current one and swaps after its first composited frame. The latest call wins. An earlier call rejects with `AbortError`. The output canvas stays the same element. `PulseFX.setModel` calls that same method; this page does not go through `PulseFX`.
+- Background: Blur (Low, High, Custom), Solid colour (`<input type="color" id="colour" value="#447a76">`), or Media (still images and two sample videos).
+- Props and the audio panel have their own selects. Audio `setModel` is the audio engine, not `PulseFX.setModel`.
 
 ### Warm-up
 
-**TODO:** the raw camera feed until the pipeline is ready. Another branch is building this. It is not specified on `8255a03a` or `fe1680de`.
+Until the segmenter has drawn a masked frame, the video session's `status` is `'passthrough'` and it copies the camera onto the output canvas (`drawCamera` in `sdk/pulsefx-video/video-effects.mjs`). `status` becomes `'ready'` on that first composite. The worker also calls `segmenter.warm_up` on a blank canvas after prepare, when the export exists, so shader compile can start before a camera frame. That call returns before the compile finishes.
 
-### Frame budget detail view
+The raw-source tile is not shown during that wait unless the view is SIDE BY SIDE.
 
-**TODO:** the frame-budget detail view. Another branch is building this. It is not specified on `8255a03a` or `fe1680de`.
+### Detail view
 
-## First effect: background blur
+The float titled "Video budget" is the detail readout. It is on the stage when the header buttons STATS and VIDEO are selected. Both start selected.
 
-`getUserMedia` stays in the page. `PulseFX.create` takes the stream and returns a new one.
+The "frame budget" line is `frameBudget` from `sdk/pulsefx-core/inspector.mjs`: median mask time plus median composite time, against one camera frame (`1000 / cameraFps` when that rate is known). The text is `used / limit` in milliseconds. The bar uses `fill` and turns to the over style when the sum exceeds the interval. With no samples the text is `— / — ms`, or `— / <interval> ms` when the camera rate is known.
+
+Four cards sit under that line: Ingest, Mask inference, Compositing, and Output. Each has a value, a detail line, and a sparkline. A "gpu busy (compositor)" row is the share of the last second in which a submitted composite had not finished.
+
+## First effect
 
 ```html
 <video id="preview" autoplay playsinline muted></video>
@@ -124,33 +111,27 @@ const preview = document.querySelector('#preview');
 const stream = await navigator.mediaDevices.getUserMedia({video: true, audio: false});
 const fx = await PulseFX.create(stream, {background: 'blur'});
 preview.srcObject = fx.stream;
-
-// 'passthrough' until the first masked frame, then 'ready'.
 await fx.ready;
 </script>
 ```
 
-`'blur'` is the high preset (8× shrink in `sdk/pulsefx-video/compositor.js`). `create` resolves when `fx.stream` exists. `fx.ready` resolves when the composited picture is showing. If the segmenter fails to start, the camera stays on `fx.stream`, `fx.status` is `'error'`, and `fx.ready` rejects.
+`'blur'` is the high preset. The default model is the `rvm` family: fp16 `rvm` when `shader-f16` is present or cannot be read, and `rvm-fp32` when the adapter reports that it is absent. Refine starts off for RVM. The downsample ratio is `'auto'`. `fx.status` is `'passthrough'` until `fx.ready` resolves. If the segmenter fails to start, the camera stays on `fx.stream`, `fx.status` is `'error'`, and `fx.ready` rejects.
 
-The default video model is the `rvm` family. The session picks the fp16 graph `rvm` when the adapter has `shader-f16` or when that feature cannot be read, and `rvm-fp32` when the adapter reports that `shader-f16` is absent. Refine starts off for RVM. The downsample ratio is `'auto'` (`Math.min(512 / Math.max(width, height), 1)`). None of those are arguments on this call. Details: [api-reference.md](api-reference.md).
-
-To ask for a different segmenter, pass an id or a family from `sdk/fx-inference/models.json`:
+Another segmenter, including the multiclass model:
 
 ```js
-const fx = await PulseFX.create(stream, {background: 'blur', model: 'rvm-fp32'});
+const fx = await PulseFX.create(stream, {background: 'blur', model: 'selfie-multiclass'});
 ```
 
 ## Replace the background
-
-Colour. The compositor reads a `#RRGGBB` string (`parseInt(hex.slice(1), 16)` in `compositor.js`).
 
 ```js
 await fx.setBackground({colour: '#1b3a4b'});
 ```
 
-`{color: '#1b3a4b'}` is the same field. **TODO:** other colour spellings are not specified in this draft.
+`setColour` parses `parseInt(string.slice(1), 16)` into three 8-bit channels. Use a `#rrggbb` string, which is what `<input type="color">` produces.
 
-A still image. `{image}` accepts an `ImageBitmap`. `library.jpg` is in this checkout at `samples/playground/backgrounds/`.
+A still image already in this checkout:
 
 ```js
 const bitmap = await createImageBitmap(
@@ -159,96 +140,65 @@ const bitmap = await createImageBitmap(
 await fx.setBackground({image: bitmap});
 ```
 
-For a looping video, put `<video id="bg" playsinline></video>` on the page and play it there. `14380224_1280_720_24fps.mp4` is in this checkout at `samples/playground/backgrounds/video/`. `MODEL-LICENCES.md` records the Pexels licence for background videos named with Pexels ids. The author is not recorded in this tree.
+A looping video. `14380224_1280_720_24fps.mp4` is in `samples/playground/backgrounds/video/`. `MODEL-LICENCES.md` records the Pexels licence for background videos named with Pexels ids. The author is not recorded in this tree.
 
-```js
+```html
+<video id="bg" playsinline></video>
+<script type="module">
 const bg = document.querySelector('#bg');
 bg.src = '/samples/playground/backgrounds/video/14380224_1280_720_24fps.mp4';
 bg.muted = true;
 bg.loop = true;
 await bg.play();
 await fx.setBackground({video: bg});
+</script>
 ```
 
-`setBackground` waits until that element reaches `readyState >= 2`, with a 15000 ms timeout (`sdk/pulsefx-video/video-effects.mjs`).
+`setBackground` waits until `readyState >= 2`, with a 15000 ms timeout. `setBackground('none')` and `setBackground(null)` return without changing the picture.
 
-`setBackground('none')` and `setBackground(null)` return without changing the picture. They do not turn the effect off.
-
-## Camera and microphone together
+## Denoise, props, stats, teardown
 
 ```js
-const stream = await navigator.mediaDevices.getUserMedia({
-  video: true,
-  audio: true,
-});
-const fx = await PulseFX.create(stream, {
-  background: 'blur',
-  audio: 'denoise',
-});
+const stream = await navigator.mediaDevices.getUserMedia({video: true, audio: true});
+const fx = await PulseFX.create(stream, {background: 'blur', audio: 'denoise'});
 preview.srcObject = fx.stream;
 ```
 
-`audio: 'denoise'` selects the default noise-suppression entry, `dfn3-48k` (DeepFilterNet3), and loads `pulsefx_audio.wasm`. The audio graph runs at 48000 Hz. `create` rejects if the stream has no audio track.
-
-Another ns id from `sdk/pulsefx-audio/models.json`:
+`audio: 'denoise'` is DeepFilterNet3, id `dfn3-48k`, at 48 kHz, and it loads `pulsefx_audio.wasm`. Another ns id:
 
 ```js
 await fx.setAudio({model: 'gtcrn-16k'});
 ```
 
-`fx.setAudio(false)` disables the processor and leaves the wasm loaded.
-
-Passing `vad` throws `Error: The voice gate is not in this release.` The voice gate and Earshot are not selectable.
-
-## Props
-
-A built-in id needs no pack:
+`fx.setAudio(false)` disables the processor and leaves the wasm loaded. Passing `vad` throws. The voice gate is deferred from this candidate.
 
 ```js
 await fx.setProp('party-hat');
 ```
 
-That starts the video session if blur or replacement had not started it yet, and it loads `pulsefx_video_face.wasm`. `fx.setProp(null)` clears the prop.
-
-A pack is a `props.json` with `"schema": "fx-props/1"`. The neon-abstract pack is in this tree:
+That starts the video session if blur had not, and it loads `pulsefx_video_face.wasm`.
 
 ```js
 import {loadPropPack} from '/pulsefx-compositor/prop-pack.mjs';
-
 const pack = await loadPropPack('/public/props/packs/neon-abstract/props.json');
 await fx.setProp(pack.spec('tract-logo'));
 ```
 
-`pack.spec` returns a fresh object. How to write a pack is `sdk/pulsefx/LLM.md`. Unknown strings throw and list the built-in ids.
-
-## Read stats
-
-`getStats()` is a snapshot. The handle does not emit events.
-
 ```js
 const stats = fx.getStats();
-console.log(stats.video?.status, stats.video?.modelId, stats.video?.fps);
+console.log(stats.video?.status, stats.video?.ingest, stats.video?.fps);
 console.log(stats.audioModel, stats.audio?.latency?.totalMs);
-console.log(stats.cooperative);
 ```
 
-`stats.video` is `null` until a video effect exists. `stats.video.fps` is the number of output samples still inside a 1000 ms window. `stats.audio` is `null` until denoise has started. The latency fields are milliseconds at 48000 Hz and exclude browser and device I/O latency. The field list is in [api-reference.md](api-reference.md).
-
-`stats.video.status` follows `fx.status`: `'passthrough'`, then `'ready'`, or `'error'`.
-
-## Turn the picture off, then tear down
-
-`setEnabled(false)` puts the original camera track back on `fx.stream` and disables denoise. The segmenter keeps running. `setEnabled(true)` puts the processed track back.
+`stats.video` is `null` until a video effect exists. `stats.video.ingest` is `{requested, effective, reason}`. `stats.audio` is `null` until denoise has started. Latency fields are milliseconds at 48000 Hz and exclude browser and device I/O latency.
 
 ```js
 fx.setEnabled(false);
-fx.setEnabled(true);
-
 await fx.destroy();
 stream.getTracks().forEach(track => track.stop());
 ```
 
-`destroy` stops the video session, disposes the audio engine, and stops output tracks that `create` added. It does not stop the tracks from `getUserMedia`. The page stops those.
+`destroy` does not stop the `getUserMedia` tracks.
 
 ## Tests
 
@@ -256,4 +206,6 @@ stream.getTracks().forEach(track => track.stop());
 ./test.sh
 ```
 
-`sdk/pulsefx/pulsefx.test.mjs` covers the default plan, `dfn3-48k`, the voice-gate throw, unknown model ids, prop packs, and the WebGPU requirement for a video effect.
+## Coming later
+
+The voice gate is not in this candidate. WebGL 2 for live video is listed in `ROADMAP.md`. Safari, and a real-GPU run of this page, are still pending (`sdk/COMPATIBILITY.md`).
