@@ -143,7 +143,14 @@ test('the 256 card downloads NNEF and copies an ONNX pin from FETCH.json when th
   assert.equal(bare.provenance, null);
   assert.match(bare.description, /NNEF/);
   const fetchJson = JSON.parse(readFileSync(new URL('../../FETCH.json', import.meta.url), 'utf8'));
-  assert.equal(onnxPin(fetchJson), null);
+  const raw = fetchJson.find(item => item.path.endsWith('/face_landmarks.onnx'));
+  assert.deepEqual(onnxPin(fetchJson), {
+    file: 'face_landmarks.onnx',
+    sha256: raw.sha256,
+    bytes: raw.size,
+    source: raw.url,
+    upstreamSha256: raw.upstreamSha256,
+  });
   const sha = 'a'.repeat(64);
   const upstream = 'b'.repeat(64);
   const entry = {
