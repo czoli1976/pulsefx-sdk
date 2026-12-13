@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Models that ship in PulseFX SDK 1.0.0-rc.1, with task, licence, and a download into the SDK cache.">
+  <title>Models — PulseFX SDK 1.0.0-rc.1</title>
+  <link rel="stylesheet" href="models.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <div class="page" id="content">
+    <div class="top">
+      <a class="brand" href="/samples/playground/">PulseFX <small>1.0.0-rc.1</small></a>
+      <nav class="nav" aria-label="Site">
+        <a href="/samples/playground/">Playground</a>
+        <a href="/site/docs/">Docs</a>
+      </nav>
+    </div>
+    <section class="models-layout">
+      <div>
+        <div class="spread">
+          <div>
+            <p class="eyebrow">Tract inference engine</p>
+            <h1 class="serif">Models on this device</h1>
+          </div>
+          <button class="btn coral" id="download-all" type="button">Download all</button>
+        </div>
+        <p class="soft">Every weight that ships in PulseFX 1.0.0-rc.1. A download is stored in the Cache Storage bucket the SDK reads, so a later load can use it. Tract is the runtime. This page does not run a model.</p>
+        <p class="summary" id="tally">Reading the manifests…</p>
+        <p class="summary" id="summary"></p>
+        <div class="progress" id="overall" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Download all"><i></i></div>
+        <div class="models" id="cards"></div>
+      </div>
+      <aside class="card pad aside">
+        <p class="eyebrow">What ships</p>
+        <p id="aside-counts">Reading the manifests…</p>
+        <p class="muted">Segmentation and noise suppression come from the model manifests. Face files are the ones the prop session fetches. Voice detection is not in this release.</p>
+        <p>Size is shown only when the manifest records a byte count, or after a download as the number of bytes received. Precision is the manifest field, when it has one.</p>
+        <p><a href="/samples/playground/">Open the playground</a></p>
+        <p><a href="/site/docs/">Documentation</a></p>
+      </aside>
+    </section>
+  </div>
+  <script type="module" src="page.mjs"></script>
+</body>
+</html>

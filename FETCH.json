@@ -388,5 +388,15 @@
     "size": 15153380,
     "generated": true,
     "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/face/face_landmarks.onnx",
+    "url": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+    "sha256": "7068ad13ae0f1d28caebcf44f39fa2007b82d9a07dc8bed9b06690113608f966",
+    "size": 4920911,
+    "member": "face_landmarks_detector.tflite",
+    "upstreamSha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+    "memberSha256": "c7d54204ce0448474c7f3fa9af494787c0965cbdd6f20fc72867e43046bd43d5",
+    "derive": "tf2onnx-1.17.0-opset17"
   }
 ]

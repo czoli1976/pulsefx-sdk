@@ -8,11 +8,11 @@ ONNX sources are fetched and are not committed, except RVM fp16, which stays ONN
 bash fetch-assets.sh
 ```
 
-The script reads [FETCH.json](FETCH.json), downloads each URL with curl, and checks size and sha256. Entries that share a `member` field are taken from one official archive (DeepFilterNet3), which is downloaded once. Files already present with the expected hash are skipped.
+The script reads [FETCH.json](FETCH.json), downloads each URL with curl, and checks size and sha256. Entries that share a `member` field and have no `derive` field are taken from one official tar archive (DeepFilterNet3), which is downloaded once. The face landmarker entry has `member` and `derive`; that zip is converted, not extracted as a tar member. Files already present with the expected hash are skipped.
 
-`FETCH.json` lists URLs whose sha256 was checked against the files this tree expects.
+`FETCH.json` lists URLs whose sha256 was checked against the files this tree expects. One entry, the 256 px face landmarker, is derived rather than copied: `derive` is `tf2onnx-1.17.0-opset17`, the URL is the MediaPipe task, and the sha256 is of the ONNX that `scripts/derive_assets.py` writes. The other entries are the bytes curl saved.
 
-A public URL is listed here only when a curl of that URL produced the same sha256 as the file in `.`. Official-looking URLs that did not match are not listed as fetchable. Curl checks for the files that still are not a straight download are in [MISSING-ASSETS-LINKS.md](MISSING-ASSETS-LINKS.md). Derived weights (RVM fp16, the three face ONNX models, folded Silero VAD) are rebuilt with `bash scripts/build-derived-assets.sh`.
+A public URL is listed here only when a curl of that URL produced the same sha256 as the file in `.`, or, for that landmarker, when the derivation above reproduced the pinned ONNX sha256. Official-looking URLs that did not match are not listed as fetchable. Derived weights that are still not a fetch entry (RVM fp16, the other two face ONNX models, folded Silero VAD) are rebuilt with `bash scripts/build-derived-assets.sh`.
 
 ## Verified public sources (fetched by `fetch-assets.sh`)
 
@@ -32,6 +32,7 @@ Destination paths are relative to the repo root.
 | `samples/playground/weights/mediapipe_selfie_256.onnx` | 462,352 | [onnx-community mediapipe_selfie_segmentation](https://huggingface.co/onnx-community/mediapipe_selfie_segmentation/resolve/be49485c8e027524be38591817fc5cd31bd9d00e/onnx/model.onnx) |
 | `samples/playground/weights/mediapipe_selfie_landscape.onnx` | 462,338 | [onnx-community mediapipe_selfie_segmentation_landscape](https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape/resolve/2497d5bec26c626c7b3c4edc6e1fefc21b64f6c3/onnx/model.onnx) |
 | `samples/playground/weights/pp_humanseg_v2.onnx` | 3,831,310 | [tract-test-assets person-channel slice](https://tract-test-assets.tract.rs/segmentation/pp-humanseg-v2/pp_humanseg_v2_lite_256x144_person.onnx) |
+| `samples/playground/weights/face/face_landmarks.onnx` | 4,920,911 | Derived during fetch from [MediaPipe face landmarker float16](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task) (`face_landmarks_detector.tflite` inside the task). sha256 `7068ad13ae0f1d28caebcf44f39fa2007b82d9a07dc8bed9b06690113608f966`. See `samples/playground/weights/face/PROVENANCE.md`. |
 
 ### Audio models
 
@@ -77,7 +78,6 @@ These files exist in `.` but have no public URL that curl-verified to the same s
 | --- | --- |
 | `samples/playground/weights/rvm_mobilenetv3_fp16.onnx` | Official fp16 graph plus two Casts. Rebuild with `bash scripts/build-derived-assets.sh`. Details in [MISSING-ASSETS-LINKS.md](MISSING-ASSETS-LINKS.md). |
 | `samples/playground/weights/face/blaze_face_short_range.onnx` | MediaPipe TFLite converted with tf2onnx 1.17.0. Same build script. See `samples/playground/weights/face/PROVENANCE.md`. |
-| `samples/playground/weights/face/face_landmarks.onnx` | Extracted from the face landmarker task, then the same conversion. |
 | `samples/playground/weights/face/face_landmark_192.onnx` | MediaPipe's 192 px landmarker, same conversion. |
 | `samples/playground/weights/audio/silero_vad_16k_op15_sr16k.onnx` | Public Silero graph with `sr` folded to 16000. Same build script. |
 

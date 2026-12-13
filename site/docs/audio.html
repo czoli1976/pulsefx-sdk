@@ -25,10 +25,11 @@
       <a href="../index.html">Home</a>
       <a href="../demo/index.html">Live demo</a>
       <a href="../docs/index.html" aria-current="page">Docs</a>
+      <a href="/samples/models/">Models</a>
       <a href="../llms.txt">llms.txt</a>
     </nav>
   </header>
-  <div class="docs-layout" id="content"><aside class="docs-side" aria-label="Docs"><h2>Documentation</h2><a href="../docs/index.html">Docs home</a><a href="../docs/getting-started.html">Getting started</a><a href="../docs/video.html">Video API</a><a href="../docs/audio.html" aria-current="page">Audio API</a><a href="../docs/prop-packs.html">Prop packs</a><a href="../docs/models.html">Model catalogue</a><a href="../docs/hosting.html">Hosting and CDN</a><a href="../docs/browsers.html">Browser support</a></aside><div class="docs-body"><h1>Audio API</h1>
+  <div class="docs-layout" id="content"><aside class="docs-side" aria-label="Docs"><h2>Documentation</h2><a href="/samples/models/">Models</a><a href="../docs/index.html">Docs home</a><a href="../docs/getting-started.html">Getting started</a><a href="../docs/video.html">Video API</a><a href="../docs/audio.html" aria-current="page">Audio API</a><a href="../docs/prop-packs.html">Prop packs</a><a href="../docs/models.html">Model catalogue</a><a href="../docs/hosting.html">Hosting and CDN</a><a href="../docs/browsers.html">Browser support</a></aside><div class="docs-body"><h1>Audio API</h1>
 <p class="lede"><code>createAudioEffects</code> in <code>pulsefx-audio/index.mjs</code> is track in, track out: 48&nbsp;kHz in and 48&nbsp;kHz out, noise suppression on Tract wasm. The voice gate is not in this release.</p>
 
 <h2>Create and process</h2>
@@ -52,7 +53,7 @@ fx.set({attenLimDb: 12});
 fx.setBypass(true);
 fx.getStats().audio;                         // model / levels / latency / worklet
 </code></pre>
-<p><code>process()</code> may be called once per instance. The page owns <code>getUserMedia</code>. Chrome resamples the microphone into the 48&nbsp;kHz context. The voice gate is not in this release.</p>
+<p><code>process()</code> may be called once per instance. The page owns <code>getUserMedia</code>. Chrome resamples the microphone into the 48&nbsp;kHz context. The voice gate is not in this release. Ids for <code>model</code> and <code>setModel</code> are on the <a href="/samples/models/">Models</a> page, which stores weights in the cache this worker reads.</p>
 
 <h2>Models and controls</h2>
 <pre><code>fx.models({type: 'ns'});
