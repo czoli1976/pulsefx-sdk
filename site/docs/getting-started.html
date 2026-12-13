@@ -25,10 +25,11 @@
       <a href="../index.html">Home</a>
       <a href="../demo/index.html">Live demo</a>
       <a href="../docs/index.html" aria-current="page">Docs</a>
+      <a href="/samples/models/">Models</a>
       <a href="../llms.txt">llms.txt</a>
     </nav>
   </header>
-  <div class="docs-layout" id="content"><aside class="docs-side" aria-label="Docs"><h2>Documentation</h2><a href="../docs/index.html">Docs home</a><a href="../docs/getting-started.html" aria-current="page">Getting started</a><a href="../docs/video.html">Video API</a><a href="../docs/audio.html">Audio API</a><a href="../docs/prop-packs.html">Prop packs</a><a href="../docs/models.html">Model catalogue</a><a href="../docs/hosting.html">Hosting and CDN</a><a href="../docs/browsers.html">Browser support</a></aside><div class="docs-body"><h1>Getting started</h1>
+  <div class="docs-layout" id="content"><aside class="docs-side" aria-label="Docs"><h2>Documentation</h2><a href="/samples/models/">Models</a><a href="../docs/index.html">Docs home</a><a href="../docs/getting-started.html" aria-current="page">Getting started</a><a href="../docs/video.html">Video API</a><a href="../docs/audio.html">Audio API</a><a href="../docs/prop-packs.html">Prop packs</a><a href="../docs/models.html">Model catalogue</a><a href="../docs/hosting.html">Hosting and CDN</a><a href="../docs/browsers.html">Browser support</a></aside><div class="docs-body"><h1>Getting started</h1>
 <p class="lede">The SDK is a local checkout, not an npm package. Serve it, import the modules, and hand it tracks.</p>
 
 <h2>1. Serve the checkout</h2>
@@ -55,7 +56,7 @@ fx.setBackground({mode: 'colour', colour: '#447a76'});
 await fx.setModel('modnet');   // fx.track is the same MediaStreamTrack
 fx.getStats();
 fx.stop();</code></pre>
-<p>Video requires WebGPU, including in workers, plus <code>OffscreenCanvas</code> and <code>requestVideoFrameCallback</code>. <code>createVideoEffects</code> throws if <code>videoEffectsSupport()</code> finds those missing. The default model is RVM (GPL-3.0). See the <a href="video.html">video API</a> and the <a href="models.html">catalogue</a>.</p>
+<p>Video requires WebGPU, including in workers, plus <code>OffscreenCanvas</code> and <code>requestVideoFrameCallback</code>. <code>createVideoEffects</code> throws if <code>videoEffectsSupport()</code> finds those missing. The default model is RVM (GPL-3.0). See the <a href="video.html">video API</a> and the <a href="models.html">catalogue</a>. The same ids can be downloaded ahead of time on the <a href="/samples/models/">Models</a> page, into the cache <code>setModel</code> reads.</p>
 
 <h2>3. Audio: microphone in, processed track out</h2>
 <pre><code>import {createAudioEffects} from '/pulsefx-audio/index.mjs';
@@ -70,7 +71,7 @@ const fx = await createAudioEffects({
 const out = await fx.process(micTrack);
 fx.setModel('dtln-16k');
 fx.getStats().audio;</code></pre>
-<p>The audio context <strong>must</strong> be 48&nbsp;kHz; the constructor throws otherwise. DeepFilterNet3 is the default suppressor. The voice gate is not in this release. Suppression models are listed in the <a href="audio.html">audio API</a>.</p>
+<p>The audio context <strong>must</strong> be 48&nbsp;kHz; the constructor throws otherwise. DeepFilterNet3 is the default suppressor. The voice gate is not in this release. Suppression models are listed in the <a href="audio.html">audio API</a> and on the <a href="/samples/models/">Models</a> page.</p>
 
 <h2>4. Props, in one pack</h2>
 <pre><code>import {createVideoEffects, loadPropPack, listProps} from '/pulsefx-video/index.mjs';
