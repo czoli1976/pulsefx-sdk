@@ -1,8 +1,8 @@
 # PulseFX API reference
 
-Draft for **1.0.0-rc.1**, read from `sdk/pulsefx/index.mjs`, `sdk/pulsefx/index.d.ts`, and the modules they call, on main `15a2ecf`. This is a release candidate. Stable 1.0.0 is not tagged.
+Draft for **1.0.0-rc.1**, read from `sdk/pulsefx/index.mjs`, `sdk/pulsefx/index.d.ts`, and the modules they call, on main `150f9eb832e4edafc241bf28fc4a175a4894a619`. This is a release candidate. Stable 1.0.0 is not tagged.
 
-PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can run in the browser: several noise-suppression models, and background blur and replacement, on one `MediaStream` in and one `MediaStream` out. Tract is the inference runtime. The wasm in this candidate is built from Tract commit `f370faa13ba10cf586b66b51e437ff72de4a8388` (`sdk/pulsefx-video/pkg/BUILD.json`, `SHA256SUMS`). Ckristian Zoli holds the copyright on this SDK (`NOTICE`) and is a contributor to Tract. These notes do not name particular Tract pull requests.
+PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can run in the browser: several noise-suppression models, and background blur and replacement, on one `MediaStream` in and one `MediaStream` out. Tract is the inference runtime. The wasm in this candidate is built from Tract commit `f370faa13ba10cf586b66b51e437ff72de4a8388` (`sdk/pulsefx-video/pkg/BUILD.json`, `SHA256SUMS`). `NOTICE` names that same commit for the CPU wasm (12 Dec 2026, 0.23.12-pre) and says the GPU segmenter is that commit. Ckristian Zoli holds the copyright on this SDK (`NOTICE`) and is a contributor to Tract. These notes do not name particular Tract pull requests.
 
 The audio and face modules are recorded as NNEF loaders (`README.md`). The segmenter glue still exposes `Segmenter.create` for an ONNX graph and `Segmenter.create_rvm` (`sdk/pulsefx-video/pkg/pulsefx_video.d.ts`). `sdk/fx-inference/models.json` still names `.onnx` files for `rvm`, `rvm-fp32`, MediaPipe, MODNet, and Longpipe. `pp-humanseg-v2` and the DeepFilterNet3 graphs are `.nnef.tgz`.
 
@@ -42,6 +42,8 @@ Omitted fields: no background, no denoise, no prop, video model `'rvm'` (used on
 | `audioWasmUrl` | `string` | `'/pulsefx-audio/pulsefx_audio.wasm'` |
 | `weightsUrl` | `string` | `'/samples/playground/weights/audio/'` |
 
+`motion` is not a `PulseFX.create` field. `createVideoEffects` takes `motion` (default `false`) and `setOptions({motion})` changes it (`sdk/pulsefx-video/video-effects.mjs`). `PulseFX.create` does not pass it, so a handle from `create` leaves motion off. `sdk/pulsefx-video/index.d.ts` lists `motion` on `VideoEffectsOptions` and on `setOptions`.
+
 `vad` is not an option. Any value other than `null` or `false` throws `Error: The voice gate is not in this release.` The voice gate is deferred. See [Coming later](#coming-later).
 
 ### `background`
@@ -80,7 +82,9 @@ The segmenter is opened with `ratio: 'auto'`. For RVM, auto is `Math.min(512 / M
 
 `selfie-multiclass` is selectable. `anyShape: true` means `modelsFor` offers it at every camera shape. Its manifest name is "MediaPipe multiclass 256 × 256". The person mask is one minus the background class (`MODEL-LICENCES.md`). It is not the default.
 
-Longpipe entries are `precision: "f16-body"`. `selectModel` does not drop them when `shader-f16` is missing (`sdk/pulsefx-video/README.md`). **TODO:** this tree has no thrown error string for starting a Longpipe model without `shader-f16`.
+Longpipe ids (`lp-xs`, `lp-small`, `lp-medium`, `lp-large`, `lp-xl`) are `precision: "f16-body"` and `features.fp16` is `"always"`. When the caller passes `model` as one of those ids or the `lp` family, `selectModel` throws `<id> needs shader-f16, and this adapter does not have it` if `shaderF16` is `false` (`rejectWithoutShaderF16` in `sdk/fx-inference/model-select.mjs`). `<id>` is the resolved variant. An unknown adapter (`shaderF16` omitted) still selects the id. Keeping a previous id (`previous`, with no `model`) does not run this check. The `rvm` family does not throw on that check: with `shaderF16` false it resolves to `rvm-fp32`.
+
+`PulseFX.create` does not take `shaderF16`. `createVideoEffects` asks the adapter (`adapterHasF16` in `sdk/pulsefx-video/video-effects.mjs`) when the option is omitted. A present adapter without `shader-f16` is `false`, so a Longpipe request rejects `create`. No adapter, or a throw from `requestAdapter`, leaves `shaderF16` unset and the id is still selected.
 
 ### `ingest`
 
@@ -94,7 +98,7 @@ Passed to `createVideoEffects`, then `resolveIngest` (`sdk/pulsefx-video/ingest.
 
 A value outside those three strings throws `RangeError` naming `auto, videoframe, canvas`. `'videoframe'` still falls back to a bitmap when import fails. `new VideoFrame(video)` is tried on the video-frame path; a throw uses the bitmap grab.
 
-`getStats().video.ingest` is that frozen `{requested, effective, reason}` object once a video session exists. `PulseFX.getStats()` has no top-level `ingest` field. The public `.d.ts` does not name `ingest` on the video stats object; the video session adds it in `getStats()`.
+`getStats().video.ingest` is that frozen `{requested, effective, reason}` object once a video session exists. `PulseFX.getStats()` has no top-level `ingest` field. `sdk/pulsefx/index.d.ts` names `ingest` on the video stats object: `{requested: 'auto' | 'videoframe' | 'canvas'; effective: 'videoframe' | 'canvas'; reason: string}`. The comment there says `effective` is `videoframe` only when both devices can import one and the segmenter exports `run_frame`.
 
 ### `tractKnobs`
 
@@ -152,6 +156,7 @@ Built-in ids are the keys of `BUILTIN_PROPS` in `sdk/pulsefx-compositor/props.mj
 | bad `tractKnobs` | `TypeError` |
 | audio context not 48000 Hz, or the audio worker fails before ready | `create` rejects |
 | `selectModel` cannot serve the model for this camera size | `create` rejects |
+| Longpipe id or the `lp` family, and the adapter reports no `shader-f16` | `Error: <id> needs shader-f16, and this adapter does not have it` |
 | segmenter fails after the session object exists | `create` has already resolved; `ready` rejects |
 
 ## Returned handle
@@ -218,11 +223,31 @@ The page loads the first three. `pulsefx_audio.wasm` loads for denoise, `pulsefx
 
 After the segmenter is prepared, `worker.js` calls `segmenter.warm_up(modelCanvas)` when that export exists. `pulsefx_video.d.ts` does export `warm_up`. It runs the model once on a blank canvas and returns before the shaders have finished compiling. `PulseFX.create` has no `warmup` option. The face session's own `FACE_DEFAULTS.warmup` is a separate blank-input run and is not a `create` option.
 
-On `device.lost`, a reason of `'destroyed'` returns without a message. Any other reason calls `segmenter.rebind()` only when that function exists, then posts `{device: 'rebound', message}`. This pin's glue does not export `rebind` (`pulsefx_video.d.ts` has no `rebind` member). The worker then posts `{fatal: 'WebGPU device lost: ' + info.message}`. Rebind of the wasm segmenter is not available on this pin. The check itself is JavaScript.
+On `device.lost`, a reason of `'destroyed'` returns without a message. Any other reason calls `segmenter.rebind()` only when that function exists, then posts `{device: 'rebound', message}`. This pin's glue does not export `rebind` (`pulsefx_video.d.ts` has no `rebind` member). The worker then posts `{fatal: 'WebGPU device lost: ' + info.message}`. Rebind of the wasm segmenter is not available on this pin. The check itself is JavaScript. A later pin that exports `rebind` is recorded in this paragraph and in the device-loss bullet of `docs/release-notes-1.0.0.md`. The worker call is `sdk/pulsefx-video/worker.js`.
 
 ## Models
 
 Video ids in `sdk/fx-inference/models.json`: `mediapipe`, `mediapipe-landscape`, `selfie-multiclass`, `pp-humanseg-v2`, `modnet`, `lp-xs`, `lp-small`, `lp-medium`, `lp-large`, `lp-xl`, `rvm` (`"default": true`), `rvm-fp32`. `performance.msPerFrame` is `null` on every entry. No frame time is stated here.
+
+### Face models
+
+Head-locked props use BlazeFace short-range plus a face landmarker, both float32, on `pulsefx_video_face.wasm` (tract wasm CPU). `FACE_LANDMARKERS` in `sdk/pulsefx-video/video-effects.mjs`:
+
+| Kind | Role | Input | Points | File the session loads |
+| --- | --- | --- | --- | --- |
+| `fast` | default | 192 | 468 | `face_landmark_192.nnef.tgz` |
+| `accurate` | optional | 256 | 478 | `face_landmarks.onnx` |
+
+The detector file is `blaze_face_short_range.nnef.tgz` (128×128, `DETECTOR_SIZE` in `sdk/fx-inference/face-track.mjs`).
+
+`PulseFX.create` does not take `face`, so a prop started that way uses `fast` (192). `createVideoEffects({face: {landmarker}})` accepts `'fast'` or `'accurate'`. Anything else throws. `setFaceModel` on the object `createVideoEffects` returns replaces the face worker and keeps the last head until the new tracker reports. That method is not on `PulseFX`, and `VideoEffects` in `sdk/pulsefx-video/index.d.ts` does not declare it.
+
+Caveats:
+
+- The 256 model adds 10 iris points (indices 468 through 477). Pose and face paint use the 468-point mesh. `PAINT_VERTICES` is 468 in `sdk/pulsefx-compositor/props.mjs`, so those iris points are not painted. `samples/playground/weights/face/PROVENANCE.md` says nothing in this tree reads them.
+- The 256 file the session loads is still ONNX. The 192 landmarker and the BlazeFace short-range detector are NNEF archives.
+- `createFaceSession` defaults `landmarkerSize` to 256 (`LANDMARKER_SIZE` in `sdk/fx-inference/face-track.mjs`). The video session overrides that with the chosen variant, and the default variant is `fast` (192).
+- `sdk/fx-inference/face-session.mjs` marks its camera assumptions as not tuned on a real camera: focal length equals the image width, and the detector is refreshed every 90 landmark runs while tracking.
 
 Audio ns ids: `fastenhancer-t-48k`, `fastenhancer-b-48k`, `gtcrn-16k`, `dtln-16k`, `dpdfnet-baseline-16k`, `dpdfnet2-16k`, `dpdfnet4-16k`, `dpdfnet8-16k`, `dpdfnet2-48k-hr`, `dpdfnet8-48k-hr`, `dpdfnet2-8k`, `dpdfnet8-8k`, `ulunas-16k`, `dfn3-48k` (default, `execution: "worker"`, `heavy: true`). Light entries use `"auto"`. There is no `"type": "vad"` entry. Licences: `MODEL-LICENCES.md`. RVM weights are GPL-3.0 and are disclosed. The SDK code is Apache-2.0.
 
@@ -251,9 +276,3 @@ Real-GPU runs and Safari are still pending. The manual checklist is in `sdk/COMP
 - The voice gate. `PulseFX.create` rejects `vad`. It is not part of 1.0.0-rc.1.
 - WebGL 2 for the video path. `ROADMAP.md` lists it as future work.
 - A confirmed Safari run, and a real-GPU run of the rc.1 page. The headless section above is the record that exists.
-
-## TODOs
-
-1. No JavaScript error string was found for starting a Longpipe model without `shader-f16`. `selectModel` does not reject those ids.
-2. `NOTICE` still names Tract commit `b8b67bf1da22ae92dbdd20b3faf3ad8a81717305` for the CPU wasm. `BUILD.json` and `SHA256SUMS` name `f370faa13ba10cf586b66b51e437ff72de4a8388`.
-3. The public `.d.ts` does not list `ingest` on `getStats().video`. The runtime object does.

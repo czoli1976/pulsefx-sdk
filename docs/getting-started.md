@@ -176,7 +176,7 @@ await fx.setAudio({model: 'gtcrn-16k'});
 await fx.setProp('party-hat');
 ```
 
-That starts the video session if blur had not, and it loads `pulsefx_video_face.wasm`.
+That starts the video session if blur had not, and it loads `pulsefx_video_face.wasm`. The default face pair is BlazeFace short-range and the 192 landmarker (`fast`, 468 points). The 256 landmarker (`accurate`) is not a `PulseFX.create` option. `motion` is not either: `createVideoEffects` and `setOptions` take it, default `false`. See [Face models](api-reference.md#face-models).
 
 ```js
 import {loadPropPack} from '/pulsefx-compositor/prop-pack.mjs';

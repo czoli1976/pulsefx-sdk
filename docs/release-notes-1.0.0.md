@@ -1,8 +1,8 @@
 # PulseFX 1.0.0-rc.1
 
-Draft notes for the release candidate on main `15a2ecf`. This is not a stable 1.0.0 tag. The planned public repository is `github.com/czoli1976/pulsefx-sdk`, tag `v1.0.0-rc.1`. That repository is not created yet. Publish steps are in `RELEASE-CHECKLIST.md`. Do not create the repository or the tag from this branch.
+Draft notes for the release candidate on main `150f9eb832e4edafc241bf28fc4a175a4894a619`. This is not a stable 1.0.0 tag. The planned public repository is `github.com/czoli1976/pulsefx-sdk`, tag `v1.0.0-rc.1`. That repository is not created yet. Publish steps are in `RELEASE-CHECKLIST.md`. Do not create the repository or the tag from this branch.
 
-PulseFX is proof of what [Sonos Tract](https://github.com/sonos/tract) can do on the web today, and a bench for noise suppression, background blur, and background replacement. Tract is the inference runtime. This candidate is built from Tract commit `f370faa13ba10cf586b66b51e437ff72de4a8388` (`sdk/pulsefx-video/pkg/BUILD.json`, `SHA256SUMS`). Ckristian Zoli is the copyright holder of this SDK (`NOTICE`, 2026) and a contributor to Tract. These notes do not claim specific Tract pull requests. Nothing in this repository is pushed to `sonos/tract`.
+PulseFX is proof of what [Sonos Tract](https://github.com/sonos/tract) can do on the web today, and a bench for noise suppression, background blur, and background replacement. Tract is the inference runtime. This candidate is built from Tract commit `f370faa13ba10cf586b66b51e437ff72de4a8388` (`sdk/pulsefx-video/pkg/BUILD.json`, `SHA256SUMS`). `NOTICE` names that same commit for the CPU wasm (12 Dec 2026, 0.23.12-pre) and says the GPU segmenter is that commit. Ckristian Zoli is the copyright holder of this SDK (`NOTICE`, 2026) and a contributor to Tract. These notes do not claim specific Tract pull requests. Nothing in this repository is pushed to `sonos/tract`.
 
 `package.json` is `"private": true`, version `1.0.0-rc.1`. The package is not published to npm. The code licence is Apache-2.0.
 
@@ -13,16 +13,18 @@ PulseFX is proof of what [Sonos Tract](https://github.com/sonos/tract) can do on
 Video, on the Tract wgpu person segmenter (`pulsefx_video_bg.wasm`), through the PulseFX compositor:
 
 - Person segmentation and matting. The default model is the `rvm` family (RVM MobileNetV3). fp16 `rvm` when `shader-f16` is present or cannot be read. `rvm-fp32` when the adapter reports that `shader-f16` is absent. `rvm-fp32` stays selectable as an exact id.
+- Longpipe (`lp-*`, `precision: "f16-body"`) throws `<id> needs shader-f16, and this adapter does not have it` when `selectModel` is called with `shaderF16: false`. An unknown adapter (`shaderF16` omitted) still selects the id. `rvm` still falls back to `rvm-fp32` and does not throw.
 - `selfie-multiclass` is selectable and is offered at every camera shape (`anyShape: true`). It is not the default.
 - Background blur, a flat colour, a still image, or a video element the page plays. Blur averages background pixels (`1 - mask` coverage) and the vertical pass divides colour by that weight. A soft mask is biased toward the person by `0.035`. High blur is the `'blur'` preset.
 - Hold of an uncertain mask is not a `PulseFX.create` option. It is not applied to RVM. Other models use the smooth step in `sdk/pulsefx-compositor/mask-hold.mjs`.
 - Refine starts off for RVM (`features.maskRefinement` is `"off"`). There is no refine argument on `create`.
 - Downsample ratio R is `'auto'`: `Math.min(512 / Math.max(width, height), 1)`. There is no public argument to pin R.
-- Head-locked props load `pulsefx_video_face.wasm`.
-- `ingest`: `'auto'` (default), `'videoframe'`, or `'canvas'`. `getStats().video.ingest` reports `{requested, effective, reason}`.
+- Head-locked props load `pulsefx_video_face.wasm`. The detector is BlazeFace short-range. The default landmarker is `fast` (192 px input, 468 points, `face_landmark_192.nnef.tgz`). `accurate` is the 256 px landmarker (478 points, `face_landmarks.onnx`). `PulseFX.create` does not take `face`, so it uses `fast`. The 256 model's 10 iris points are not painted. See [Face models](api-reference.md#face-models).
+- `motion` is not a `PulseFX.create` option. `createVideoEffects` and `setOptions` take it, default `false`.
+- `ingest`: `'auto'` (default), `'videoframe'`, or `'canvas'`. `getStats().video.ingest` reports `{requested, effective, reason}`. `sdk/pulsefx/index.d.ts` names that object on the video stats.
 - `tractKnobs`: declared `TRACT_*` overrides. `TRACT_DISABLE_WGPU_SUBGROUPS` (default `false`) replaces `TRACT_WGPU_SUBGROUPS`, which is no longer declared.
 - After prepare, the worker calls `segmenter.warm_up` on a blank canvas when that export exists. `PulseFX.create` has no warmup option.
-- Device loss is handled in JavaScript. `rebind` is called only if the segmenter object has that function. This pin's glue does not export `rebind`, so a lost device (reason other than `'destroyed'`) is reported as `WebGPU device lost: …` and the wasm segmenter is not rebound.
+- Device loss is handled in JavaScript. `rebind` is called only if the segmenter object has that function. This pin's glue does not export `rebind`, so a lost device (reason other than `'destroyed'`) is reported as `WebGPU device lost: …` and the wasm segmenter is not rebound. A later export of `rebind` is recorded in this bullet and in `docs/api-reference.md` (Warm-up and device loss).
 
 Audio, on `pulsefx_audio.wasm`:
 
@@ -47,7 +49,9 @@ The sample page is `samples/playground/`. `./run.sh` serves it at http://localho
 | Hold | Not a public `create` option. Unsupported for RVM |
 | R | `'auto'` |
 | Blur | `'blur'` is the high preset, with background-only coverage weighting |
-| Ingest | `'auto'` |
+| Ingest | `'auto'`. `sdk/pulsefx/index.d.ts` lists `getStats().video.ingest` |
+| Motion | Not a `create` option. `createVideoEffects` / `setOptions`, default `false` |
+| Face landmarker | `fast` (192) through `PulseFX.create`. `accurate` (256) is `createVideoEffects({face: {landmarker}})` |
 | `TRACT_DISABLE_WGPU_SUBGROUPS` | `false` |
 | Audio | Off until `'denoise'` or `{model}`. `'denoise'` is `dfn3-48k` |
 | Cooperative matrices | Off unless `cooperative: true` |
@@ -92,8 +96,5 @@ Download URL, **available once published**:
 
 ## TODOs
 
-1. No JavaScript error string was found for starting a Longpipe model without `shader-f16`. `selectModel` does not reject those ids (`docs/api-reference.md`).
-2. `NOTICE` still names Tract commit `b8b67bf1da22ae92dbdd20b3faf3ad8a81717305`. The rc.1 records name `f370faa13ba10cf586b66b51e437ff72de4a8388`.
-3. The public `.d.ts` does not list `ingest` on `getStats().video`. The runtime object does.
-4. The sample page is not the Mission control HUD. There is no "I am a nerd" switch on this tree (`docs/getting-started.md`).
-5. The public GitHub repository and the `v1.0.0-rc.1` release do not exist yet. The download URL is available once published.
+1. The sample page is not the Mission control HUD. There is no "I am a nerd" switch on this tree (`docs/getting-started.md`).
+2. The public GitHub repository and the `v1.0.0-rc.1` release do not exist yet. The download URL is available once published.
