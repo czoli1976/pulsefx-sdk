@@ -1,6 +1,6 @@
 # Assets
 
-Model weights, background videos, and audio samples are excluded from this repo. Fetch the ones with a verified public source, and provide the rest separately.
+ONNX sources are fetched and are not committed, except RVM fp16, which stays ONNX because Tract cannot dump it (`batch_size` will not unify with 1). The Tract NNEF archives `scripts/convert-models.sh` writes are committed. Background videos and audio samples that have no public file stay out of git.
 
 ## How to fetch verified public files
 

@@ -8,3 +8,36 @@ e5bb7fdc349efa79ec321db29ea421ebd8d29f36f9f0140dd5df7f48cfd9a1b9  sdk/pulsefx-vi
 4ccf04e12a940784224276243a68b9372ba01e7cf21e20166b04baaef7db7b04  build/pulsefx-full/pulsefx_full.wasm
 51c1dd006225ba2e0633b6a045f87b092d6c4a8ad2fefe1810c9449b97da889a  sdk/pulsefx-video/pkg/pulsefx_video.js
 3dd154aa4c0da689e2663c3f0a9d7aed32f2e7e8c9c277b067f28d9dd85c519b  build/pulsefx-full/pulsefx_full.js
+
+# Tract NNEF weight pins. Not release wasm assets. fetch-release-wasm.sh ignores comment lines.
+# f80e026e8debbdce7176cae9ed2c75014e7f92112a35cb045e7ce701114947f9  samples/playground/weights/audio/baseline.nnef.tgz  8026915
+# b76777e1bcf3c23c61fffe2e7396d8c08eaa8a8ef54a92c065c1937db71ddee2  samples/playground/weights/audio/dfn3_df_dec.nnef.tgz  3113485
+# 4e88f0349939b0cc51822171b5aee7e1384ad5a28eb75f24f860cfd35e279162  samples/playground/weights/audio/dfn3_enc.nnef.tgz  1811734
+# 81dfb67ceee729556c09b1cbd085d14286f5d59fe91e071812c097eaa1ccee9f  samples/playground/weights/audio/dfn3_erb_dec.nnef.tgz  3058545
+# 9f05d7801d8b353285ed61361210ce991a64a171235c3325a26c37cf7b7fdac4  samples/playground/weights/audio/dpdfnet2.nnef.tgz  9340989
+# 523131a27664a529948db5abbfa8a0102457c89a87d9a5d1308c1eed068367cd  samples/playground/weights/audio/dpdfnet2_48khz_hr.nnef.tgz  9665505
+# b4f0343a4e4d6fdd32475d923075806a8ad6b202fe755b613aedf6734b366b51  samples/playground/weights/audio/dpdfnet2_8khz.nnef.tgz  9369940
+# d756414571c0a0dceab7d0a328abae9502613534bc72e475f71df94529672bcb  samples/playground/weights/audio/dpdfnet4.nnef.tgz  10652006
+# 4e5789f06512e3066777327133e46fd23f55f9773ac93b0b1bcc8879a600a193  samples/playground/weights/audio/dpdfnet8.nnef.tgz  13279733
+# b1491a3d5d6147fbb61b5c45f117cf18dfe4bcfb4953896ba509f0af70ce2d73  samples/playground/weights/audio/dpdfnet8_48khz_hr.nnef.tgz  13590467
+# f37db09eda6e5bb49ee4d834e478a729801acf2abc909e86f6e30a4c49e388c7  samples/playground/weights/audio/dpdfnet8_8khz.nnef.tgz  13306548
+# 7ca44cae69533fd28efba99c5adb5915e27f2d1c51aa592474ff597fee148c5d  samples/playground/weights/audio/dtln_model_1.nnef.tgz  1354431
+# aff1eca8ccdd7dd98e079a807105d23b084b3c93cc3010da271db8a7921e1964  samples/playground/weights/audio/dtln_model_2.nnef.tgz  2333968
+# 9ef8430036dd8802b8d6031ff11f23fbd654ac5ae9dbb36c0b163be3c36af145  samples/playground/weights/audio/fastenhancer_b_spec_48k.nnef.tgz  386848
+# 549bbb7afb2d5badef25938d2e2f74777a72d3e6f55d17809086221a150f1e73  samples/playground/weights/audio/fastenhancer_t_spec_48k.nnef.tgz  112017
+# 2ab54181386f63f929577f76ce83a1394b65ed0ac6c3ab1321d5d2547af95c1c  samples/playground/weights/audio/gtcrn_simple.nnef.tgz  107927
+# bdd73ba665ee92ea3f3bcc126df862a23c5386b23f86936fae2d79021be910de  samples/playground/weights/audio/silero_vad_16k_op15_sr16k.nnef.tgz  1085923
+# f7ce77a4f075c75be54159e76b15626cb7706e433dc2fcc4b667c271ff693250  samples/playground/weights/audio/ulunas_stream_simple.nnef.tgz  572852
+# 2f0651d78cf27d87f4b372b31e841acba0d2e8db55330a3d3719de126358c446  samples/playground/weights/face/blaze_face_short_range.nnef.tgz  254846
+# 876a434b8402310ebdd387c342f87f87758168ce88bf2e3fcaf8fafa456050e2  samples/playground/weights/face/face_landmark_192.nnef.tgz  1436409
+# 7032ef008374b33f344db88d3784605a91545dfc68bd424126360a97823657a4  samples/playground/weights/face/face_landmarks.nnef.tgz  2958984
+# f8da4ed537f2ef1f52999fc27f72231d35e6443cb08e7b7136ffae1ecd0c53c9  samples/playground/weights/lp_large.nnef.tgz  11945408
+# 6c000da23c3ae003fd6a18c57190709f105ed19e4eba5a788bc05f2130193d8c  samples/playground/weights/lp_medium.nnef.tgz  11944168
+# 1997ced731f6489a66dcd69bb55453d65988389b69367ccbbca1d7dff51a35a7  samples/playground/weights/lp_small.nnef.tgz  3285294
+# 1fca932b385b251d128789f9bfadc5a068b8fabf58c269db17793f7a816f1c65  samples/playground/weights/lp_xl.nnef.tgz  27027088
+# af58f6840f779189d873431d8a2c9e208fbc2c704505f860f435812dcd9dd886  samples/playground/weights/lp_xs.nnef.tgz  3284830
+# c3fd01e3eab474e0f18d7cb6914f50f1b597683352bd9737ca34a99f3ece1eb2  samples/playground/weights/mediapipe_selfie_256.nnef.tgz  276022
+# f88978a5775887441a0ebf591d4fda6778ae7c13269236c537ac2c8ac27c5349  samples/playground/weights/mediapipe_selfie_landscape.nnef.tgz  273727
+# 2ac9551a9dffd2440fedbe91be6379dcb562c5ed5be40e73d9ca6c4d7b6ed6c6  samples/playground/weights/modnet_webcam.nnef.tgz  23959034
+# 18c88429f85aa069a7efdf04408261766b22901f39b6c84d1e6b6dd033147791  samples/playground/weights/pp_humanseg_v2.nnef.tgz  3460633
+# c32c3c7d3faab729537b7883cf4615cb6d81684d6392d70b142cccd55f94fd22  samples/playground/weights/selfie_multiclass.nnef.tgz  15153380

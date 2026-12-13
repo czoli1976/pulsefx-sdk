@@ -1,17 +1,10 @@
-# Model weights stay out of git except the public files small enough to publish.
+# ONNX sources stay out of git. Tract NNEF archives (.nnef.tgz) are committed.
+# RVM fp16 stays ONNX: tract cannot dump one graph for it.
 # Mezon-NS weights: never commit, ship, or serve.
 # Vonage selfie tflite, woman_on_video_call.mp4, wipe.webm, and Longpipe call clips stay out.
 *.onnx
-!samples/playground/weights/face/blaze_face_short_range.onnx
-!samples/playground/weights/face/face_landmark_192.onnx
-!samples/playground/weights/pp_humanseg_v2.onnx
+# RVM stays ONNX: tract cannot dump one NNEF graph (symbolic batch_size).
 !samples/playground/weights/rvm_mobilenetv3_fp16.onnx
-!samples/playground/weights/selfie_multiclass.onnx
-!samples/playground/weights/audio/fastenhancer_t_spec_48k.onnx
-!samples/playground/weights/audio/fastenhancer_b_spec_48k.onnx
-!samples/playground/weights/audio/gtcrn_simple.onnx
-!samples/playground/weights/audio/ulunas_stream_simple.onnx
-!samples/playground/weights/audio/silero_vad_16k_op15_sr16k.onnx
 **/weights/local-only/
 **/mezon*.onnx
 **/*mezon*
@@ -20,7 +13,6 @@
 **/*wipe.webm
 **/*longpipe*call*
 *.onnx.local
-*.nnef.tgz
 *.nnef.tgz.shapes
 
 # Large fetched or local-only media. The playground lives in samples/playground.

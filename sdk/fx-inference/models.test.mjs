@@ -25,18 +25,18 @@ test('every model is pinned and has a 16-pixel-aligned size', () => {
     ['modnet', 512, 288],
   ]);
   assert.deepEqual(MODELS.filter(m => m.id.startsWith('lp-')).map(m => [m.id, m.width, m.height, m.f16Body, m.bytes, m.sha256]), [
-    ['lp-xs', 384, 240, true, 3613647, '75749759daa4d7e839e8aa189ce6a4e95edc72253b1f5028e833455ebae2f792'],
-    ['lp-small', 384, 224, true, 3613647, 'e6aca89d9df1cfe26670693eaf138d615b3b74979fe613f8f0195e9f5da14a90'],
-    ['lp-medium', 512, 320, true, 12959999, 'a0b385d6690b2d08c1e393ff2258b6f3b3065d8bee0f1ff0f0ce2d68a0ce0cf7'],
-    ['lp-large', 640, 400, true, 14209298, '2dab0b195cd712477a1549d38465e28dcca4ad05efe407c9406f08caa6c6e4da'],
-    ['lp-xl', 1280, 768, true, 29198204, '9ee02f5a73df90d5b62af667eaf57ca85a4065e7fe676e845d4a28d410f56daa'],
+    ['lp-xs', 384, 240, true, 3284830, 'af58f6840f779189d873431d8a2c9e208fbc2c704505f860f435812dcd9dd886'],
+    ['lp-small', 384, 224, true, 3285294, '1997ced731f6489a66dcd69bb55453d65988389b69367ccbbca1d7dff51a35a7'],
+    ['lp-medium', 512, 320, true, 11944168, '6c000da23c3ae003fd6a18c57190709f105ed19e4eba5a788bc05f2130193d8c'],
+    ['lp-large', 640, 400, true, 11945408, 'f8da4ed537f2ef1f52999fc27f72231d35e6443cb08e7b7136ffae1ecd0c53c9'],
+    ['lp-xl', 1280, 768, true, 27027088, '1fca932b385b251d128789f9bfadc5a068b8fabf58c269db17793f7a816f1c65'],
   ]);
   assert.equal(MODELS.filter(m => m.f16Body === true).length, 5);
-  assert.equal(modelUrl(model('modnet')), 'models/modnet_webcam.onnx');
-  assert.equal(model('modnet').bytes, 25969398);
-  assert.equal(model('modnet').sha256, 'de03cc16f3c91f25b7c2f0b42ea1a8d34f40a752234f3887572655e744e55306');
-  assert.equal(model('pp-humanseg-v2').bytes, 3460630);
-  assert.equal(model('pp-humanseg-v2').sha256, '06db1466e03b02e61719fb3119f85cc9518c43aecb3c28a1a18499c8b96d79f2');
+  assert.equal(modelUrl(model('modnet')), 'models/modnet_webcam.nnef.tgz');
+  assert.equal(model('modnet').bytes, 23959034);
+  assert.equal(model('modnet').sha256, '2ac9551a9dffd2440fedbe91be6379dcb562c5ed5be40e73d9ca6c4d7b6ed6c6');
+  assert.equal(model('pp-humanseg-v2').bytes, 3460633);
+  assert.equal(model('pp-humanseg-v2').sha256, '18c88429f85aa069a7efdf04408261766b22901f39b6c84d1e6b6dd033147791');
   assert.equal(modelUrl(model('pp-humanseg-v2')), 'models/pp_humanseg_v2.nnef.tgz');
   assert.equal(model('rvm').name, 'RVM MobileNetV3 fp16');
   assert.equal(model('rvm').bytes, 7503609);
@@ -46,8 +46,9 @@ test('every model is pinned and has a 16-pixel-aligned size', () => {
   assert.equal(model('rvm-fp32').bytes, 14975696);
   assert.equal(model('rvm-fp32').sha256, '88d4531297118f595bf2fd60f6f566aec2e559393802d1f436c380f0cbbd2828');
   assert.equal(modelUrl(model('rvm-fp32')), 'https://huggingface.co/eafish/web-onnx/resolve/576473dca1b5792d8c30753b21325edc4063440b/rvm_mobilenetv3_fp32.onnx');
-  assert.equal(modelUrl(model('lp-xs')), 'https://huggingface.co/Longpipe/longpipe/resolve/521aefefe13e238aeb8bab0916e6dfe2456bbdd1/onnx/xs/matting_landscape.onnx');
-  assert.equal(modelUrl(model('lp-xl')), 'https://huggingface.co/Longpipe/longpipe/resolve/521aefefe13e238aeb8bab0916e6dfe2456bbdd1/onnx/xl/matting_landscape.onnx');
+  assert.equal(modelUrl(model('lp-xs')), 'models/lp_xs.nnef.tgz');
+  assert.equal(modelUrl(model('lp-xl')), 'models/lp_xl.nnef.tgz');
+  assert.equal(model('lp-xs').source, 'https://huggingface.co/Longpipe/longpipe/blob/main/onnx/xs/matting_landscape.onnx');
   assert.throws(() => model('nope'), /Unknown/);
 });
 

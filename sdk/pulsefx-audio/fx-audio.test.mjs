@@ -542,7 +542,7 @@ function countHeap(fn) {
   return {f, a};
 }
 
-test('warmed Tract hop allocates no JS heap buffers', {skip: !(haveFaceWasm && fs.existsSync(new URL('../../samples/playground/weights/audio/gtcrn_simple.nnef.tgz', import.meta.url))) && 'pulsefx_video_face.wasm or gtcrn_simple.nnef.tgz is not in the tree'}, async () => {
+test('warmed Tract hop allocates no JS heap buffers', {skip: !(haveFaceWasm && fs.existsSync(new URL('../../samples/playground/weights/audio/gtcrn_simple.nnef.tgz', import.meta.url))) && (!fs.existsSync(new URL('../../samples/playground/weights/audio/gtcrn_simple.nnef.tgz', import.meta.url)) ? 'gtcrn_simple.nnef.tgz is not in the tree' : 'pulsefx_video_face.wasm is not in the tree')}, async () => {
   const {loadTractHost} = await import('./tract-host.mjs');
   const {normalizeManifest} = await import('./manifest.mjs');
   const proto = new URL('../../samples/playground/', import.meta.url);
@@ -567,7 +567,7 @@ test('warmed Tract hop allocates no JS heap buffers', {skip: !(haveFaceWasm && f
   s.drop();
 });
 
-test('warmed pulsed hop allocates no JS heap buffers', {skip: !(fs.existsSync(new URL('./pulsefx_audio.wasm', import.meta.url)) && fs.existsSync(new URL('../../samples/playground/weights/audio/dfn3_enc.nnef.tgz', import.meta.url))) && 'skipped: dfn3_enc.nnef.tgz is not in the tree (run ./fetch-assets.sh) or pulsefx_audio.wasm is missing'}, async () => {
+test('warmed pulsed hop allocates no JS heap buffers', {skip: !(fs.existsSync(new URL('./pulsefx_audio.wasm', import.meta.url)) && fs.existsSync(new URL('../../samples/playground/weights/audio/dfn3_enc.nnef.tgz', import.meta.url))) && (!fs.existsSync(new URL('../../samples/playground/weights/audio/dfn3_enc.nnef.tgz', import.meta.url)) ? 'dfn3_enc.nnef.tgz is not in the tree' : 'pulsefx_audio.wasm is not in the tree')}, async () => {
   const {loadTractHost} = await import('./tract-host.mjs');
   const proto = new URL('../../samples/playground/', import.meta.url);
   const pulse = await loadTractHost(fs.readFileSync(new URL('./pulsefx_audio.wasm', import.meta.url)));

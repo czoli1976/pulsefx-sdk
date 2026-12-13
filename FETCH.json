@@ -169,5 +169,224 @@
     "url": "https://tract-test-assets.tract.rs/segmentation/pp-humanseg-v2/pp_humanseg_v2_lite_256x144_person.onnx",
     "sha256": "6734ac175ca3c3d94bf1dfb7e253573c84a602b8b49d27499d256b73faa476f7",
     "size": 3831310
+  },
+  {
+    "path": "samples/playground/weights/audio/baseline.nnef.tgz",
+    "sha256": "f80e026e8debbdce7176cae9ed2c75014e7f92112a35cb045e7ce701114947f9",
+    "size": 8026915,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/dfn3_df_dec.nnef.tgz",
+    "sha256": "b76777e1bcf3c23c61fffe2e7396d8c08eaa8a8ef54a92c065c1937db71ddee2",
+    "size": 3113485,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/dfn3_enc.nnef.tgz",
+    "sha256": "4e88f0349939b0cc51822171b5aee7e1384ad5a28eb75f24f860cfd35e279162",
+    "size": 1811734,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/dfn3_erb_dec.nnef.tgz",
+    "sha256": "81dfb67ceee729556c09b1cbd085d14286f5d59fe91e071812c097eaa1ccee9f",
+    "size": 3058545,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/dpdfnet2.nnef.tgz",
+    "sha256": "9f05d7801d8b353285ed61361210ce991a64a171235c3325a26c37cf7b7fdac4",
+    "size": 9340989,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/dpdfnet2_48khz_hr.nnef.tgz",
+    "sha256": "523131a27664a529948db5abbfa8a0102457c89a87d9a5d1308c1eed068367cd",
+    "size": 9665505,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/dpdfnet2_8khz.nnef.tgz",
+    "sha256": "b4f0343a4e4d6fdd32475d923075806a8ad6b202fe755b613aedf6734b366b51",
+    "size": 9369940,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/dpdfnet4.nnef.tgz",
+    "sha256": "d756414571c0a0dceab7d0a328abae9502613534bc72e475f71df94529672bcb",
+    "size": 10652006,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/dpdfnet8.nnef.tgz",
+    "sha256": "4e5789f06512e3066777327133e46fd23f55f9773ac93b0b1bcc8879a600a193",
+    "size": 13279733,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/dpdfnet8_48khz_hr.nnef.tgz",
+    "sha256": "b1491a3d5d6147fbb61b5c45f117cf18dfe4bcfb4953896ba509f0af70ce2d73",
+    "size": 13590467,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/dpdfnet8_8khz.nnef.tgz",
+    "sha256": "f37db09eda6e5bb49ee4d834e478a729801acf2abc909e86f6e30a4c49e388c7",
+    "size": 13306548,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/dtln_model_1.nnef.tgz",
+    "sha256": "7ca44cae69533fd28efba99c5adb5915e27f2d1c51aa592474ff597fee148c5d",
+    "size": 1354431,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/dtln_model_2.nnef.tgz",
+    "sha256": "aff1eca8ccdd7dd98e079a807105d23b084b3c93cc3010da271db8a7921e1964",
+    "size": 2333968,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/fastenhancer_b_spec_48k.nnef.tgz",
+    "sha256": "9ef8430036dd8802b8d6031ff11f23fbd654ac5ae9dbb36c0b163be3c36af145",
+    "size": 386848,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/fastenhancer_t_spec_48k.nnef.tgz",
+    "sha256": "549bbb7afb2d5badef25938d2e2f74777a72d3e6f55d17809086221a150f1e73",
+    "size": 112017,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/gtcrn_simple.nnef.tgz",
+    "sha256": "2ab54181386f63f929577f76ce83a1394b65ed0ac6c3ab1321d5d2547af95c1c",
+    "size": 107927,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/silero_vad_16k_op15_sr16k.nnef.tgz",
+    "sha256": "bdd73ba665ee92ea3f3bcc126df862a23c5386b23f86936fae2d79021be910de",
+    "size": 1085923,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/audio/ulunas_stream_simple.nnef.tgz",
+    "sha256": "f7ce77a4f075c75be54159e76b15626cb7706e433dc2fcc4b667c271ff693250",
+    "size": 572852,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/face/blaze_face_short_range.nnef.tgz",
+    "sha256": "2f0651d78cf27d87f4b372b31e841acba0d2e8db55330a3d3719de126358c446",
+    "size": 254846,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/face/face_landmark_192.nnef.tgz",
+    "sha256": "876a434b8402310ebdd387c342f87f87758168ce88bf2e3fcaf8fafa456050e2",
+    "size": 1436409,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/face/face_landmarks.nnef.tgz",
+    "sha256": "7032ef008374b33f344db88d3784605a91545dfc68bd424126360a97823657a4",
+    "size": 2958984,
+    "generated": true,
+    "note": "Tract NNEF of the stabilized face_landmarks.onnx. max abs diff 0 on the converter test input.",
+    "onnxSha256": "7068ad13ae0f1d28caebcf44f39fa2007b82d9a07dc8bed9b06690113608f966",
+    "onnxBytes": 4920911
+  },
+  {
+    "path": "samples/playground/weights/lp_large.nnef.tgz",
+    "sha256": "f8da4ed537f2ef1f52999fc27f72231d35e6443cb08e7b7136ffae1ecd0c53c9",
+    "size": 11945408,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/lp_medium.nnef.tgz",
+    "sha256": "6c000da23c3ae003fd6a18c57190709f105ed19e4eba5a788bc05f2130193d8c",
+    "size": 11944168,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/lp_small.nnef.tgz",
+    "sha256": "1997ced731f6489a66dcd69bb55453d65988389b69367ccbbca1d7dff51a35a7",
+    "size": 3285294,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/lp_xl.nnef.tgz",
+    "sha256": "1fca932b385b251d128789f9bfadc5a068b8fabf58c269db17793f7a816f1c65",
+    "size": 27027088,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/lp_xs.nnef.tgz",
+    "sha256": "af58f6840f779189d873431d8a2c9e208fbc2c704505f860f435812dcd9dd886",
+    "size": 3284830,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/mediapipe_selfie_256.nnef.tgz",
+    "sha256": "c3fd01e3eab474e0f18d7cb6914f50f1b597683352bd9737ca34a99f3ece1eb2",
+    "size": 276022,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/mediapipe_selfie_landscape.nnef.tgz",
+    "sha256": "f88978a5775887441a0ebf591d4fda6778ae7c13269236c537ac2c8ac27c5349",
+    "size": 273727,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/modnet_webcam.nnef.tgz",
+    "sha256": "2ac9551a9dffd2440fedbe91be6379dcb562c5ed5be40e73d9ca6c4d7b6ed6c6",
+    "size": 23959034,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/pp_humanseg_v2.nnef.tgz",
+    "sha256": "18c88429f85aa069a7efdf04408261766b22901f39b6c84d1e6b6dd033147791",
+    "size": 3460633,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
+  },
+  {
+    "path": "samples/playground/weights/selfie_multiclass.nnef.tgz",
+    "sha256": "c32c3c7d3faab729537b7883cf4615cb6d81684d6392d70b142cccd55f94fd22",
+    "size": 15153380,
+    "generated": true,
+    "note": "Tract NNEF from scripts/convert-models.sh (tract f370faa13ba10cf586b66b51e437ff72de4a8388). Not a download."
   }
 ]

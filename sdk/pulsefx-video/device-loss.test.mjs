@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 const bgWasm = path.join(root, 'sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm');
 const fullWasm = path.join(root, 'build/pulsefx-full/pulsefx_full.wasm');
 const glue = path.join(root, 'sdk/pulsefx-video/pkg/pulsefx_video.js');
-const modelPath = path.join(root, 'samples/playground/weights/pp_humanseg_v2.onnx');
+const modelPath = path.join(root, 'samples/playground/weights/pp_humanseg_v2.nnef.tgz');
 const chrome = '/opt/google/chrome/chrome';
 
 function exportNames(file) {
@@ -46,7 +46,7 @@ test('segmenter rebind after device.destroy matches the pre-loss mask', {timeout
     return;
   }
   if (!existsSync(modelPath)) {
-    t.skip('pp_humanseg_v2.onnx is not present');
+    t.skip('pp_humanseg_v2.nnef.tgz is not present');
     return;
   }
   if (!existsSync(chrome)) {
@@ -102,7 +102,7 @@ test('segmenter rebind after device.destroy matches the pre-loss mask', {timeout
       const origin = location.origin;
       const ns = await import(`${origin}/sdk/pulsefx-video/pkg/pulsefx_video.js`);
       await ns.default(`${origin}/sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm`);
-      const modelBytes = new Uint8Array(await (await fetch(`${origin}/samples/playground/weights/pp_humanseg_v2.onnx`)).arrayBuffer());
+      const modelBytes = new Uint8Array(await (await fetch(`${origin}/samples/playground/weights/pp_humanseg_v2.nnef.tgz`)).arrayBuffer());
       const width = 256;
       const height = 144;
       mark('wasm-ready');
