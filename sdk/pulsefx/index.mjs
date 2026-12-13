@@ -12,6 +12,11 @@ import { cooperativeSupport } from '../pulsefx-core/cooperative.mjs';
 import { BUILTIN_PROPS } from '../pulsefx-compositor/props.mjs';
 import { PACK_SCHEMA } from '../pulsefx-compositor/prop-pack.mjs';
 
+export { cooperativeSupport };
+export { formatR, rvmNetworkSize } from '../fx-inference/models.mjs';
+export { inspectorView } from '../pulsefx-core/inspector.mjs';
+export { FrameRate } from '../pulsefx-core/frame-rate.mjs';
+
 const AUDIO_WASM = '/pulsefx-audio/pulsefx_audio.wasm';
 const AUDIO_WEIGHTS = '/samples/playground/weights/audio/';
 

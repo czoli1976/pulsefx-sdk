@@ -1,15 +1,17 @@
-@@ -3 +3,3 @@ const stamp = new URL(import.meta.url).searchParams.get('stamp') || Date.now();
+@@ -1,0 +2 @@
++import {segmenterCovers} from './prepare.mjs';
+@@ -3 +4,3 @@ const stamp = new URL(import.meta.url).searchParams.get('stamp') || Date.now();
 -const stamped = file => import(`./${file}?stamp=${stamp}`);
 +// fx-sdk adaptation: PixelLab's flat file layout mapped onto the SDK packages (same files, different folders).
 +const PATHS = {'models.mjs': '../fx-inference/models.mjs', 'pairing.mjs': '../pulsefx-compositor/pairing.mjs', 'firefox-poll.mjs': '../pulsefx-core/firefox-poll.mjs', 'cooperative.mjs': '../pulsefx-core/cooperative.mjs', 'compositor.js': './compositor.js', 'prop-pass.mjs': '../pulsefx-compositor/prop-pass.mjs'};
 +const stamped = file => import(`${PATHS[file]}?stamp=${stamp}`);
-@@ -7 +9 @@ const stamped = file => import(`./${file}?stamp=${stamp}`);
+@@ -7 +10 @@ const stamped = file => import(`./${file}?stamp=${stamp}`);
 -let model, modelUrl, rvmScale, formatR, holdsUncertainMask, runsF16, sharesDeviceByDefault, shouldWarp, isFirefox, createCompletionPoll, usesCooperative;
 +let model, modelUrl, cacheKey, rvmScale, formatR, holdsUncertainMask, runsF16, sharesDeviceByDefault, shouldWarp, isFirefox, createCompletionPoll, usesCooperative;
-@@ -11 +13 @@ const modulesReady = Promise.all([
+@@ -11 +14 @@ const modulesReady = Promise.all([
 -  ({model, modelUrl, rvmScale, formatR, holdsUncertainMask, runsF16, sharesDeviceByDefault} = models);
 +  ({model, modelUrl, cacheKey, rvmScale, formatR, holdsUncertainMask, runsF16, sharesDeviceByDefault} = models);
-@@ -18,0 +21,8 @@ let tractPoll, compositePoll;
+@@ -18,0 +22,8 @@ let tractPoll, compositePoll;
 +let Compositor = null;
 +let outputCanvas = null;
 +let sharedDevice = false;
@@ -18,25 +20,29 @@
 +let recovering = null;
 +// Last background the page asked for. Device loss rebuilds the compositor, then puts this back.
 +let background = {mode: 'blur', blur: 'high', strength: 50, harmonize: false, colour: null};
-@@ -25,0 +36,2 @@ let shown = null;
+@@ -22,0 +34,3 @@ let rvmSize = null;
++// Set by `prepare` (and by `init` when the page did not prepare): weights, plan, warm_up.
++let segmenterReady = null;
++let cooperativeArmed = false;
+@@ -25,0 +40,2 @@ let shown = null;
 +// Newest camera VideoFrame, kept open so inference can read it in place. Null on the bitmap path.
 +let latest = null;
-@@ -27,0 +40,4 @@ let lastPresented = null;
+@@ -27,0 +44,4 @@ let lastPresented = null;
 +// Last mask / view / refine that were actually drawn to the canvas (skip unchanged composites when Motion is off).
 +let lastPresentedMaskId = -1;
 +let lastDrawnRefine = null;
 +let lastDrawnView = null;
-@@ -32,0 +49,2 @@ const post = message => postMessage(message);
+@@ -32,0 +53,2 @@ const post = message => postMessage(message);
 +// fx-sdk adaptation: diagnostics go to the page's SDK logger (pulsefx-core/logger.mjs) as {log: {level, message, data}}.
 +const log = (level, message, data) => post({log: {level, message, data}});
-@@ -38,2 +56,4 @@ async function wasm() {
+@@ -38,2 +60,4 @@ async function wasm() {
 -    const loaded = await import('./pkg/pixel_lab_web.js');
 -    await loaded.default({module_or_path: new URL('./pkg/pixel_lab_web_bg.wasm', import.meta.url)});
 +    // fx-sdk adaptation: the wasm is compiled by pulsefx-core/load-wasm.mjs (Cache Storage 'fx-wasm' keyed by models.json wasm sha256,
 +    // MIME-resilient streaming compile) and handed to the unchanged glue as a WebAssembly.Module.
 +    const [loaded, {loadWasm}, {MANIFEST}] = await Promise.all([import('./pkg/pulsefx_video.js'), import('../pulsefx-core/load-wasm.mjs'), stamped('models.mjs')]);
 +    await loaded.default({module_or_path: await loadWasm(new URL('./pkg/pulsefx_video_bg.wasm', import.meta.url), {sha256: MANIFEST.wasm?.['pulsefx_video_bg.wasm']?.sha256, log})});
-@@ -45,0 +66,17 @@ async function wasm() {
+@@ -45,0 +70,17 @@ async function wasm() {
 +// fx-sdk adaptation (listed): same Cache API cache ('pixel-lab-models') and the same streamed download, with
 +//  - the cache key taken from the manifest's unique `file` (cacheKey), so the two MediaPipe `model.onnx` files never
 +//    share a key; an entry PixelLab stored under its URL is found once, verified and moved to the new key;
@@ -54,7 +60,7 @@
 +  log('error', `${m.name}: sha256 mismatch (${where}): got ${hex.slice(0, 12)}…, models.json says ${m.sha256.slice(0, 12)}…`, {model: m.id, got: hex, expected: m.sha256});
 +  return false;
 +}
-@@ -48,5 +85,27 @@ async function download(m) {
+@@ -48,5 +89,27 @@ async function download(m) {
 -  const cache = await caches.open('pixel-lab-models').catch(() => null);
 -  const cached = await cache?.match(url);
 -  if (cached) return new Uint8Array(await cached.arrayBuffer());
@@ -87,26 +93,26 @@
 +  log('info', `${m.name}: not cached, downloading ${(m.bytes / 1e6).toFixed(1)} MB`, {model: m.id});
 +  const response = await fetch(url).catch(error => { throw fail(`${m.name}: download failed: ${error?.message || error}`); });
 +  if (!response.ok) throw fail(`${url}: HTTP ${response.status}`);
-@@ -55 +114 @@ async function download(m) {
+@@ -55 +118 @@ async function download(m) {
 -  let loaded = 0;
 +  let loaded = 0, decile = 0;
-@@ -58 +117 @@ async function download(m) {
+@@ -58 +121 @@ async function download(m) {
 -    const stalled = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`${m.name}: download stalled at ${(loaded / 1e6).toFixed(1)} MB`)), DOWNLOAD_STALL_MS)));
 +    const stalled = new Promise((_, reject) => (timer = setTimeout(() => reject(fail(`${m.name}: download stalled at ${(loaded / 1e6).toFixed(1)} MB`)), DOWNLOAD_STALL_MS)));
-@@ -61 +120 @@ async function download(m) {
+@@ -61 +124 @@ async function download(m) {
 -    if (loaded + value.length > bytes.length) throw new Error(`${m.name}: more bytes than expected`);
 +    if (loaded + value.length > bytes.length) throw fail(`${m.name}: more bytes than expected`);
-@@ -64,0 +124,2 @@ async function download(m) {
+@@ -64,0 +128,2 @@ async function download(m) {
 +    const d = Math.floor((loaded / m.bytes) * 10);
 +    if (d > decile) { decile = d; log('debug', `${m.name}: ${(loaded / 1e6).toFixed(1)} / ${(m.bytes / 1e6).toFixed(1)} MB (${d * 10}%)`, {model: m.id}); }
-@@ -66,2 +127,4 @@ async function download(m) {
+@@ -66,2 +131,4 @@ async function download(m) {
 -  if (loaded !== m.bytes) throw new Error(`${m.name}: got ${loaded} bytes, expected ${m.bytes}`);
 -  await cache?.put(url, new Response(bytes)).catch(() => {});
 +  if (loaded !== m.bytes) throw fail(`${m.name}: got ${loaded} bytes, expected ${m.bytes}`);
 +  log('info', `${m.name}: download complete (${(loaded / 1e6).toFixed(1)} MB)`, {model: m.id});
 +  if (!(await verified(m, bytes, 'download'))) throw fail(`${m.name}: refusing to load a file that failed the SHA-256 check`);
 +  await cache?.put(key, new Response(bytes)).catch(error => log('warn', `${m.name}: could not store in the cache: ${error?.message || error}`, {model: m.id}));
-@@ -79,0 +143,15 @@ function audit(runner) {
+@@ -79,0 +147,15 @@ function audit(runner) {
 +// Pack an RGBA mask to r8unorm on the tract device before the CPU readback.
 +const MASK_PACK_WGSL = `
 +@vertex fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
@@ -122,11 +128,11 @@
 +}
 +`;
 +
-@@ -86 +164,2 @@ class MaskRelay {
+@@ -86 +168,2 @@ class MaskRelay {
 -    this.bytesPerRow = Math.ceil(width * 4 / 256) * 256;
 +    // r8unorm readback: one byte per texel; WebGPU requires bytesPerRow multiple of 256.
 +    this.bytesPerRow = Math.ceil(width / 256) * 256;
-@@ -87,0 +167,15 @@ class MaskRelay {
+@@ -87,0 +171,15 @@ class MaskRelay {
 +    this.packed = tractDevice.createTexture({
 +      size: [width, height], format: 'r8unorm',
 +      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING,
@@ -142,10 +148,10 @@
 +      layout: this.packPipeline.getBindGroupLayout(0),
 +      entries: [{binding: 0, resource: source.createView()}],
 +    });
-@@ -90 +184 @@ class MaskRelay {
+@@ -90 +188 @@ class MaskRelay {
 -  // Run tract on the latest frame; resolves once the mask is copied.
 +  // Run tract on the latest frame; resolves once the packed r8unorm mask is copied.
-@@ -95,3 +189,15 @@ class MaskRelay {
+@@ -95,3 +193,15 @@ class MaskRelay {
 -      segmenter.run(modelCanvas);
 -      const encoder = tractDevice.createCommandEncoder({label: 'mask readback'});
 -      encoder.copyTextureToBuffer({texture: this.source}, {buffer: this.staging, bytesPerRow: this.bytesPerRow}, [this.width, this.height]);
@@ -164,17 +170,17 @@
 +      pass.draw(3);
 +      pass.end();
 +      encoder.copyTextureToBuffer({texture: this.packed}, {buffer: this.staging, bytesPerRow: this.bytesPerRow}, [this.width, this.height]);
-@@ -125 +231 @@ class SharedMask {
+@@ -125 +235 @@ class SharedMask {
 -      segmenter.run(modelCanvas);
 +      runModel();
-@@ -155,0 +262,3 @@ function present(drawn) {
+@@ -155,0 +266,3 @@ function present(drawn) {
 +  lastPresentedMaskId = composer?.maskFrameId ?? lastPresentedMaskId;
 +  lastDrawnRefine = shown?.refine ?? lastDrawnRefine;
 +  lastDrawnView = shown?.view ?? lastDrawnView;
-@@ -160 +269 @@ function present(drawn) {
+@@ -160 +273 @@ function present(drawn) {
 -    post({compositeMs: performance.now() - submitted, advanced, warped: drawn.warped, held: drawn.held, synced: drawn.synced});
 +    post({compositeMs: performance.now() - submitted, advanced, warped: drawn.warped, held: drawn.held, synced: drawn.synced, overlay: drawn.overlay, props: drawn.props});
-@@ -163,0 +273,60 @@ function present(drawn) {
+@@ -163,0 +277,60 @@ function present(drawn) {
 +// Motion off: the held mask picture is unchanged until a new mask lands (showMask draws those).
 +function holdStillBlending() {
 +  if (!composer?.hold) return false;
@@ -235,10 +241,10 @@
 +  return applied;
 +}
 +
-@@ -172 +341 @@ function inferLatest() {
+@@ -172 +345 @@ function inferLatest() {
 -  modelContext.drawImage(frameCanvas, 0, 0, modelCanvas.width, modelCanvas.height);
 +  if (!latest) modelContext.drawImage(frameCanvas, 0, 0, modelCanvas.width, modelCanvas.height);
-@@ -175,0 +345,69 @@ function inferLatest() {
+@@ -175,0 +349,104 @@ function inferLatest() {
 +function makePoll(gpu) {
 +  return createCompletionPoll({
 +    firefox: isFirefox(navigator.userAgent),
@@ -269,14 +275,20 @@
 +
 +// segmenter.rebind() replaces the tract device and the mask texture. Pipelines on the
 +// lost device are dead, so the compositor (and a two-device relay) are built again.
++// `device: 'lost'` is posted first so the page can pause its stall watchdog until `rebound`.
 +async function recoverDevice(gpu, info) {
 +  if (typeof segmenter?.rebind !== 'function') {
 +    post({fatal: `WebGPU device lost: ${info.message}`});
 +    return;
 +  }
 +  if (gpu !== tractDevice && gpu !== device) return;
++  if (!composer || !Compositor || !outputCanvas) {
++    post({fatal: `WebGPU device lost: ${info.message}`});
++    return;
++  }
 +  const tractLost = gpu === tractDevice;
 +  const compositeLost = gpu === device;
++  post({device: 'lost', message: info.message});
 +  try {
 +    if (tractLost) {
 +      await segmenter.rebind();
@@ -308,24 +320,74 @@
 +  }
 +}
 +
-@@ -179 +417,3 @@ async function command(type, payload) {
++// Download weights, build the segmenter and warm it up. No canvas: the page can do this
++// before the camera exists. `init` calls it only when a previous prepare does not cover the size.
++async function prepareSegmenter(payload, size) {
++  const m = model(payload.model);
++  const [wasmNs, bytes] = await Promise.all([wasm(), download(m)]);
++  const {Segmenter, use_cooperative_matrices: useCooperativeMatrices} = wasmNs;
++  const width = m.kind === 'rvm' ? size.width : m.width;
++  const height = m.kind === 'rvm' ? size.height : m.height;
++  const ratio = m.kind === 'rvm' ? rvmScale(width, height, payload.ratio) : undefined;
++  post({prepare: 0.1, status: `Preparing ${m.name} on WebGPU…`});
++  if (payload.cooperative && !cooperativeArmed) {
++    useCooperativeMatrices();
++    cooperativeArmed = true;
++  }
++  const knobsApplied = applyKnobs(wasmNs, payload.knobs);
++  segmenter = m.kind === 'rvm'
++    ? await Segmenter.create_rvm(bytes, width, height, ratio)
++    : await Segmenter.create(bytes, width, height, m.mean, m.std, runsF16(m, payload.f16));
++  post({prepare: 0.55, status: `Preparing ${m.name} on WebGPU…`});
++  const ops = audit(segmenter);
++  tractDevice = segmenter.device();
++  watchDevice(tractDevice);
++  modelCanvas = new OffscreenCanvas(width, height);
++  modelContext = modelCanvas.getContext('2d');
++  if (typeof segmenter.warm_up === 'function') segmenter.warm_up(modelCanvas);
++  segmenterReady = {modelId: m.id, kind: m.kind, width, height, ratio, ops, knobsApplied};
++  return segmenterReady;
++}
++
+@@ -176,0 +454,13 @@ async function command(type, payload) {
++  // Size-only preload. The page later sends `init` with the canvas; that skips download and warm_up
++  // when this prepare still covers the model and (for RVM) the size.
++  if (type === 'prepare') {
++    const size = payload.size;
++    if (!(size?.width > 0) || !(size?.height > 0)) throw new Error('prepare needs width and height');
++    await prepareSegmenter(payload, size);
++    return {ops: segmenterReady.ops, ratio: segmenterReady.ratio, width: segmenterReady.width, height: segmenterReady.height, warmed: true};
++  }
++  // Close the VideoFrame kept for in-place inference before the page terminates this worker.
++  if (type === 'release') {
++    keepLatest(null);
++    return {};
++  }
+@@ -179,10 +469,7 @@ async function command(type, payload) {
 -    const [{Segmenter, use_cooperative_matrices: useCooperativeMatrices}, bytes, {Compositor}] = await Promise.all([wasm(), download(m), stamped('compositor.js')]);
-+    const [wasmNs, bytes, compositorMod] = await Promise.all([wasm(), download(m), stamped('compositor.js')]);
-+    Compositor = compositorMod.Compositor;
-+    const {Segmenter, use_cooperative_matrices: useCooperativeMatrices} = wasmNs;
-@@ -183 +423 @@ async function command(type, payload) {
+-    const width = m.kind === 'rvm' ? payload.canvas.width : m.width;
+-    const height = m.kind === 'rvm' ? payload.canvas.height : m.height;
+-    const ratio = m.kind === 'rvm' ? rvmScale(width, height, payload.ratio) : undefined;
 -    post({status: `Preparing ${m.name} on WebGPU…`});
-+    post({prepare: 0.1, status: `Preparing ${m.name} on WebGPU…`});
-@@ -184,0 +425 @@ async function command(type, payload) {
-+    const knobsApplied = applyKnobs(wasmNs, payload.knobs);
-@@ -187,0 +429 @@ async function command(type, payload) {
-+    post({prepare: 0.55, status: `Preparing ${m.name} on WebGPU…`});
-@@ -189,0 +432,4 @@ async function command(type, payload) {
+-    if (payload.cooperative) useCooperativeMatrices();
+-    segmenter = m.kind === 'rvm'
+-      ? await Segmenter.create_rvm(bytes, width, height, ratio)
+-      : await Segmenter.create(bytes, width, height, m.mean, m.std, runsF16(m, payload.f16));
+-    const ops = audit(segmenter);
++    const canvasSize = {width: payload.canvas.width, height: payload.canvas.height};
++    const covered = segmenterCovers(segmenterReady, {modelId: m.id, width: canvasSize.width, height: canvasSize.height, kind: m.kind});
++    const compositorP = stamped('compositor.js');
++    if (!covered) await prepareSegmenter(payload, canvasSize);
++    const compositorMod = await compositorP;
++    Compositor = compositorMod.Compositor;
++    const {width, height, ratio, ops, knobsApplied} = segmenterReady;
+@@ -190 +477,4 @@ async function command(type, payload) {
+-    tractDevice = segmenter.device();
 +    sharedDevice = shared;
 +    segWidth = width;
 +    segHeight = height;
 +    outputCanvas = payload.canvas;
-@@ -194,12 +440,4 @@ async function command(type, payload) {
+@@ -194,12 +484,4 @@ async function command(type, payload) {
 -    const poll = gpu => createCompletionPoll({
 -      firefox: isFirefox(navigator.userAgent),
 -      device: gpu,
@@ -342,28 +404,31 @@
 +    compositePoll = shared ? tractPoll : makePoll(device);
 +    watchDevice(tractDevice);
 +    watchDevice(device);
-@@ -211 +449,2 @@ async function command(type, payload) {
+@@ -211 +493,2 @@ async function command(type, payload) {
 -      target = device.createTexture({size: [width, height], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
 +      // The compositor samples mask `.r`; the relay packs to r8unorm before readback/upload.
 +      target = device.createTexture({size: [width, height], format: 'r8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
-@@ -213,0 +453 @@ async function command(type, payload) {
+@@ -213,0 +497 @@ async function command(type, payload) {
 +    post({prepare: 0.8, status: `Preparing ${m.name} on WebGPU…`});
-@@ -214,0 +455 @@ async function command(type, payload) {
+@@ -214,0 +499 @@ async function command(type, payload) {
 +    post({prepare: 1, status: `Preparing ${m.name} on WebGPU…`});
-@@ -220,0 +462 @@ async function command(type, payload) {
-+    if (typeof segmenter.warm_up === 'function') segmenter.warm_up(modelCanvas);
-@@ -222,0 +465,3 @@ async function command(type, payload) {
+@@ -219,2 +503,0 @@ async function command(type, payload) {
+-    modelCanvas = new OffscreenCanvas(width, height);
+-    modelContext = modelCanvas.getContext('2d');
+@@ -222,0 +506,3 @@ async function command(type, payload) {
 +    lastPresentedMaskId = -1;
 +    lastDrawnRefine = lastDrawnView = null;
 +    keepLatest(null);
-@@ -224 +469,5 @@ async function command(type, payload) {
+@@ -224 +510,5 @@ async function command(type, payload) {
 -    return {ops, ratio, f16: runsF16(m, payload.f16), cooperative: usesCooperative(tractDevice), sharedDevice: shared};
 +    const videoFrames = await importsVideoFrames(tractDevice) && await importsVideoFrames(device);
 +    return {
 +      ops, ratio, f16: runsF16(m, payload.f16), cooperative: usesCooperative(tractDevice), sharedDevice: shared,
 +      videoFrames, runFrame: typeof segmenter.run_frame === 'function', knobsApplied,
 +    };
-@@ -255,0 +505,7 @@ async function command(type, payload) {
+@@ -240,0 +531 @@ async function command(type, payload) {
++    background.harmonize = Boolean(payload.enabled);
+@@ -255,0 +547,7 @@ async function command(type, payload) {
 +      background = {
 +        mode: payload.mode === 'colour' ? 'colour' : payload.mode === 'image' ? 'image' : 'blur',
 +        blur: payload.blur || 'high',
@@ -371,21 +436,21 @@
 +        harmonize: Boolean(payload.harmonize),
 +        colour: payload.colour || null,
 +      };
-@@ -258 +514 @@ async function command(type, payload) {
+@@ -258 +556 @@ async function command(type, payload) {
 -      else composer.setBlur(payload.blur);
 +      else composer.setBlur(payload.blur, payload.strength);
-@@ -265 +521,3 @@ async function command(type, payload) {
+@@ -265 +563,9 @@ async function command(type, payload) {
 -  if (type === 'frame') {
 +  // fx-sdk adaptation (listed): a video background frame goes through PixelLab's image path; setImage({video: true})
 +  // reads the ambient colour back only every 15th frame.
 +  if (type === 'backgroundFrame') {
-@@ -266,0 +525,28 @@ async function command(type, payload) {
++    const bitmap = payload.bitmap;
 +    try { if (composer.mode === 'image' || payload.first) composer.setImage(bitmap, {video: true}); } finally { bitmap.close(); }
 +    return {};
 +  }
 +  // fx-sdk adaptation (listed): the logo overlay (pulsefx-compositor/DESIGN.md), drawn in the compositor's final pass.
 +  if (type === 'overlay') {
-+    const bitmap = payload.bitmap;
+@@ -266,0 +573,22 @@ async function command(type, payload) {
 +    try {
 +      if (payload.clear) composer.clearOverlay();
 +      else composer.setOverlay({...payload, bitmap});
@@ -408,21 +473,21 @@
 +  }
 +  if (type === 'frame') {
 +    const image = payload.bitmap ?? payload.image;
-@@ -268 +554 @@ async function command(type, payload) {
+@@ -268 +596 @@ async function command(type, payload) {
 -      bitmap.close();
 +      image.close();
-@@ -270,0 +557,2 @@ async function command(type, payload) {
+@@ -270,0 +599,2 @@ async function command(type, payload) {
 +    const isFrame = typeof VideoFrame !== 'undefined' && image instanceof VideoFrame && typeof segmenter.run_frame === 'function';
 +    let kept = false;
-@@ -272 +560,3 @@ async function command(type, payload) {
+@@ -272 +602,3 @@ async function command(type, payload) {
 -      const scale = Math.max(frameCanvas.width / bitmap.width, frameCanvas.height / bitmap.height);
 +      const imageWidth = isFrame ? image.displayWidth : image.width;
 +      const imageHeight = isFrame ? image.displayHeight : image.height;
 +      const scale = Math.max(frameCanvas.width / imageWidth, frameCanvas.height / imageHeight);
-@@ -274 +564 @@ async function command(type, payload) {
+@@ -274 +606 @@ async function command(type, payload) {
 -      frameContext.drawImage(bitmap, (bitmap.width - width) / 2, (bitmap.height - height) / 2, width, height, 0, 0, frameCanvas.width, frameCanvas.height);
 +      const crop = [(imageWidth - width) / 2, (imageHeight - height) / 2, width, height];
-@@ -278 +568,9 @@ async function command(type, payload) {
+@@ -278 +610,9 @@ async function command(type, payload) {
 -      composer.uploadFrame(frameCanvas, frameId);
 +      if (isFrame) {
 +        keepLatest(image, crop);
@@ -433,10 +498,10 @@
 +        frameContext.drawImage(image, ...crop, 0, 0, frameCanvas.width, frameCanvas.height);
 +        composer.uploadFrame(frameCanvas, frameId);
 +      }
-@@ -280 +578 @@ async function command(type, payload) {
+@@ -280 +620 @@ async function command(type, payload) {
 -    } finally { bitmap.close(); }
 +    } finally { if (!kept) image.close(); }
-@@ -282,0 +581,4 @@ async function command(type, payload) {
+@@ -282,0 +623,4 @@ async function command(type, payload) {
 +    // With Motion off, skip redrawing an identical held picture; uploadFrame and infer still run.
 +    if (canSkipRepeatComposite({refine: payload.refine, view: payload.view})) {
 +      return {gpuFrames, inferring: mask.busy, warped: false, held: true, synced: false, skippedRepeat: true};

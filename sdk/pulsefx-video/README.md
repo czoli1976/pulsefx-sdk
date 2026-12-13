@@ -10,25 +10,40 @@ The worker centre-crops ("cover") any input size to the output canvas, so a came
 
 ## API (`video-effects.mjs`)
 ```js
-const fx = await createVideoEffects({track, model: 'rvm', background: {mode: 'blur', blur: 'high'}, onEvent});
+const preloaded = await preloadVideoEffects({model: 'rvm', width: 1280, height: 720});
+const fx = await createVideoEffects({track, preloaded, background: {mode: 'blur', blur: 'high'}, onEvent});
+// or, without a preload: createVideoEffects({track, model: 'rvm', ...})
 fx.track            // processed MediaStreamTrack (hand this to Twilio / Vonage / LiveKit)
 fx.modelId          // id of the resolved variant (e.g. 'lp-large')
 fx.family           // its family ('lp')
-fx.info             // frozen: {modelId, modelName, family, families, defaults: {refine, hold}, supportsHold, ops, f16, sharedDevice, cooperative, width, height}
+fx.info             // frozen: {modelId, modelName, family, families, defaults: {refine, hold}, supportsHold, ops, f16, sharedDevice, cooperative, width, height, ratio}
 fx.getStats()       // frozen snapshot: {sent, drops, mask, compositeMs, outputFrames, gpuFrames, liveSince, ingest}
-fx.setBackground({mode: 'blur'|'colour'|'image'|'video', blur: 'low'|'high'|'custom', strength, colour, bitmap, video})
+fx.setBackground({mode: 'blur'|'colour'|'image'|'video', blur: 'low'|'high'|'custom', strength, colour, bitmap, video, harmonize})
 fx.models()         // {camera, recommended, models: [...]} from fx-inference/models.json (see ../fx-inference/MANIFEST.md)
 await fx.setOverlay({bitmap|url, anchor, offset, size, opacity, blend}); fx.clearOverlay(); fx.setEnabled('overlay', bool)
 fx.buildInfo()      // {sdk, sdkCommit, tract, tractCommit} (pkg/BUILD.json, written by write-build-json.mjs)
 await fx.setModel('modnet')                   // live switch, id or family; same fx.track (see below)
 fx.switching                                 // id being loaded by setModel, or null
 fx.setOptions({refine, hold, view, motion, ingest})   // booleans, view in VIEWS, ingest in auto|videoframe|canvas
-// createVideoEffects({ingest: 'auto', tractKnobs})  auto is the default. tractKnobs overrides declared TRACT_* knobs.
-fx.setHold(bool)  fx.setHarmonize(bool)  fx.running  fx.stop()
+// createVideoEffects({ingest: 'auto', tractKnobs, stallTimeoutMs: 3000})
+//   ingest auto is the default. tractKnobs overrides declared TRACT_* knobs.
+//   stallTimeoutMs defaults to 3000; 0 disables the watchdog.
+fx.setHarmonize(bool)  fx.recover()  fx.running  fx.stop()
 // createVideoEffects({..., logLevel}) and the pulsefx-core/logger.mjs exports: createLogger, setLogLevel, getLogLevel, addLogSink, LOG_LEVELS (default 'warn')
 ```
-* Entry point: `pulsefx-video/index.mjs` (`createVideoEffects`, `videoEffectsSupport`, `VIEWS`, `selectModel`, `modelsForSize`, `modelFamilies`, `DEFAULT_MODEL_ID`, `MODELS`, `CAPTURES`, `modelInfo`). Everything else here is internal.
-* No canvas, model entry or live stats object is exposed. `onEvent` receives `download`, `status`, `mask`, `composite` and `fatal` events.
+* Entry point: `pulsefx-video/index.mjs` (`createVideoEffects`, `preloadVideoEffects`, `videoEffectsSupport`, `VIEWS`, `selectModel`, `modelsForSize`, `modelFamilies`, `DEFAULT_MODEL_ID`, `MODELS`, `CAPTURES`, `modelInfo`, `formatR`, `rvmNetworkSize`, `cooperativeSupport`, `inspectorView`, `FrameRate`). Everything else here is internal.
+* No canvas, model entry or live stats object is exposed. `onEvent` receives `download`, `status`, `mask`, `composite`, `stall`, `recover` and `fatal` events.
+* `fx.info.ratio` is the RVM downsample ratio in use (auto keeps the main network's long side at 512). It is `null` for every other model. `formatR(ratio)` prints it; `rvmNetworkSize(width, height)` is the network width and height.
+
+## Preload
+
+`preloadVideoEffects({model, width, height, f16, cooperative, sharedDevice, tractKnobs})` fetches the weights, builds the plan and runs warm-up in a worker before any camera track exists. It resolves to a handle `{modelId, width, height, ratio, ops, f16, cooperative, sharedDevice, dispose}`. `width` and `height` are the output size.
+
+`createVideoEffects({track, preloaded})` reuses that worker. `init` attaches the output canvas and does not download or warm up again when the model matches and, for RVM, the output size matches. A different RVM size builds the plan again. The handle's `f16`, `cooperative`, `sharedDevice` and tract knobs are the ones that run. Passing a `model` that resolves to a different id throws. `dispose()` before `createVideoEffects` frees the worker. A handle can be used once.
+
+## Stall watchdog
+
+After the model is ready, a timer (at most once a second, or the timeout itself when that is shorter) checks two clocks: inference (a mask) and composite (a finished composite, or a frame reply that was not dropped). A held picture the worker deliberately skips redrawing is not a stall. When a stage has been silent for longer than `stallTimeoutMs` (default 3000, `0` disables), `onEvent` receives `{type: 'stall', stage, elapsedMs, stages}`. `stage` is `inference` or `composite`, whichever is further behind. The pipeline keeps the last picture. `await fx.recover()` starts a new worker for the same model on the same output track and arms the clocks again. The tab being hidden does not count as a stall; coming back restarts the clocks. A GPU device-loss rebind posts `{type: 'device', phase: 'lost'}` and then `phase: 'rebound'`. The watchdog is paused across that rebuild, so the gap is not reported as a stall. `fx.recover()` is still the path when inference or composite actually stops.
 * When the tab becomes visible again while running, the stats counters restart and `liveSince` moves (the upstream `main.js`: `visibilitychange` -> `resetStats()`); frames resume on their own. `stop()` removes this listener and the input track's `ended` listener; the track ending, a fatal worker error, or a failed init also stop and clean up.
 
 ## Live model switching (`fx.setModel(idOrFamily)`)
