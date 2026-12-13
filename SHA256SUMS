@@ -1,8 +1,8 @@
-# sha256  path  version=1.0.0-rc.1 tract=b8b67bf1da22ae92dbdd20b3faf3ad8a81717305 rustc=1.100.1 (20ddd0171 2026-11-25) wasm-opt=108
+# sha256  path  version=1.0.0-rc.1 tract=f370faa13ba10cf586b66b51e437ff72de4a8388 rustc=1.100.1 (20ddd0171 2026-11-25) wasm-opt=108
 # Release assets for v1.0.0-rc.1. fetch-release-wasm.sh downloads every non-comment line.
 # pulsefx_full.wasm is built and hashed in build/WASM-RECORDS.json. It is not a release
 # asset until the owner says so: the runtime loads the three modules below, not the combined one.
-# not-uploaded  60018f2a45720639474ca7b394b5cfb0276e372fe6b775de5c0ab8e6a80f406d  18033137  build/pulsefx-full/pulsefx_full.wasm
-6bdbeda4559755cfa81c94ec7d13ac358d8a65b6818e278afd4911da6ec95196  sdk/pulsefx-audio/pulsefx_audio.wasm
-1edc6a80ff4bedea356bbc272e0395181a6a903922b0b323233ce2ccc8cd8c95  sdk/pulsefx-video/pulsefx_video_face.wasm
-d46df3a96466d0a3f3a2fa71392a751d02522b774245d42e35b08952a5afddf0  sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm
+# not-uploaded  19965eb2d172cf6a8d37171171d9a0b201946be7d21c307c62726656b9c3f946  18382688  build/pulsefx-full/pulsefx_full.wasm
+568e622b565bd611cb86b401e40d2d19d424e220af1645df562ed60831e0762d  sdk/pulsefx-audio/pulsefx_audio.wasm
+e5bb7fdc349efa79ec321db29ea421ebd8d29f36f9f0140dd5df7f48cfd9a1b9  sdk/pulsefx-video/pulsefx_video_face.wasm
+882959fd073e0f24d317d072f11749e2b6255c446363bb2aceca461c8f02620e  sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm
