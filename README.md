@@ -92,7 +92,7 @@ Shipped wasm is SIMD128 only. A second audio build with `+relaxed-simd` was time
 
 ## Weights
 
-`./fetch-assets.sh` reads `FETCH.json` and checks size and sha256. The playground lists only `audio-samples/noisy-speech-48k.wav` in `samples.json`, because that file is in the tree. Other mixes in `audio-samples/README.md` are local rebuilds and are not fetched.
+`./fetch-assets.sh` reads `FETCH.json` and checks size and sha256. The 256 px face landmarker is derived in that step from MediaPipe's face landmarker task, then `convert-models.sh` writes `face_landmarks.nnef.tgz` (the face wasm loads NNEF only). The playground lists only `audio-samples/noisy-speech-48k.wav` in `samples.json`, because that file is in the tree. Other mixes in `audio-samples/README.md` are local rebuilds and are not fetched.
 
 ## Licence
 

@@ -50,7 +50,7 @@ test('PASSES has props; PROPS lists the built-ins; face assets default next to p
   assert.deepEqual(Object.keys(PROPS), ['party-hat', 'star-glasses', 'moustache', 'crown', 'glasses', 'clown-face', 'clown-nose', 'clown-wig',
     'angine-white-face', 'angine-white-hat', 'angine-white-nose', 'angine-white-braids', 'angine-white-braids-back', 'angine-black-hood', 'angine-black-nose']);
   assert.equal(PROPS.crown.type, 'mesh'); assert.equal(PROPS['party-hat'].type, 'sticker');
-  assert.match(FACE_ASSETS.landmarkerUrl, /pulsefx-video\/models\/face\/face_landmarks\.onnx$/);
+  assert.match(FACE_ASSETS.landmarkerUrl, /pulsefx-video\/models\/face\/face_landmarks\.nnef\.tgz$/);
 });
 
 test('setProp: sticker uploads once, patch re-sends options only, face worker starts and its head reaches the GPU worker in output pixels', async () => {
@@ -195,7 +195,7 @@ test('landmarker choice: fast (192) by default, accurate (256) on request, switc
   await fx.setProp({id: 'moustache', bitmap: {width: 400, height: 140, close() {}}}); await tick();
   const first = FakeWorker.faces.at(-1);
   const init1 = first.log.find(x => x.type === 'init').payload;
-  assert.match(init1.landmarkerUrl, /face_landmarks\.onnx$/); assert.equal(init1.options.landmarkerSize, 256);
+  assert.match(init1.landmarkerUrl, /face_landmarks\.nnef\.tgz$/); assert.equal(init1.options.landmarkerSize, 256);
   assert.equal(fx.getStats().props.faceLandmarker, 'accurate'); assert.match(fx.getStats().props.faceModel, /landmarker-256-f32/);
   await assert.rejects(fx.setFaceModel('nope'), /unknown landmarker/);
   assert.equal(await fx.setFaceModel('accurate'), 'accurate'); assert.equal(FakeWorker.faces.at(-1), first, 'same model: nothing restarts');

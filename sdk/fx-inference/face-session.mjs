@@ -1,4 +1,4 @@
-// BlazeFace short-range + 256x256 Face Landmarker (float32 ONNX) on tract wasm CPU, with ROI tracking, solvePnP and
+// BlazeFace short-range + 256x256 Face Landmarker (float32 Tract NNEF) on tract wasm CPU, with ROI tracking, solvePnP and
 // One Euro smoothing. New fx-sdk file. Environment-free: the caller supplies `prepare(bitmap-like) -> {detector(lb),
 // crop(c)}` pixel readers, so the browser worker (OffscreenCanvas) and the Node tests (raw RGBA) share it.
 import * as FT from './face-track.mjs';

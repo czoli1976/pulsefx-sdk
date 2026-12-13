@@ -27,7 +27,7 @@ Loaded only when props are on. Google MediaPipe, Apache-2.0, Copyright Google LL
 | file | licence | notes |
 | --- | --- | --- |
 | `blaze_face_short_range.onnx` | Apache-2.0 | Converted from the public TFLite file. |
-| `face_landmarks.onnx` | Apache-2.0 | From the face landmarker task. |
+| `face_landmarks.onnx` | Apache-2.0 | From the face landmarker task. The page loads the NNEF archive `face_landmarks.nnef.tgz` that `scripts/convert-models.sh` writes from it. |
 | `face_landmark_192.onnx` | Apache-2.0 for MediaPipe as a project. **The model card for this legacy file was not re-read.** | 192 px, 468 points. Default landmarker. |
 | `canonical_face_model.obj` | Apache-2.0 | MediaPipe canonical face mesh. |
 
