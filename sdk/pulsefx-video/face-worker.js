@@ -3,7 +3,24 @@
 // landmarkerUrl, canonicalUrl, options}} and {id, type: 'track', payload: {bitmap, t}} -> head in face-image pixels.
 // Module loading happens in the handler (no top-level await), like pulsefx-video/worker.js.
 let session = null, FS = null, canvases = null;
-const bytes = async url => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`); return new Uint8Array(await r.arrayBuffer()); };
+// Same Cache Storage bucket the models page fills. A hit is the bytes from the last successful fetch of this URL.
+const FACE_CACHE = 'pulsefx-face-weights';
+async function bytes(url) {
+  const key = new URL(url, self.location.href).href;
+  let cache = null;
+  if (globalThis.caches) {
+    try {
+      cache = await caches.open(FACE_CACHE);
+      const hit = await cache.match(key);
+      if (hit) return new Uint8Array(await hit.arrayBuffer());
+    } catch { cache = null; }
+  }
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
+  const buf = new Uint8Array(await r.arrayBuffer());
+  try { await cache?.put(key, new Response(buf.slice(), {headers: {'Content-Type': 'application/octet-stream'}})); } catch {}
+  return buf;
+}
 
 function pixelReaders(bitmap) {
   const {det, detCtx, crop, cropCtx} = canvases;
@@ -35,7 +52,7 @@ async function command(type, payload) {
     FS = fsMod;
     const [tract, detectorBytes, landmarkerBytes, canonicalObj] = await Promise.all([
       tractMod.loadTract(payload.wasmUrl, {sha256: wasmSha256}), bytes(payload.detectorUrl), bytes(payload.landmarkerUrl),
-      fetch(payload.canonicalUrl).then(r => { if (!r.ok) throw new Error(`${payload.canonicalUrl}: HTTP ${r.status}`); return r.text(); }),
+      bytes(payload.canonicalUrl).then(buf => new TextDecoder().decode(buf)),
     ]);
     const fetched = performance.now();
     session = FS.createFaceSession({tract, detectorBytes, landmarkerBytes, canonicalObj, options: payload.options});
