@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {create, resolvePlan, support, defaultNsModel, PulseFX} from './index.mjs';
+import {readFileSync} from 'node:fs';
+import {create, resolvePlan, support, defaultNsModel, PulseFX, formatR, rvmNetworkSize, cooperativeSupport, inspectorView, FrameRate} from './index.mjs';
 import {parsePropPack, PACK_SCHEMA} from '../pulsefx-compositor/prop-pack.mjs';
 
 test('cooperative matrices are the only opt-in, and they start off', () => {
@@ -46,6 +47,16 @@ test('a new prop is a props.json pack, not a new runtime id', () => {
   assert.equal(pack.skipped.length, 0);
   assert.equal(pack.spec('halo').src, '/props/example/halo.png');
   assert.equal(resolvePlan({props: pack.spec('halo')}).prop.id, 'halo');
+});
+
+test('the umbrella re-exports the ratio, cooperative and meter helpers', () => {
+  assert.equal(formatR(0.8), '0.8');
+  assert.deepEqual(rvmNetworkSize(640, 360), {ratio: 0.8, width: 512, height: 288});
+  assert.equal(cooperativeSupport(null), false);
+  assert.equal(typeof inspectorView, 'function');
+  assert.equal(new FrameRate().fps(), null);
+  const dts = readFileSync(new URL('./index.d.ts', import.meta.url), 'utf8');
+  for (const name of ['formatR', 'rvmNetworkSize', 'cooperativeSupport', 'inspectorView', 'class FrameRate']) assert.ok(dts.includes(name), name);
 });
 
 test('passthrough does not require WebGPU; a video effect does', async () => {

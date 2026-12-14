@@ -11,7 +11,7 @@
 // size, so a camera that renegotiates its resolution mid-call keeps the same output size and the same output
 // track. `width`/`height` default to the first frame's size.
 import {GpuClient} from './gpu-client.js';
-import {model as modelEntry, holdsUncertainMask, offersF16, sharesDeviceByDefault} from '../fx-inference/models.mjs';
+import {model as modelEntry, holdsUncertainMask, offersF16, sharesDeviceByDefault, rvmScale} from '../fx-inference/models.mjs';
 import {selectModel, optionDefaults, listModels, supports} from '../fx-inference/model-select.mjs';
 import {emptyPump, rememberFrame, startSend, finishSend} from '../pulsefx-core/frame-pump.mjs';
 import {createLogger, setLogLevel} from '../pulsefx-core/logger.mjs';
@@ -23,6 +23,95 @@ import {createAudioLevel, normaliseLevelOptions} from '../pulsefx-core/audio-lev
 import {VERSION, buildInfo, versionLine} from './version.mjs';
 import {resolveTractKnobs} from './tract-knobs.mjs';
 import {INGEST_MODES, resolveIngest} from './ingest.mjs';
+import {createStallWatch} from './stall-watch.mjs';
+
+const STALL_TIMEOUT_MS = 3000;
+
+function currentRatio(entry, width, height, applied) {
+  if (entry.kind !== 'rvm') return null;
+  return typeof applied === 'number' ? applied : rvmScale(width, height, 'auto');
+}
+
+// VideoFrames stay open inside the worker until `release`. Terminate only after that close.
+function shutdownClient(client, pipeline, error = new Error('stopped')) {
+  if (!client) return;
+  if (pipeline?.prepared?.videoFrames) {
+    client.request('release', {}, [], 1000).catch(() => {}).finally(() => client.close(error));
+    return;
+  }
+  client.close(error);
+}
+
+/**
+ * Load and warm a model before the camera exists. Resolves after the worker has fetched the
+ * weights, built the plan and run warm-up. Pass the handle to `createVideoEffects({track, preloaded})`.
+ * The output size is `width` × `height`. An RVM plan is rebuilt only when that size changes.
+ */
+export async function preloadVideoEffects({
+  model, width, height, shaderF16, f16 = false, sharedDevice, cooperative = false, tractKnobs = {}, onEvent = () => {}, logLevel,
+} = {}) {
+  if (logLevel !== undefined) setLogLevel(logLevel);
+  const unsupported = videoEffectsSupport();
+  if (unsupported) throw new Error(unsupported);
+  if (!(Number.isFinite(width) && width > 0) || !(Number.isFinite(height) && height > 0)) {
+    throw new TypeError('preloadVideoEffects needs a positive width and height');
+  }
+  const gpuF16 = shaderF16 ?? await adapterHasF16();
+  const selection = selectModel({width, height, model, shaderF16: gpuF16});
+  const entry = modelEntry(selection.id);
+  const knobs = resolveTractKnobs(tractKnobs);
+  let listener = message => {
+    if (message.download !== undefined) onEvent({type: 'download', fraction: message.download, status: message.status, modelId: entry.id});
+    else if (message.prepare !== undefined) onEvent({type: 'state', state: 'preparing', fraction: message.prepare, modelId: entry.id});
+    else if (message.fatal) onEvent({type: 'error', phase: 'preload', message: typeof message.fatal === 'string' ? message.fatal : message.fatal?.message});
+    else if (message.log) log.log(message.log.level, message.log.message, message.log.data);
+    else if (message.status) onEvent({type: 'status', status: message.status, modelId: entry.id});
+  };
+  const client = new GpuClient(message => listener(message));
+  let reply;
+  try {
+    reply = await client.request('prepare', {
+      model: entry.id, size: {width, height}, ratio: 'auto',
+      f16: offersF16(entry) && f16, cooperative, sharedDevice: sharedDevice ?? sharesDeviceByDefault(entry), knobs,
+    }, [], 180000);
+  } catch (error) {
+    client.close(error);
+    throw error;
+  }
+  const state = {consumed: false, disposed: false};
+  const effectiveF16 = Boolean(offersF16(entry) && f16);
+  const effectiveShared = sharedDevice ?? sharesDeviceByDefault(entry);
+  const handle = {
+    modelId: entry.id,
+    width, height,
+    ratio: currentRatio(entry, width, height, reply?.ratio),
+    ops: typeof reply?.ops === 'number' ? reply.ops : null,
+    f16: effectiveF16,
+    cooperative: Boolean(cooperative),
+    sharedDevice: effectiveShared,
+    dispose() {
+      if (state.consumed || state.disposed) return;
+      state.disposed = true;
+      client.close(new Error('disposed'));
+    },
+  };
+  Object.defineProperties(handle, {
+    client: {value: client},
+    selection: {value: selection},
+    knobs: {value: knobs},
+    shaderF16: {value: gpuF16},
+    requestedF16: {value: Boolean(f16)},
+    sharedPassed: {value: sharedDevice},
+    setListener: {value: fn => { listener = fn; }},
+    claim: {value: () => {
+      if (state.disposed) throw new Error('preloadVideoEffects handle was disposed');
+      if (state.consumed) throw new Error('preloadVideoEffects handle was already used');
+      state.consumed = true;
+      return handle;
+    }},
+  });
+  return handle;
+}
 
 const log = createLogger('pulsefx-video');
 /** Passes setEnabled can toggle. */
@@ -127,7 +216,7 @@ export async function createVideoEffects({
   track, model, shaderF16, background = {mode: 'blur', blur: 'high'}, width, height,
   refine, hold, view = 'final', motion = false, harmonize = false,
   f16 = false, sharedDevice, cooperative = false, onEvent = () => {}, canvas, frameRate = 30, switchable = true, logLevel, face = {},
-  ingest = 'auto', tractKnobs = {},
+  ingest = 'auto', tractKnobs = {}, preloaded, stallTimeoutMs,
 } = {}) {
   if (logLevel !== undefined) setLogLevel(logLevel);
   const unsupported = videoEffectsSupport();
@@ -135,19 +224,50 @@ export async function createVideoEffects({
   if (!track || track.kind !== 'video') throw new Error('createVideoEffects needs a video MediaStreamTrack');
   if (!VIEWS.includes(view)) throw new RangeError(`view must be one of ${VIEWS.join(', ')}`);
   if (!INGEST_MODES.includes(ingest)) throw new RangeError(`ingest must be one of ${INGEST_MODES.join(', ')}, got ${JSON.stringify(ingest)}`);
-  const knobs = resolveTractKnobs(tractKnobs);
+  if (stallTimeoutMs !== undefined && !(Number.isFinite(stallTimeoutMs) && stallTimeoutMs >= 0)) {
+    throw new RangeError('stallTimeoutMs must be a non-negative number of milliseconds (0 disables the watchdog)');
+  }
+  const stallMs = stallTimeoutMs ?? STALL_TIMEOUT_MS;
+  if (preloaded && (typeof preloaded.claim !== 'function' || !preloaded.modelId)) throw new TypeError('preloaded must be a preloadVideoEffects handle');
+  if (preloaded && f16 === true && !preloaded.requestedF16) throw new Error('preloaded effects were built with f16 off; call preloadVideoEffects({f16: true}) or omit f16 here');
+  if (preloaded && cooperative === true && !preloaded.cooperative) throw new Error('preloaded effects were built without cooperative matrices; preload again with cooperative: true');
+  if (preloaded && sharedDevice !== undefined && Boolean(sharedDevice) !== Boolean(preloaded.sharedDevice)) {
+    throw new Error(`preloaded sharedDevice is ${preloaded.sharedDevice}; createVideoEffects passed ${sharedDevice}`);
+  }
+  let knobs = resolveTractKnobs(tractKnobs);
+  if (preloaded && tractKnobs && Object.keys(tractKnobs).length) {
+    for (const [key, value] of Object.entries(knobs)) {
+      if (preloaded.knobs[key] !== value) throw new Error(`preloaded tract knob ${key} is ${JSON.stringify(preloaded.knobs[key])}; createVideoEffects passed ${JSON.stringify(value)}`);
+    }
+  }
+  if (preloaded) {
+    f16 = preloaded.requestedF16;
+    cooperative = preloaded.cooperative;
+    if (sharedDevice === undefined) sharedDevice = preloaded.sharedPassed;
+    knobs = preloaded.knobs;
+  }
   if (background?.mode === 'video' && !isBackgroundVideo(background.video)) throw new TypeError(VIDEO_ELEMENT_ERROR);
+  if (background && Object.prototype.hasOwnProperty.call(background, 'harmonize')) harmonize = Boolean(background.harmonize);
   const video = document.createElement('video');
   video.muted = true; video.playsInline = true;
   video.srcObject = new MediaStream([track]);
   await video.play();
-  const size = {width: width || video.videoWidth, height: height || video.videoHeight};
+  const size = {
+    width: width || (preloaded ? preloaded.width : video.videoWidth),
+    height: height || (preloaded ? preloaded.height : video.videoHeight),
+  };
   const output = canvas ?? document.createElement('canvas');
   output.width = size.width; output.height = size.height;
-  const gpuF16 = shaderF16 ?? await adapterHasF16();
+  const gpuF16 = preloaded ? preloaded.shaderF16 : (shaderF16 ?? await adapterHasF16());
   // Model by source size and family: see fx-inference/model-select.mjs. Throws (clear message) when the request cannot be served.
   let selection;
-  try { selection = selectModel({width: size.width, height: size.height, model, shaderF16: gpuF16}); }
+  try {
+    if (preloaded && model !== undefined) {
+      const wanted = selectModel({width: preloaded.width, height: preloaded.height, model, shaderF16: gpuF16});
+      if (wanted.id !== preloaded.modelId) throw new Error(`preloaded model is ${preloaded.modelId}; createVideoEffects resolved "${model}" to ${wanted.id}`);
+    }
+    selection = preloaded ? preloaded.selection : selectModel({width: size.width, height: size.height, model, shaderF16: gpuF16});
+  }
   catch (error) { video.srcObject = null; throw error; }
 
   // Live model switching (setModel) needs a stable output track while a second PixelLab worker loads the new model.
@@ -156,6 +276,21 @@ export async function createVideoEffects({
   // `switchable: false` keeps PixelLab's exact zero-copy path (the output canvas goes to the worker) and no setModel.
   const blit = switchable ? output.getContext('2d') : null;
   let live = true, pump = emptyPump(), cb = 0, bg = background;
+  const stall = createStallWatch({timeoutMs: stallMs});
+  let stallTimer = null;
+  // Device-loss rebind keeps the same worker. Silence during that rebuild is not a stall.
+  let deviceRecovery = false;
+  const publishStall = () => {
+    if (!live || document.hidden || deviceRecovery) return;
+    const hit = stall.check();
+    if (!hit) return;
+    onEvent({
+      type: 'stall',
+      stage: hit.stage,
+      elapsedMs: Math.round(hit.elapsedMs),
+      stages: hit.stages.map(stage => ({stage: stage.stage, elapsedMs: Math.round(stage.elapsedMs)})),
+    });
+  };
   const explicit = {refine: refine !== undefined};
   let opts = {refine, hold: hold ?? true, view, motion, ingest};
   let bgPump = null, overlay = null;   // overlay: {bitmap (kept for a model switch), opts, enabled}
@@ -194,24 +329,33 @@ export async function createVideoEffects({
   const noteOutputDelay = () => { if (shownMeta) delayStat.push(performance.now() - shownMeta.t, shownMeta.basis); };
   const resetStats = () => { Object.assign(stats, fresh()); delayStat.v.length = 0; };
   // PixelLab main.js: when the tab becomes visible again the rates and counters restart (frames resume on their own).
-  const onVisibility = () => { if (!document.hidden && live) resetStats(); };
+  const onVisibility = () => { if (!document.hidden && live) { resetStats(); stall.arm(); } };
   document.addEventListener('visibilitychange', onVisibility);
   let outTrack = null, active = null, pending = null, generation = 0;
   const onEnded = () => stop();
   track.addEventListener('ended', onEnded);
 
-  // One PixelLab worker (pulsefx-video/worker.js, unchanged) running one model, drawing into its own canvas when switchable.
-  async function openPipeline(sel, holder = {}) {
+  // One segmenter worker running one model, drawing into its own canvas when switchable.
+  // `adopted` is a preloadVideoEffects handle: same worker, so init does not download or warm up again.
+  async function openPipeline(sel, holder = {}, adopted = null) {
     const entry = modelEntry(sel.id);
     const surface = document.createElement('canvas');
     if (switchable) { surface.width = size.width; surface.height = size.height; }
     const offscreen = surface.transferControlToOffscreen();
     const p = {entry, selection: sel, surface, prepared: null, client: null, busy: false, masks: 0, composites: 0, firstFrame: null};
     p.firstFrame = new Promise(resolve => { p.resolveFirst = resolve; });
-    p.client = new GpuClient(message => {
+    const onWorkerMessage = message => {
       if (message.download !== undefined) reportState('downloading', {fraction: message.download, modelId: entry.id});
       else if (message.prepare !== undefined) reportState('preparing', {fraction: message.prepare, modelId: entry.id});
       else if (typeof message.status === 'string' && message.status.startsWith('Preparing')) reportState('preparing', {fraction: 0, modelId: entry.id});
+      if (message.device === 'lost' || message.device === 'rebound') {
+        if (p === active) {
+          if (message.device === 'lost') { deviceRecovery = true; stall.disarm(); }
+          else { deviceRecovery = false; if (live) stall.arm(); }
+          onEvent({type: 'device', phase: message.device, message: message.message});
+        }
+        return;
+      }
       if (message.log) { const {level, message: text, data} = message.log; log.log(level, p === active || !active ? text : `(loading ${entry.id}) ${text}`, data); return; }
       if (message.fatal) {
         if (p === active) {
@@ -239,11 +383,13 @@ export async function createVideoEffects({
       if (message.compositeMs !== undefined) {
         stats.compositeMs = message.compositeMs;
         pushRoll(roll.composite, {ms: message.compositeMs});
-        if (message.advanced) { stats.outputFrames++; pushRoll(roll.output, {}); present(p); noteOutputDelay(); markReady(entry.id); reportState('live', {modelId: entry.id}); }
+        if (message.advanced) { stall.note('composite'); stats.outputFrames++; pushRoll(roll.output, {}); present(p); noteOutputDelay(); markReady(entry.id); reportState('live', {modelId: entry.id}); }
         onEvent({type: 'composite', ...message});
       }
-      if (message.mask !== undefined) { stats.mask = message.mask; pushRoll(roll.mask, {ms: message.mask}); onEvent({type: 'mask', ms: message.mask}); }
-    });
+      if (message.mask !== undefined) { stall.note('inference'); stats.mask = message.mask; pushRoll(roll.mask, {ms: message.mask}); onEvent({type: 'mask', ms: message.mask}); }
+    };
+    if (adopted) { p.client = adopted.client; adopted.setListener(onWorkerMessage); }
+    else p.client = new GpuClient(onWorkerMessage);
     holder.client = p.client;   // lets a newer setModel or stop() cancel this load mid-init
     if (holder.initial) active = p;
     if (f16 && !offersF16(entry)) log.warn(`${entry.name}: fp16 is ${entry.manifest?.features?.fp16 ?? 'unsupported'} for this model (models.json); the f16 request is ignored`);
@@ -273,7 +419,7 @@ export async function createVideoEffects({
       const frame = await createImageBitmap(bg.video);
       await p.client.request('background', {mode: 'image', bitmap: frame, harmonize}, [frame]);
     } else if (bg.mode === 'image') {
-      if (!bg.bitmap) return;
+      if (!bg.bitmap) { await p.client.request('harmonize', {enabled: harmonize}); return; }
       const copy = await createImageBitmap(bg.bitmap);
       await p.client.request('background', {mode: 'image', bitmap: copy, harmonize}, [copy]);
     } else await p.client.request('background', {mode: bg.mode, colour: bg.colour, blur: bg.blur, strength: bg.strength, harmonize});
@@ -404,12 +550,27 @@ export async function createVideoEffects({
   const outputCtx = output.getContext('2d');
   const drawCamera = () => { if (status !== 'passthrough' || !live || !outputCtx) return; try { outputCtx.drawImage(video, 0, 0, output.width, output.height); pushRoll(roll.output, {}); } catch { /* a frame that is not drawable yet stays on the previous picture */ } };
   emitStatus('passthrough', {modelId: selection.id});
-  const opening = openPipeline(selection, {initial: true});
+  let adopted = null;
+  if (preloaded) {
+    try { adopted = preloaded.claim(); }
+    catch (error) {
+      document.removeEventListener('visibilitychange', onVisibility);
+      track.removeEventListener('ended', onEnded);
+      video.srcObject = null;
+      throw error;
+    }
+  }
+  const opening = openPipeline(selection, {initial: true}, adopted);
+  if (stallMs > 0) {
+    stallTimer = setInterval(publishStall, Math.min(1000, stallMs));
+    stallTimer.unref?.();
+  }
   opening.then(pipeline => {
-    if (!live) { pipeline.client.close(new Error('stopped')); return; }
+    if (!live) { shutdownClient(pipeline.client, pipeline, new Error('stopped')); return; }
     active = pipeline;
     opts.refine = refineFor(pipeline.entry);
     info = infoFor(pipeline);
+    stall.arm();
   }).catch(error => {
     if (!live) return;
     const message = error?.message || String(error);
@@ -455,7 +616,11 @@ export async function createVideoEffects({
         if (!live) return bitmap.close();
         if (faceTracker && wantsFace()) { faceTracker.setDebug(faceDebug || wantsPaint()); faceTracker.offer(video, video.videoWidth, video.videoHeight); }   // props: drop-if-busy, every 2nd frame
         const reply = await sendFrame(p, bitmap);
-        if (p === active) { stats.sent++; stats.gpuFrames = reply.gpuFrames; if (reply.dropped) stats.drops++; else if (stamp) shownMeta = stamp; }
+        if (p === active) {
+          stats.sent++; stats.gpuFrames = reply.gpuFrames;
+          if (reply.dropped) stats.drops++;
+          else { stall.note('composite'); if (stamp) shownMeta = stamp; }
+        }
       } catch (error) { if (live && p === active) { onEvent({type: 'fatal', message: `Stopped: ${error.message || error}`}); stop(); return; } }
       pump = finishSend(pump);
       if (!live || document.hidden) return;
@@ -483,6 +648,8 @@ export async function createVideoEffects({
     if (!live) return;
     live = false;
     reportState('idle');
+    clearInterval(stallTimer);
+    stall.disarm();
     video.cancelVideoFrameCallback?.(cb);
     stopVideoPump();
     overlay?.bitmap?.close?.(); overlay = null;
@@ -490,8 +657,8 @@ export async function createVideoEffects({
     stopFollow();
     for (const entry of props.values()) entry.bitmap?.close?.();
     props.clear();
-    active?.client.close(new Error('stopped'));
-    if (pending) { pending.client?.close(new Error('stopped')); pending.fail?.(abortError('stopped')); }
+    shutdownClient(active?.client, active, new Error('stopped'));
+    if (pending) { shutdownClient(pending.client, pending, new Error('stopped')); pending.fail?.(abortError('stopped')); }
     pending = null;
     video.srcObject = null;
     outTrack?.stop();
@@ -501,13 +668,14 @@ export async function createVideoEffects({
   const abortError = message => Object.assign(new Error(message), {name: 'AbortError'});
   const infoFor = p => Object.freeze({
     modelId: p.entry.id, modelName: p.entry.name, family: p.selection.family, families: Object.freeze(p.selection.families.map(f => Object.freeze({family: f.family, ids: Object.freeze([...f.ids])}))), ops: p.prepared.ops, f16: p.prepared.f16, sharedDevice: p.prepared.sharedDevice, cooperative: p.prepared.cooperative,
-    width: size.width, height: size.height,
+    width: size.width, height: size.height, ratio: currentRatio(p.entry, size.width, size.height, p.prepared.ratio),
     defaults: Object.freeze(optionDefaults(p.entry)), supportsHold: holdsUncertainMask(p.entry),
   });
   let info = Object.freeze({
     modelId: selection.id, modelName: modelEntry(selection.id).name, family: selection.family,
     families: Object.freeze(selection.families.map(f => Object.freeze({family: f.family, ids: Object.freeze([...f.ids])}))),
-    ops: null, f16: null, sharedDevice: null, cooperative: false, width: size.width, height: size.height,
+    ops: preloaded?.ops ?? null, f16: preloaded ? preloaded.f16 : null, sharedDevice: preloaded ? preloaded.sharedDevice : null, cooperative: Boolean(cooperative), width: size.width, height: size.height,
+    ratio: currentRatio(modelEntry(selection.id), size.width, size.height, preloaded?.ratio),
     defaults: Object.freeze(optionDefaults(modelEntry(selection.id))), supportsHold: holdsUncertainMask(modelEntry(selection.id)),
   });
 
@@ -521,7 +689,7 @@ export async function createVideoEffects({
     if (!active?.prepared) throw new Error('setModel: the first model failed to start');
     const sel = selectModel({width: size.width, height: size.height, model: request, shaderF16: gpuF16});
     const mine = ++generation;
-    if (pending) { pending.client?.close(abortError('superseded')); pending.fail?.(abortError('superseded by a newer setModel')); pending = null; }
+    if (pending) { shutdownClient(pending.client, pending, abortError('superseded')); pending.fail?.(abortError('superseded by a newer setModel')); pending = null; }
     if (sel.id === active.entry.id) { onEvent({type: 'model', phase: 'switched', modelId: sel.id, unchanged: true}); return info; }
     onEvent({type: 'model', phase: 'switching', modelId: sel.id, from: active.entry.id});
     let p, failed;
@@ -531,7 +699,7 @@ export async function createVideoEffects({
     pending = stand;
     try {
       p = await Promise.race([openPipeline(sel, stand), failure]);
-      if (mine !== generation || !live) { p.client.close(abortError('superseded')); throw abortError('superseded by a newer setModel'); }
+      if (mine !== generation || !live) { shutdownClient(p.client, p, abortError('superseded')); throw abortError('superseded by a newer setModel'); }
       p.fail = stand.fail; pending = p;
       feedPending();
       let firstTimer;
@@ -542,7 +710,7 @@ export async function createVideoEffects({
       finally { clearTimeout(firstTimer); }
       if (mine !== generation || !live) throw abortError('superseded by a newer setModel');
     } catch (error) {
-      if (p && p !== active) p.client.close(error);
+      if (p && p !== active) shutdownClient(p.client, p, error);
       if (pending === stand || pending === p) pending = null;
       if (error.name !== 'AbortError') {
         log.warn(`Model switch to ${modelEntry(sel.id).name} failed; ${active?.entry.name} keeps running: ${error.message || error}`, {modelId: sel.id});
@@ -555,16 +723,51 @@ export async function createVideoEffects({
     if (!explicit.refine) opts.refine = optionDefaults(p.entry).refine;
     info = infoFor(p);
     resetStats();
+    stall.arm();
     present(p);
-    old.client.close(new Error('replaced'));   // terminates the old worker: its segmenter, device and textures go with it
+    shutdownClient(old.client, old, new Error('replaced'));   // terminates the old worker: its segmenter, device and textures go with it
     log.info(`Switched to ${p.entry.name} (${p.entry.id}) from ${old.entry.name}; same output track`, {modelId: p.entry.id, from: old.entry.id});
     onEvent({type: 'model', phase: 'switched', modelId: p.entry.id, from: old.entry.id, info});
     reportState('live', {modelId: p.entry.id});
     return info;
   }
 
+  /** Restart the segmenter worker after a stall. The output track stays the same. */
+  let recovering = false;
+  async function recover() {
+    if (!live) throw new Error('recover: effects are stopped');
+    if (recovering) throw new Error('recover: a restart is already running');
+    try { await opening; }
+    catch (error) { if (!active?.client) throw error; }
+    if (!active?.client) throw new Error('recover: the pipeline is not running');
+    recovering = true;
+    generation++;
+    if (pending) { shutdownClient(pending.client, pending, abortError('recovered')); pending.fail?.(abortError('recovered')); pending = null; }
+    const sel = active.selection;
+    onEvent({type: 'recover', phase: 'restarting', modelId: sel.id});
+    const old = active;
+    let next;
+    try {
+      next = await openPipeline(sel, {});
+      if (!live) { shutdownClient(next.client, next, new Error('stopped')); throw new Error('recover: effects are stopped'); }
+    } catch (error) {
+      recovering = false;
+      if (error?.message !== 'recover: effects are stopped' && live) onEvent({type: 'error', phase: 'recover', message: error?.message || String(error)});
+      throw error;
+    }
+    active = next;
+    info = infoFor(next);
+    shutdownClient(old.client, old, new Error('recovered'));
+    resetStats();
+    stall.arm();
+    recovering = false;
+    onEvent({type: 'recover', phase: 'ready', modelId: next.entry.id});
+    reportState('live', {modelId: next.entry.id});
+    return info;
+  }
+
   return {
-    track: outTrack, stop, setModel, ready,
+    track: outTrack, stop, setModel, recover, ready,
     get modelId() { return active?.entry.id ?? selection.id; },
     get family() { return active?.selection.family ?? selection.family; },
     get info() { return info; },
@@ -606,6 +809,7 @@ export async function createVideoEffects({
       if (next?.mode === 'video' && !isBackgroundVideo(next.video)) throw new TypeError(VIDEO_ELEMENT_ERROR);
       if (next?.mode === 'blur' && next.blur !== undefined && !BLUR_LEVELS.includes(next.blur)) throw new RangeError(`blur must be one of ${BLUR_LEVELS.join(', ')}`);
       if (next?.mode && next.mode !== 'video') stopVideoPump();
+      if (next && Object.prototype.hasOwnProperty.call(next, 'harmonize')) harmonize = Boolean(next.harmonize);
       bg = {...bg, ...next};
       if (bg.mode !== 'video') delete bg.video;
       await backgroundTo(active); if (pending?.prepared) await backgroundTo(pending);

@@ -81,3 +81,19 @@ export const PulseFX: {
   defaultNsModel: typeof defaultNsModel;
   PACK_SCHEMA: typeof PACK_SCHEMA;
 };
+
+export function formatR(ratio: number): string;
+export function rvmNetworkSize(width: number, height: number, ratio?: number): {ratio: number; width: number; height: number};
+export function cooperativeSupport(adapter?: {features?: {has(feature: string): boolean}; info?: object} | null): boolean;
+export function inspectorView(input?: object): {
+  ingest: {value: string; detail: string; points: string};
+  inference: {value: string; detail: string; points: string};
+  composite: {value: string; detail: string; points: string};
+  output: {value: string; detail: string; points: string};
+  budget: {text: string; fill: number; over: boolean};
+};
+export class FrameRate {
+  constructor(capacity?: number);
+  add(time: number, count: number): void;
+  fps(): number | null;
+}
