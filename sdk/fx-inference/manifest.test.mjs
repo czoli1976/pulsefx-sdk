@@ -8,32 +8,29 @@ import {refinesByDefault, listModels, DEFAULT_MODEL_ID, selectModel} from './mod
 const raw = JSON.parse(readFileSync(new URL('./models.json', import.meta.url), 'utf8'));
 const plain = x => JSON.parse(JSON.stringify(x));
 
-test('models.json rebuilds PixelLab\'s MODELS table, and Hugging Face weights use a pinned resolve URL', () => {
-  const onHub = {
-    'lp-xs': ['Longpipe/longpipe', '521aefefe13e238aeb8bab0916e6dfe2456bbdd1', 'onnx/xs/matting_landscape.onnx'],
-    'lp-small': ['Longpipe/longpipe', '521aefefe13e238aeb8bab0916e6dfe2456bbdd1', 'onnx/small/matting_landscape.onnx'],
-    'lp-medium': ['Longpipe/longpipe', '521aefefe13e238aeb8bab0916e6dfe2456bbdd1', 'onnx/medium/matting_landscape.onnx'],
-    'lp-large': ['Longpipe/longpipe', '521aefefe13e238aeb8bab0916e6dfe2456bbdd1', 'onnx/large/matting_landscape.onnx'],
-    'lp-xl': ['Longpipe/longpipe', '521aefefe13e238aeb8bab0916e6dfe2456bbdd1', 'onnx/xl/matting_landscape.onnx'],
+test('models.json rebuilds the vendor MODELS table; fixed-size weights are the committed NNEF archives', () => {
+  const want = plain(PIXELLAB);
+  // Served bytes are the Tract NNEF archives, not the vendor table's ONNX sizes.
+  const nnef = {
+    'pp-humanseg-v2': {url: 'models/pp_humanseg_v2.nnef.tgz', bytes: 3460633, sha256: '18c88429f85aa069a7efdf04408261766b22901f39b6c84d1e6b6dd033147791'},
+    'modnet': {url: 'models/modnet_webcam.nnef.tgz', bytes: 23959034, sha256: '2ac9551a9dffd2440fedbe91be6379dcb562c5ed5be40e73d9ca6c4d7b6ed6c6'},
+    'lp-xs': {url: 'models/lp_xs.nnef.tgz', bytes: 3284830, sha256: 'af58f6840f779189d873431d8a2c9e208fbc2c704505f860f435812dcd9dd886'},
+    'lp-small': {url: 'models/lp_small.nnef.tgz', bytes: 3285294, sha256: '1997ced731f6489a66dcd69bb55453d65988389b69367ccbbca1d7dff51a35a7'},
+    'lp-medium': {url: 'models/lp_medium.nnef.tgz', bytes: 11944168, sha256: '6c000da23c3ae003fd6a18c57190709f105ed19e4eba5a788bc05f2130193d8c'},
+    'lp-large': {url: 'models/lp_large.nnef.tgz', bytes: 11945408, sha256: 'f8da4ed537f2ef1f52999fc27f72231d35e6443cb08e7b7136ffae1ecd0c53c9'},
+    'lp-xl': {url: 'models/lp_xl.nnef.tgz', bytes: 27027088, sha256: '1fca932b385b251d128789f9bfadc5a068b8fabf58c269db17793f7a816f1c65'},
   };
-  const want = plain(PIXELLAB).map(m => {
-    const pin = onHub[m.id];
-    if (!pin) return m;
-    const {url, ...rest} = m;
-    return {...rest, repo: pin[0], revision: pin[1], file: pin[2]};
-  });
-  // PP-HumanSegV2 is served as the NNEF archive convert-models.sh writes. The vendor table still names the ONNX source.
-  const pp = want.find(m => m.id === 'pp-humanseg-v2');
-  pp.bytes = 3460630;
-  pp.sha256 = '06db1466e03b02e61719fb3119f85cc9518c43aecb3c28a1a18499c8b96d79f2';
-  pp.url = 'models/pp_humanseg_v2.nnef.tgz';
+  for (const entry of want) Object.assign(entry, nnef[entry.id] ?? {});
   const shared = plain(MODELS).filter(m => m.id !== 'selfie-multiclass');
   assert.deepEqual(shared, want);
   const multi = plain(MODELS).find(m => m.id === 'selfie-multiclass');
   assert.equal(multi.anyShape, true);
-  assert.equal(multi.bytes, 16304089);
-  assert.equal(multi.sha256, 'cd5b9ad028004bced4dab14b9910236a644842ed01b820e64eac99aa2559ae95');
-  assert.equal(multi.url, 'models/selfie_multiclass.onnx');
+  assert.equal(multi.bytes, 15153380);
+  assert.equal(multi.sha256, 'c32c3c7d3faab729537b7883cf4615cb6d81684d6392d70b142cccd55f94fd22');
+  assert.equal(multi.url, 'models/selfie_multiclass.nnef.tgz');
+  // MediaPipe stays on its pinned Hugging Face resolve URL. RVM is a local NNEF archive.
+  assert.equal(MODELS.find(m => m.id === 'mediapipe').repo, 'onnx-community/mediapipe_selfie_segmentation');
+  assert.equal(MODELS.find(m => m.id === 'rvm-fp32').url, 'models/rvm_mobilenetv3_fp32.nnef.tgz');
 });
 test('manifest shape: schema 1, data only, unique ids and files, one default (rvm)', () => {
   assert.equal(raw.schema, 1);
@@ -80,5 +77,5 @@ test('listModels at 1280x720: 10 fit, square MediaPipe does not, recommended fol
   assert.equal(l.recommended, selectModel({width: 1280, height: 720, shaderF16: true}).id);
   assert.equal(listModels({width: 1280, height: 720, shaderF16: false}).recommended, 'rvm-fp32');
   const lm = l.models.find(m => m.id === 'lp-medium');
-  assert.deepEqual({input: lm.input, precision: lm.precision, downloadMB: lm.downloadMB, quality: lm.quality}, {input: {width: 512, height: 320}, precision: 'f16-body', downloadMB: 13, quality: 'static matte, fixed canvas'});
+  assert.deepEqual({input: lm.input, precision: lm.precision, downloadMB: lm.downloadMB, quality: lm.quality}, {input: {width: 512, height: 320}, precision: 'f16-body', downloadMB: 11.9, quality: 'static matte, fixed canvas'});
 });

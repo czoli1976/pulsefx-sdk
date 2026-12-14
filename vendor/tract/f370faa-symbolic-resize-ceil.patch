@@ -1,0 +1,292 @@
+diff --git a/api/rs/src/lib.rs b/api/rs/src/lib.rs
+index 156c2bce7..16eab506a 100644
+--- a/api/rs/src/lib.rs
++++ b/api/rs/src/lib.rs
+@@ -82,7 +82,9 @@ pub mod prelude {
+ 
+ /// Creates an instance of an NNEF framework and parser that can be used to load and dump NNEF models.
+ pub fn nnef() -> Result<Nnef> {
+-    Ok(Nnef(tract_nnef::nnef()))
++    // tract_onnx_resize (a runtime downsample scale) lives in tract-onnx-opl.
++    // The registry is always linked; enabling it does not pull the ONNX parser.
++    Ok(Nnef(tract_nnef::nnef().with_onnx()))
+ }
+ 
+ #[cfg(feature = "onnx")]
+@@ -135,6 +137,29 @@ impl Nnef {
+     }
+ }
+ 
++impl Model {
++    /// Replace the model input `name` with a rank-1 f32 constant and drop that input.
++    ///
++    /// RVM's NNEF archive keeps `downsample_ratio` so one file serves every camera
++    /// size. The segmenter folds the ratio for the camera it is about to run.
++    pub fn plug_const_f32(&mut self, name: &str, values: &[f32]) -> Result<()> {
++        use tract_core::model::SpecialOps;
++        let id = self.0.node_id_by_name(name).with_context(|| format!("no node {name}"))?;
++        let old = tract_nnef::internal::OutletId::new(id, 0);
++        let tensor = tract_nnef::internal::tensor1(values);
++        let konst = self.0.add_const(format!("{name}/value"), tensor)?;
++        for node in self.0.nodes_mut() {
++            for input in node.inputs.iter_mut() {
++                if *input == old {
++                    *input = konst;
++                }
++            }
++        }
++        self.0.inputs.retain(|input| input.node != id);
++        Ok(())
++    }
++}
++
+ impl NnefInterface for Nnef {
+     type Model = Model;
+     fn load(&self, path: impl AsRef<Path>) -> Result<Model> {
+diff --git a/nnef/src/ops/nnef/deser.rs b/nnef/src/ops/nnef/deser.rs
+index e9e39f067..c0ca7c02e 100644
+--- a/nnef/src/ops/nnef/deser.rs
++++ b/nnef/src/ops/nnef/deser.rs
+@@ -657,7 +657,8 @@ pub fn max_pool_with_index(
+     builder: &mut ModelBuilder,
+     invocation: &ResolvedInvocation,
+ ) -> TractResult<Value> {
+-    wire_max_pool(builder, invocation, false, Some(i64::datum_type()))
++    let ceil = invocation.get_named_arg_as::<bool>(builder, "ceil")?.unwrap_or(false);
++    wire_max_pool(builder, invocation, ceil, Some(i64::datum_type()))
+ }
+ 
+ /// Wires a `MaxPool` from a `max_pool`-shaped invocation over NCHW.
+@@ -697,7 +698,8 @@ pub fn wire_max_pool(
+  */
+ 
+ pub fn sum_pool(builder: &mut ModelBuilder, invocation: &ResolvedInvocation) -> TractResult<Value> {
+-    wire_sum_pool(builder, invocation, false)
++    let ceil = invocation.get_named_arg_as::<bool>(builder, "ceil")?.unwrap_or(false);
++    wire_sum_pool(builder, invocation, ceil)
+ }
+ 
+ /// Wires a `SumPool` from a `box`-shaped invocation over NCHW.
+diff --git a/nnef/src/ops/nnef/ser.rs b/nnef/src/ops/nnef/ser.rs
+index 99fa355fe..618f9f525 100644
+--- a/nnef/src/ops/nnef/ser.rs
++++ b/nnef/src/ops/nnef/ser.rs
+@@ -389,6 +389,8 @@ pub fn max_pool(
+     node: &TypedNode,
+     op: &ops::cnn::MaxPool,
+ ) -> TractResult<Option<Arc<RValue>>> {
++    // stdlib `max_pool` expands to argmax_pool, which has no ceil_mode. Ceil
++    // pools are dumped as tract_core_max_pool, whose loader reads `ceil`.
+     if matches!(op.pool_spec.padding, ops::cnn::PaddingSpec::ExplicitOnnxPool(_, _, true)) {
+         return Ok(None);
+     }
+diff --git a/nnef/stdlib.nnef b/nnef/stdlib.nnef
+index 4c4d0f3de..4bf415023 100644
+--- a/nnef/stdlib.nnef
++++ b/nnef/stdlib.nnef
+@@ -161,7 +161,8 @@ fragment box(
+     padding: (integer,integer)[] = [],
+     stride: integer[] = [],
+     dilation: integer[] = [],
+-    normalize: logical = false )
++    normalize: logical = false,
++    ceil: logical = false )
+ -> ( output: tensor<scalar> );
+ 
+ fragment debox(
+@@ -312,7 +313,8 @@ fragment max_pool_with_index(
+     border: string = 'constant',
+     padding: (integer,integer)[] = [],
+     stride: integer[] = [],
+-    dilation: integer[] = [] )
++    dilation: integer[] = [],
++    ceil: logical = false )
+ -> ( output: tensor<scalar>, index: tensor<integer> )
+ {
+     index = argmax_pool(input, size = size, border = border, padding = padding, stride = stride, dilation = dilation);
+@@ -325,10 +327,11 @@ fragment max_pool(
+     border: string = 'constant',
+     padding: (integer,integer)[] = [],
+     stride: integer[] = [],
+-    dilation: integer[] = [] )
++    dilation: integer[] = [],
++    ceil: logical = false )
+ -> ( output: tensor<scalar> )
+ {
+-    output, index = max_pool_with_index(input, size = size, border = border, padding = padding, stride = stride, dilation = dilation);
++    output, index = max_pool_with_index(input, size = size, border = border, padding = padding, stride = stride, dilation = dilation, ceil = ceil);
+ }
+ 
+ fragment avg_pool(
+diff --git a/nnef/tests/pool_ceil_round_trip.rs b/nnef/tests/pool_ceil_round_trip.rs
+new file mode 100644
+index 000000000..3cbd7f99b
+--- /dev/null
++++ b/nnef/tests/pool_ceil_round_trip.rs
+@@ -0,0 +1,87 @@
++//! AveragePool / MaxPool `ceil_mode` survives an NNEF round trip.
++//!
++//! f370faa writes a ceil pool as `tract_core_box` / `tract_core_max_pool`.
++//! The stdlib `box` and `max_pool` fragments also accept `ceil` (default
++//! false) so an archive that passes it is not rejected. Omitting `ceil`
++//! still means floor.
++
++use tract_core::internal::*;
++use tract_core::ops::cnn::{MaxPool, PaddingSpec, PoolSpec, SumPool};
++use tract_core::ops::nn::DataFormat;
++use tract_nnef::internal::*;
++
++fn round_trip(model: &TypedModel) -> TractResult<TypedModel> {
++    let nnef = tract_nnef::nnef();
++    let mut buffer = vec![];
++    nnef.write_to_tar(model, &mut buffer)?;
++    nnef.model_for_read(&mut &*buffer)
++}
++
++fn pool_spec(ceil: bool) -> PoolSpec {
++    PoolSpec {
++        data_format: DataFormat::NCHW,
++        kernel_shape: tvec![2, 2],
++        padding: PaddingSpec::ExplicitOnnxPool(tvec![0, 0], tvec![0, 0], ceil),
++        dilations: None,
++        strides: Some(tvec![2, 2]),
++        input_channels: 3,
++        output_channels: 3,
++    }
++}
++
++fn assert_ceil(spec: &PoolSpec) {
++    match &spec.padding {
++        PaddingSpec::ExplicitOnnxPool(_, _, ceil) => {
++            assert!(*ceil, "ceil_mode was dropped: {spec:?}")
++        }
++        other => panic!("padding is not an ONNX pool spec: {other:?}"),
++    }
++}
++
++#[test]
++fn sum_pool_ceil_mode_survives_nnef_round_trip() -> TractResult<()> {
++    let mut model = TypedModel::default();
++    let x = model.add_source("x", f32::fact([1usize, 3, 45, 80]))?;
++    let y = model.wire_node("pool", SumPool::new(pool_spec(true), true, true), &[x])?;
++    model.select_output_outlets(&y)?;
++    assert_eq!(model.outlet_fact(y[0])?.shape, tvec!(1, 3, 23, 40).into());
++
++    let reloaded = round_trip(&model)?;
++    let pool = reloaded.nodes().iter().find(|n| n.op_is::<SumPool>()).expect("SumPool missing");
++    assert_ceil(&pool.op_as::<SumPool>().unwrap().pool_spec);
++    assert_eq!(reloaded.outlet_fact(pool.id.into())?.shape, tvec!(1, 3, 23, 40).into());
++    Ok(())
++}
++
++#[test]
++fn max_pool_ceil_mode_survives_nnef_round_trip() -> TractResult<()> {
++    let mut model = TypedModel::default();
++    let x = model.add_source("x", f32::fact([1usize, 3, 45, 80]))?;
++    let y = model.wire_node("pool", MaxPool::new(pool_spec(true), None), &[x])?;
++    model.select_output_outlets(&y)?;
++
++    let reloaded = round_trip(&model)?;
++    let pool = reloaded.nodes().iter().find(|n| n.op_is::<MaxPool>()).expect("MaxPool missing");
++    assert_ceil(&pool.op_as::<MaxPool>().unwrap().pool_spec);
++    assert_eq!(reloaded.outlet_fact(pool.id.into())?.shape, tvec!(1, 3, 23, 40).into());
++    Ok(())
++}
++
++/// Floor mode stays the default, so archives written before `ceil` existed still load.
++#[test]
++fn pool_without_ceil_reloads_as_floor() -> TractResult<()> {
++    let mut model = TypedModel::default();
++    let x = model.add_source("x", f32::fact([1usize, 3, 45, 80]))?;
++    let y = model.wire_node("pool", SumPool::new(pool_spec(false), true, true), &[x])?;
++    model.select_output_outlets(&y)?;
++    assert_eq!(model.outlet_fact(y[0])?.shape, tvec!(1, 3, 22, 40).into());
++
++    let reloaded = round_trip(&model)?;
++    let pool = reloaded.nodes().iter().find(|n| n.op_is::<SumPool>()).expect("SumPool missing");
++    match &pool.op_as::<SumPool>().unwrap().pool_spec.padding {
++        PaddingSpec::ExplicitOnnxPool(_, _, ceil) => assert!(!*ceil),
++        other => panic!("padding is not an ONNX pool spec: {other:?}"),
++    }
++    assert_eq!(reloaded.outlet_fact(pool.id.into())?.shape, tvec!(1, 3, 22, 40).into());
++    Ok(())
++}
+diff --git a/onnx-opl/src/resize.rs b/onnx-opl/src/resize.rs
+index 3e5941200..384f6dafc 100644
+--- a/onnx-opl/src/resize.rs
++++ b/onnx-opl/src/resize.rs
+@@ -430,6 +430,29 @@ impl EvalOp for Resize {
+ impl TypedOp for Resize {
+     as_op!();
+ 
++    fn set_symbols(
++        &self,
++        _source: &TypedModel,
++        node: &TypedNode,
++        target: &mut TypedModel,
++        mapping: &HashMap<OutletId, OutletId>,
++        subs: &HashMap<Symbol, TDim>,
++    ) -> TractResult<TVec<OutletId>> {
++        let mut op = self.clone();
++        // Once every runtime length is a concrete value, the constant scale
++        // (folded by the loader for one camera size) owns the output shape.
++        // Leaving the symbols in place makes output_facts ignore that scale.
++        if !op.runtime_dims.is_empty()
++            && op.runtime_dims.iter().all(|(_, sym)| {
++                subs.get(sym).and_then(|dim| dim.to_i64().ok()).is_some()
++            })
++        {
++            op.runtime_dims.clear();
++        }
++        let inputs = node.inputs.iter().map(|i| mapping[i]).collect::<TVec<_>>();
++        target.wire_node(&node.name, op, &inputs)
++    }
++
+     fn output_facts(&self, inputs: &[&TypedFact]) -> TractResult<TVec<TypedFact>> {
+         if !self.runtime_dims.is_empty() {
+             let mut shape: TVec<TDim> = inputs[0].shape.iter().cloned().collect();
+diff --git a/onnx/src/ops/resize.rs b/onnx/src/ops/resize.rs
+index ef2c50d51..53aeb706f 100644
+--- a/onnx/src/ops/resize.rs
++++ b/onnx/src/ops/resize.rs
+@@ -186,12 +186,39 @@ fn runtime_resize_dims(
+             Some(scale) => bail!(
+                 "Resize axis {axis} has constant scale {scale} beside a runtime scale. Fold the scale tensor, or leave every non-1 axis runtime."
+             ),
+-            None => dims.push((axis, model.symbols.new_with_prefix("resize"))),
++            // Reuse `resize` / `resize_0` when the caller predeclared them on an
++            // input (RVM's recurrent maps). A later Resize that already has
++            // those symbols on a computed tensor gets a fresh name, so two
++            // runtime scales do not share an output length.
++            None => dims.push((axis, claim_resize_symbol(model, dims.len()))),
+         }
+     }
+     Ok(dims)
+ }
+ 
++/// First runtime axis is `resize`, the next is `resize_0`, matching the names
++/// `new_with_prefix("resize")` would mint on a fresh scope. A symbol that
++/// already exists is reused only while no computed tensor carries it, which is
++/// the window where model inputs were given that shape on purpose.
++fn claim_resize_symbol(model: &TypedModel, nth: usize) -> Symbol {
++    let preferred = if nth == 0 { "resize".to_string() } else { format!("resize_{}", nth - 1) };
++    if let Some(sym) = model.symbols.get(&preferred)
++        && !symbol_on_computed_tensor(model, &sym)
++    {
++        return sym;
++    }
++    model.symbols.new_with_prefix("resize")
++}
++
++fn symbol_on_computed_tensor(model: &TypedModel, sym: &Symbol) -> bool {
++    model.nodes().iter().any(|node| {
++        !node.inputs.is_empty()
++            && node.outputs.iter().any(|outlet| {
++                outlet.fact.shape.iter().any(|dim| dim.symbols().contains(sym))
++            })
++    })
++}
++
+ fn partial_scales(model: &TypedModel, outlet: OutletId) -> TractResult<Vec<Option<f32>>> {
+     let fact = model.outlet_fact(outlet)?;
+     if let Some(konst) = &fact.konst {

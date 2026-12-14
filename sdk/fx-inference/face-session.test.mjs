@@ -12,7 +12,8 @@ const root = new URL('../../', import.meta.url);
 const f = p => new URL(p, root);
 const assets = ['sdk/pulsefx-video/pulsefx_video_face.wasm', 'samples/playground/weights/face/blaze_face_short_range.nnef.tgz', 'samples/playground/weights/face/face_landmarks.nnef.tgz', 'samples/playground/weights/face/canonical_face_model.obj', 'sdk/public/samples/sample-call-720p.mp4', 'samples/playground/weights/face/face_landmark_192.nnef.tgz'];
 let ffmpeg = true; try { execFileSync('ffmpeg', ['-version'], {stdio: 'ignore'}); } catch { ffmpeg = false; }
-const skip = !ffmpeg || !assets.every(a => existsSync(f(a))) ? 'needs ffmpeg, the face models and the sample clip' : false;
+const missing = assets.filter(a => !existsSync(f(a)));
+const skip = !ffmpeg ? 'ffmpeg is not installed' : missing.length ? `missing ${missing.join(', ')}` : false;
 
 function readers(rgba, W, H, cropSize = 256) {
   const sample = (sx, sy, out, o) => {

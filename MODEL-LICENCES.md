@@ -62,15 +62,15 @@ On 3 December 2026 the owner decided that every model weight ships with this rel
 
 ### FastEnhancer
 
-`fastenhancer_t_spec_48k.onnx` (144,919 bytes) and `fastenhancer_b_spec_48k.onnx` (444,150 bytes) are in the tree. `models.json` records: code is MIT (aask1357/fastenhancer); the weights licence is not stated on the upstream release; the 48 kHz training data includes CC BY-NC material. The owner accepted that on 28 Nov 2026 and, on 3 Dec 2026, decided the files stay in the public tree. This file is not a new legal opinion.
+The committed files are `fastenhancer_t_spec_48k.nnef.tgz` and `fastenhancer_b_spec_48k.nnef.tgz`, converted from the ONNX releases (`fastenhancer_t_spec.onnx` 144,919 bytes and `fastenhancer_b_spec.onnx` 444,150 bytes). `models.json` records: code is MIT (aask1357/fastenhancer); the weights licence is not stated on the upstream release; the 48 kHz training data includes CC BY-NC material. The owner accepted that on 28 Nov 2026 and, on 3 Dec 2026, decided the files stay in the public tree. This file is not a new legal opinion.
 
 ### UL-UNAS
 
-`ulunas_stream_simple.onnx` (788,967 bytes) is in the tree. `models.json` records MIT for the Xiaobin-Rong/ul-unas code and the ONNX export in that repository. The paper is IEEE TASLP 2026 (arXiv 2503.00340). No separate weight-licence review, beyond that manifest line, is written down here. The file stays, by the 3 Dec 2026 decision.
+The committed file is `ulunas_stream_simple.nnef.tgz`, converted from `ulunas_stream_simple.onnx` (788,967 bytes). `models.json` records MIT for the Xiaobin-Rong/ul-unas code and the ONNX export in that repository. The paper is IEEE TASLP 2026 (arXiv 2503.00340). No separate weight-licence review, beyond that manifest line, is written down here. The file stays, by the 3 Dec 2026 decision.
 
 ### DPDFNet
 
-The ONNX files are not committed. `./fetch-assets.sh` downloads them from the Ceva-IP/DPDFNet card, which says Apache-2.0 for code and weights. Training-data provenance (DNS4, MLS, DPCRN-cleaned speech) is not stated on the model card and has not been legally reviewed. The paper is CC BY-NC-ND and covers the text only. The weights still ship when a release is fetched or built, by the 3 Dec 2026 decision.
+The committed files are the Tract NNEF archives. `./fetch-assets.sh` still downloads the ONNX graphs from the Ceva-IP/DPDFNet card, which says Apache-2.0 for code and weights, and those ONNX files are not committed. Training-data provenance (DNS4, MLS, DPCRN-cleaned speech) is not stated on the model card and has not been legally reviewed. The paper is CC BY-NC-ND and covers the text only. The weights still ship when a release is fetched or built, by the 3 Dec 2026 decision.
 
 ## Never shipped
 

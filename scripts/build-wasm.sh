@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Build the shipped wasm from a local sonos/tract checkout.
 # Never pushes. TRACT_DIR overrides the checkout.
-# TRACT_BASE is fetched from github.com/sonos/tract (main f370faa).
-# patches/tract-rebind-3831.patch is then committed locally as TRACT_REBIND
-# (f370faa + sonos/tract#3831). That commit is not on GitHub.
+# TRACT_BASE is f370faa. scripts/prepare-tract.sh applies the device-loss rebind
+# and vendor/tract/f370faa-symbolic-resize-ceil.patch. Nothing is pushed.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TRACT_DIR="${TRACT_DIR:-$ROOT/third_party/tract}"
@@ -42,22 +41,9 @@ if [[ "$(wasm-bindgen --version | awk '{print $2}')" != "$WASM_BINDGEN_VERSION" 
   cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION" --locked
 fi
 
-if [[ ! -d "$TRACT_DIR/.git" ]]; then
-  mkdir -p "$(dirname "$TRACT_DIR")"
-  git clone https://github.com/sonos/tract.git "$TRACT_DIR"
-fi
-git -C "$TRACT_DIR" fetch origin "$TRACT_BASE"
-git -C "$TRACT_DIR" checkout --force --detach FETCH_HEAD
-git -C "$TRACT_DIR" apply --index "$ROOT/patches/tract-rebind-3831.patch"
-GIT_AUTHOR_NAME='PulseFX' GIT_AUTHOR_EMAIL='pulsefx@local' GIT_AUTHOR_DATE='2026-12-13T17:20:00Z' \
-GIT_COMMITTER_NAME='PulseFX' GIT_COMMITTER_EMAIL='pulsefx@local' GIT_COMMITTER_DATE='2026-12-13T17:20:00Z' \
-  git -C "$TRACT_DIR" -c user.name='PulseFX' -c user.email='pulsefx@local' \
-  commit -F "$ROOT/patches/tract-rebind-3831.msg"
-got="$(git -C "$TRACT_DIR" rev-parse HEAD)"
-if [[ "$got" != "$TRACT_REBIND" ]]; then
-  echo "error: local tract commit $got != $TRACT_REBIND" >&2
-  exit 1
-fi
+# f370faa, then the device-loss rebind, then the symbolic Resize / pool-ceil patch.
+# The tree stays dirty on purpose: the second patch is not a GitHub commit.
+TRACT_DIR="$TRACT_DIR" TRACT_BASE="$TRACT_BASE" bash "$ROOT/scripts/prepare-tract.sh"
 python3 "$ROOT/scripts/patch-pixel-lab-nnef.py" "$TRACT_DIR"
 TRACT_COMMIT="$(git -C "$TRACT_DIR" rev-parse HEAD)"
 echo "tract $TRACT_COMMIT"

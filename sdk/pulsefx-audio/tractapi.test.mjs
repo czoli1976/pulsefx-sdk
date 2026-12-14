@@ -52,7 +52,7 @@ test('Istft session state: saveState / loadState into a spawn()ed session contin
 
 const clip = () => readWav(new URL('audio-samples/noisy-speech-48k.wav', PROTO).pathname).data;
 for (const id of ['gtcrn-16k', 'dfn3-48k']) {
-  test(`${id}: engine snapshot on real audio (Tract export/import of the pulsed graphs and the Istft tail + JS caches) resumes bit-exactly; clearState == a fresh engine`, {skip: !(haveWasm && have('weights/audio/' + (id === 'dfn3-48k' ? 'dfn3_enc.nnef.tgz' : 'gtcrn_simple.nnef.tgz'))) && 'weights not present'}, async () => {
+  test(`${id}: engine snapshot on real audio (Tract export/import of the pulsed graphs and the Istft tail + JS caches) resumes bit-exactly; clearState == a fresh engine`, {skip: !(haveWasm && have('weights/audio/' + (id === 'dfn3-48k' ? 'dfn3_enc.nnef.tgz' : 'gtcrn_simple.nnef.tgz'))) && (!have('weights/audio/' + (id === 'dfn3-48k' ? 'dfn3_enc.nnef.tgz' : 'gtcrn_simple.nnef.tgz')) ? 'weights not present' : 'wasm not present')}, async () => {
     const {engine} = await L(), x = clip(), e = await engine(id), N = e.N, H = e.H;
     const frame = t => x.subarray(48000 + t * H, 48000 + t * H + N);
     for (let t = 0; t < 40; t++) e.process(frame(t));

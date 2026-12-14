@@ -3,7 +3,9 @@
 
 - Fixed-size segmenters load a gzip Tract NNEF archive (.nnef.tgz), including the
   reload inside Segmenter::rebind (build_still).
-- RVM stays on ONNX: its camera size and downsample ratio are specialised per call.
+- RVM loads a gzip Tract NNEF archive when the bytes start with the gzip magic.
+  One archive keeps H, W and the downsample ratio; build_rvm folds the ratio
+  and binds the symbols for the camera size. ONNX bytes still build.
 - `--features full` also links the audio crate (face ABI + pulsed audio) with wasm-bindgen.
 """
 import sys
@@ -74,6 +76,98 @@ new = """fn build_still(
         inference.into_model().map_err(js_error)?
     };
 """
+rvm_old = """fn build_rvm(model: &[u8], width: u32, height: u32, ratio: f32) -> Result<RvmReady, JsValue> {
+    let shapes = rvm_states(width, height, ratio)?;
+"""
+rvm_new = r'''fn build_rvm_nnef(model: &[u8], width: u32, height: u32, ratio: f32) -> Result<RvmReady, JsValue> {
+    if !(ratio > 0.0 && ratio <= 1.0) {
+        return Err(JsValue::from_str("RVM scale must be in (0, 1]"));
+    }
+    let mut loaded = tract::nnef().map_err(js_error)?.load_buffer(model).map_err(js_error)?;
+    loaded.plug_const_f32("downsample_ratio", &[ratio]).map_err(js_error)?;
+    let down_h = (height as f32 * ratio) as i64;
+    let down_w = (width as f32 * ratio) as i64;
+    if down_h <= 0 || down_w <= 0 {
+        return Err(JsValue::from_str("RVM scale collapses the camera frame"));
+    }
+    let spec = format!(
+        "{{\"name\":\"set_symbols\",\"values\":{{\"H\":{height},\"W\":{width},\"resize\":{down_h},\"resize_0\":{down_w}}}}}"
+    );
+    loaded.transform(spec).map_err(js_error)?;
+    let expected_in = ["src", "r1i", "r2i", "r3i", "r4i"];
+    let input_count = loaded.input_count().map_err(js_error)?;
+    if input_count != expected_in.len() {
+        return Err(JsValue::from_str(&format!(
+            "RVM should have {} inputs after fixing its scale, found {input_count}",
+            expected_in.len()
+        )));
+    }
+    for (i, name) in expected_in.iter().enumerate() {
+        let actual = loaded.input_name(i).map_err(js_error)?;
+        if actual != *name {
+            return Err(JsValue::from_str(&format!("RVM input {i} is {actual}, expected {name}")));
+        }
+    }
+    let mut recurrent_dt = None;
+    for i in 1..expected_in.len() {
+        let dt = fact_dtype(&loaded.input_fact(i).map_err(js_error)?.to_string())?;
+        if recurrent_dt.is_some_and(|prev| prev != dt) {
+            return Err(JsValue::from_str("RVM recurrent inputs disagree on float type"));
+        }
+        recurrent_dt = Some(dt);
+    }
+    let recurrent_dt = recurrent_dt.unwrap();
+    let down_hu = down_h as usize;
+    let down_wu = down_w as usize;
+    let shapes = [(16usize, 2usize), (20, 4), (40, 8), (64, 16)].map(|(channels, stride)| {
+        [1, channels, down_hu.div_ceil(stride), down_wu.div_ceil(stride)]
+    });
+    if loaded.output_count().map_err(js_error)? != 6 {
+        return Err(JsValue::from_str("RVM should have 6 outputs"));
+    }
+    let mut expected = vec![
+        format!("1,3,{height},{width},{recurrent_dt}"),
+        format!("1,1,{height},{width},f32"),
+    ];
+    for shape in &shapes {
+        expected.push(format!(
+            "{},{},{},{},{recurrent_dt}",
+            shape[0], shape[1], shape[2], shape[3]
+        ));
+    }
+    for (i, shape) in expected.iter().enumerate() {
+        let actual = loaded.output_fact(i).map_err(js_error)?.to_string();
+        if actual != *shape {
+            return Err(JsValue::from_str(&format!(
+                "RVM output {i} is {actual}, expected {shape}"
+            )));
+        }
+    }
+    let runnable = tract::runtime_for_name("wgpu")
+        .map_err(js_error)?
+        .prepare(loaded)
+        .map_err(js_error)?;
+    let graph = runnable.cost_json().map_err(js_error)?;
+    Ok(RvmReady {
+        ratio,
+        runnable,
+        shapes,
+        recurrent_f16: recurrent_dt == "f16",
+        graph,
+    })
+}
+
+fn build_rvm(model: &[u8], width: u32, height: u32, ratio: f32) -> Result<RvmReady, JsValue> {
+    if model.len() >= 2 && model[0] == 0x1f && model[1] == 0x8b {
+        return build_rvm_nnef(model, width, height, ratio);
+    }
+    let shapes = rvm_states(width, height, ratio)?;
+'''
+if rvm_old in src:
+    src = src.replace(rvm_old, rvm_new, 1)
+elif "fn build_rvm_nnef" not in src:
+    sys.exit("pixel-lab build_rvm was not found; RVM NNEF patch not applied")
+
 if old in src:
     src = src.replace(old, new, 1)
 elif "Prebuilt Tract NNEF" not in src:

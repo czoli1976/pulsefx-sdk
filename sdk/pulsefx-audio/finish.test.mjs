@@ -11,9 +11,14 @@ import {readWav} from './tools/wav.mjs';
 
 const PROTO = new URL('../../samples/playground/', import.meta.url);
 const have = f => fs.existsSync(new URL(f, PROTO));
-const haveDfn = fs.existsSync(new URL('./pulsefx_audio.wasm', import.meta.url)) && have('weights/audio/dfn3_enc.nnef.tgz');
+const havePulseWasm = fs.existsSync(new URL('./pulsefx_audio.wasm', import.meta.url));
+const haveFaceWasm = fs.existsSync(new URL('../pulsefx-video/pulsefx_video_face.wasm', import.meta.url));
+const haveDfnWeights = have('weights/audio/dfn3_enc.nnef.tgz');
+const haveDfn = havePulseWasm && haveDfnWeights;
 const haveDfnFixture = fs.existsSync(new URL('./test-fixtures/dfn3-short-in.wav', import.meta.url));
-const haveGt = fs.existsSync(new URL('../pulsefx-video/pulsefx_video_face.wasm', import.meta.url)) && have('weights/audio/gtcrn_simple.nnef.tgz') && have('weights/audio/silero_vad_16k_op15_sr16k.nnef.tgz');
+const haveGtWeights = have('weights/audio/gtcrn_simple.nnef.tgz') && have('weights/audio/silero_vad_16k_op15_sr16k.nnef.tgz');
+const haveGt = haveFaceWasm && haveGtWeights;
+const missingOf = pairs => { const gone = pairs.filter(([, ok]) => !ok).map(([name]) => name); return gone.length ? `missing ${gone.join(', ')}` : false; };
 const man = () => normalizeManifest(JSON.parse(fs.readFileSync(new URL('./models.json', import.meta.url))));
 
 test('DFN3 ERB filterbank: 32 bands covering 481 bins, at least 2 bins per band (libDF erb_fb)', () => {
@@ -30,7 +35,7 @@ test('DFN3 post-filter: beta 0 leaves the spectrum alone, beta > 0 only attenuat
   assert.equal(b[16], enh[16]);
 });
 
-test('DFN3 glue + Tract pulse wasm equals the official deep-filter 0.5.6 CLI (fixture: 1.5 s, silence + clean + silence + noisy; defaults and mixed controls)', {skip: !(haveDfn && haveDfnFixture) && 'weights, pulse wasm, or the dfn3-short fixture wav is not present'}, async () => {
+test('DFN3 glue + Tract pulse wasm equals the official deep-filter 0.5.6 CLI (fixture: 1.5 s, silence + clean + silence + noisy; defaults and mixed controls)', {skip: missingOf([['pulsefx_audio.wasm', havePulseWasm], ['dfn3_enc.nnef.tgz', haveDfnWeights], ['test-fixtures/dfn3-short-in.wav', haveDfnFixture]])}, async () => {
   const {engine} = await import('./tools/node-loader.mjs');
   const x = readWav(new URL('./test-fixtures/dfn3-short-in.wav', import.meta.url).pathname).data;
   for (const [name, params] of [['default', {}], ['mix', {postFilterBeta: 0.02, attenLimDb: 18, minDbThresh: -10, maxDbErbThresh: 30, maxDbDfThresh: 20}]]) {
@@ -46,7 +51,7 @@ test('DFN3 glue + Tract pulse wasm equals the official deep-filter 0.5.6 CLI (fi
   }
 });
 
-test('DFN3 in the pipeline: lag 960, latency 1919 samples (39.98 ms), attenLimDb is routed to the engine (mask domain), not mixed again in time', {skip: !haveDfn && 'weights / pulse wasm not present'}, async () => {
+test('DFN3 in the pipeline: lag 960, latency 1919 samples (39.98 ms), attenLimDb is routed to the engine (mask domain), not mixed again in time', {skip: missingOf([['pulsefx_audio.wasm', havePulseWasm], ['dfn3_enc.nnef.tgz', haveDfnWeights]])}, async () => {
   const {engine} = await import('./tools/node-loader.mjs');
   const e = await engine('dfn3-48k'); e.clearState(); e.set(DFN3_DEFAULTS);
   const p = new AudioPipeline({engine: e, vad: null, vadOptions: {enabled: false}});
@@ -99,7 +104,7 @@ test('VAD gate props from the panel (stay threshold, hangover, pre-roll, attenua
 });
 
 // ---- in-worklet inference: the real worklet processor in node, a real model (GTCRN 16 kHz + Silero) on both sides ----
-test('worklet execution: inline pipeline warms, crossfades in, drops the jitter buffer to 0; on late quanta it falls back to the worker without a click', {skip: !haveGt && 'weights not present'}, async () => {
+test('worklet execution: inline pipeline warms, crossfades in, drops the jitter buffer to 0; on late quanta it falls back to the worker without a click', {skip: missingOf([['pulsefx_video_face.wasm', haveFaceWasm], ['gtcrn_simple.nnef.tgz', have('weights/audio/gtcrn_simple.nnef.tgz')], ['silero_vad_16k_op15_sr16k.nnef.tgz', have('weights/audio/silero_vad_16k_op15_sr16k.nnef.tgz')]])}, async () => {
   let Proc; globalThis.AudioWorkletProcessor = class { constructor() { this.port = {postMessage() {}, onmessage: null}; } };
   globalThis.registerProcessor = (n, c) => { Proc = c; }; globalThis.currentTime = 0;
   await import('./pulsefx-audio-worklet.js?inline=' + Date.now());
@@ -165,7 +170,11 @@ test('8 kHz lane: identity model is exact at the minimum latency (one sample les
   const r = runAt(A, hi); let e = 0; for (let k = A + 8000; k < hi.length; k++) e = Math.max(e, Math.abs(r.y[k])); assert.ok(e < 0.5 * 10 ** (-40 / 20), `6 kHz leak ${e}`);
 });
 
-test('DPDFNet-2 8 kHz end to end in the pipeline: latency 3360 samples (70 ms) incl. 4-hop look-ahead, no missing wet, output finite and quieter than the noisy input', {skip: !have('weights/audio/dpdfnet2_8khz.onnx') && 'weights not present'}, async () => {
+test('DPDFNet-2 8 kHz end to end in the pipeline: latency 3360 samples (70 ms) incl. 4-hop look-ahead, no missing wet, output finite and quieter than the noisy input', {skip: missingOf([
+  ['weights/audio/dpdfnet2_8khz.nnef.tgz', have('weights/audio/dpdfnet2_8khz.nnef.tgz')],
+  ['pulsefx_video_face.wasm', haveFaceWasm],
+  ['audio-samples/noisy-vctk-fullband-48k.wav', have('audio-samples/noisy-vctk-fullband-48k.wav')],
+])}, async () => {
   const {engine} = await import('./tools/node-loader.mjs');
   const e = await engine('dpdfnet2-8k'); const p = new AudioPipeline({engine: e, vad: null, vadOptions: {enabled: false}});
   assert.equal(p.latencySamples, 3360);

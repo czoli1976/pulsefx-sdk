@@ -19,7 +19,7 @@ Video, on the Tract wgpu person segmenter (`pulsefx_video_bg.wasm`), through the
 - Hold of an uncertain mask is not a `PulseFX.create` option. It is not applied to RVM. Other models use the smooth step in `sdk/pulsefx-compositor/mask-hold.mjs`.
 - Refine starts off for RVM (`features.maskRefinement` is `"off"`). There is no refine argument on `create`.
 - Downsample ratio R is `'auto'`: `Math.min(512 / Math.max(width, height), 1)`. There is no public argument to pin R.
-- Head-locked props load `pulsefx_video_face.wasm`. The detector is BlazeFace short-range. The default landmarker is `fast` (192 px input, 468 points, `face_landmark_192.nnef.tgz`). `accurate` is the 256 px landmarker (478 points, `face_landmarks.onnx`). `PulseFX.create` does not take `face`, so it uses `fast`. The 256 model's 10 iris points are not painted. See [Face models](api-reference.md#face-models).
+- Head-locked props load `pulsefx_video_face.wasm`. The detector is BlazeFace short-range. The default landmarker is `fast` (192 px input, 468 points, `face_landmark_192.nnef.tgz`). `accurate` is the 256 px landmarker (478 points, `face_landmarks.nnef.tgz`). `PulseFX.create` does not take `face`, so it uses `fast`. The 256 model's 10 iris points are not painted. See [Face models](api-reference.md#face-models).
 - `motion` is not a `PulseFX.create` option. `createVideoEffects` and `setOptions` take it, default `false`.
 - `ingest`: `'auto'` (default), `'videoframe'`, or `'canvas'`. `getStats().video.ingest` reports `{requested, effective, reason}`. `sdk/pulsefx/index.d.ts` names that object on the video stats.
 - `tractKnobs`: declared `TRACT_*` overrides. `TRACT_DISABLE_WGPU_SUBGROUPS` (default `false`) replaces `TRACT_WGPU_SUBGROUPS`, which is no longer declared.

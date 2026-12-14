@@ -100,11 +100,11 @@ export interface InitOutput {
     readonly segmenter_warm_up: (a: number, b: any) => [number, number];
     readonly set_tract_knob: (a: number, b: number, c: number, d: number) => [number, number];
     readonly use_cooperative_matrices: () => [number, number];
-    readonly __wasm_bindgen_func_elem_7082: (a: number, b: number, c: any) => [number, number];
-    readonly __wasm_bindgen_func_elem_7082_17: (a: number, b: number, c: any) => [number, number];
-    readonly __wasm_bindgen_func_elem_7222: (a: number, b: number, c: any) => [number, number];
-    readonly __wasm_bindgen_func_elem_7223: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_7083: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_7326: (a: number, b: number, c: any) => [number, number];
+    readonly __wasm_bindgen_func_elem_7326_17: (a: number, b: number, c: any) => [number, number];
+    readonly __wasm_bindgen_func_elem_7466: (a: number, b: number, c: any) => [number, number];
+    readonly __wasm_bindgen_func_elem_7467: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_7327: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

@@ -1,6 +1,6 @@
 # Assets
 
-Model weights, background videos, and audio samples are excluded from this repo. Fetch the ones with a verified public source, and provide the rest separately.
+ONNX sources are fetched and are not committed, except RVM fp16, which stays ONNX because Tract cannot dump it (`batch_size` will not unify with 1). The Tract NNEF archives `scripts/convert-models.sh` writes are committed. Background videos and audio samples that have no public file stay out of git.
 
 ## How to fetch verified public files
 
@@ -76,7 +76,7 @@ These files exist in `.` but have no public URL that curl-verified to the same s
 
 | Path | Why it is not fetched |
 | --- | --- |
-| `samples/playground/weights/rvm_mobilenetv3_fp16.onnx` | Official fp16 graph plus two Casts. Rebuild with `bash scripts/build-derived-assets.sh`. Details in [MISSING-ASSETS-LINKS.md](MISSING-ASSETS-LINKS.md). |
+| `samples/playground/weights/rvm_mobilenetv3_fp16.onnx` | Derived ONNX source, not committed. The shipped weights are `rvm_mobilenetv3_fp16.nnef.tgz` and `rvm_mobilenetv3_fp32.nnef.tgz`. Rebuild the ONNX with `bash scripts/build-derived-assets.sh`. |
 | `samples/playground/weights/face/blaze_face_short_range.onnx` | MediaPipe TFLite converted with tf2onnx 1.17.0. Same build script. See `samples/playground/weights/face/PROVENANCE.md`. |
 | `samples/playground/weights/face/face_landmark_192.onnx` | MediaPipe's 192 px landmarker, same conversion. |
 | `samples/playground/weights/audio/silero_vad_16k_op15_sr16k.onnx` | Public Silero graph with `sr` folded to 16000. Same build script. |

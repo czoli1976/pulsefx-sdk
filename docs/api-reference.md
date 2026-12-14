@@ -246,7 +246,7 @@ Head-locked props use BlazeFace short-range plus a face landmarker, both float32
 | Kind | Role | Input | Points | File the session loads |
 | --- | --- | --- | --- | --- |
 | `fast` | default | 192 | 468 | `face_landmark_192.nnef.tgz` |
-| `accurate` | optional | 256 | 478 | `face_landmarks.onnx` |
+| `accurate` | optional | 256 | 478 | `face_landmarks.nnef.tgz` |
 
 The detector file is `blaze_face_short_range.nnef.tgz` (128×128, `DETECTOR_SIZE` in `sdk/fx-inference/face-track.mjs`).
 
