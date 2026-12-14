@@ -84,7 +84,7 @@ test('licences come from the written sources, and an unstated weight licence sta
 
 test('rvm points at the served file and keeps the manifest size', () => {
   const rvm = byId.get('rvm');
-  assert.equal(rvm.files[0].urls[0], `${origin}/pulsefx-video/models/rvm_mobilenetv3_fp16.onnx`);
+  assert.equal(rvm.files[0].urls[0], `${origin}/pulsefx-video/models/rvm_mobilenetv3_fp16.nnef.tgz`);
   assert.equal(rvm.bytes, MODELS.find(model => model.id === 'rvm').manifest.bytes);
   assert.equal(rvm.precision, 'fp16');
   assert.equal(rvm.default, true);

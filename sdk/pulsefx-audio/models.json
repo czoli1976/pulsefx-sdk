@@ -1,7 +1,7 @@
 {
   "_note": "pulsefx-audio model manifest. Weights are fetched from the official public sources below and served by the test page from /samples/playground/weights/audio/. sha256 is of the served file. Converted models are served as Tract NNEF (.nnef.tgz) from scripts/convert-models.sh; url stays the official ONNX source. Parity: max |diff| of the page's Tract wasm (sdk/pulsefx-video/fx_tract_wasm.wasm) vs native tract (which matches onnxruntime, see $PULSEFX_RESEARCH_DIR), measured on the box with tools/parity-probe*.mjs, 28 Nov 2026.",
   "schema": 2,
-  "wasmSha256": {"pulsefx_audio.wasm": "568e622b565bd611cb86b401e40d2d19d424e220af1645df562ed60831e0762d"},
+  "wasmSha256": {"pulsefx_audio.wasm": "52764476923ee13624aced5f44f28f48aa8ebe4783793f1f93dcf31ffa69ad29"},
   "_wasmNote": "wasmSha256 = sha256 of the main Tract wasm by file name (the pulse wasm's is dfn3-48k wasmSha256). pulsefx-core/load-wasm.mjs keys the fx-wasm Cache Storage entry by it and refuses a mismatch; a rebuilt wasm needs its new hash here.",
   "_note2": "One list; `type` is 'ns' (noise suppression) or 'vad'. enabled:false + reason = listed but not selectable until its parity check passes. lazy = fetched on first use. lag = the model's own content delay in model-rate samples. gate = per-VAD-engine gate defaults (design choices, not measurements).",
   "models": [
@@ -284,7 +284,7 @@
       "default": true,
       "wasm": "pulsefx_audio.wasm",
       "parity": "waveform vs official deep-filter 0.5.6 CLI (PCM16 output, so 1 LSB = 3.05e-5): 2 clips x 6 control settings (defaults, post-filter 0.02 / 0.1, atten-lim 12 dB, thresholds -10/30/20, mixed); worst max |diff| 1.73 LSB, worst error-to-signal -69.4 dB; frames per stage over all runs {\"zero\":88,\"none\":220,\"erb\":142,\"erbdf\":9246,\"silent\":1524}; JS glue + Tract pulse wasm (node, box), 28 Nov 2026",
-      "wasmSha256": "568e622b565bd611cb86b401e40d2d19d424e220af1645df562ed60831e0762d"
+      "wasmSha256": "52764476923ee13624aced5f44f28f48aa8ebe4783793f1f93dcf31ffa69ad29"
     }
   ],
   "_note3": "controls = slider descriptors the page renders generically (per entry: `controls` lists group names). path: 'vad.<gate option>' (incl. 'vad.adaptive.<k>') goes to set({vad}), 'detector.<k>' to setVadParams() (the detector's own live parameters), 'model.<k>' to setModelParams() (the suppression engine's own runtime controls). Ranges are UI limits (design choices), defaults come from the entry's gate / params. execution = where inference runs: 'worker' (audio worker + jitter buffer), 'worklet' (inside the AudioWorklet, no jitter buffer; falls back to the worker on late quanta), 'auto' (worklet when the model is not heavy and its measured p95 per hop on this device is < 0.5 x the 2.667 ms quantum, else worker; same fallback). Light (non-heavy) entries default to 'auto'; heavy entries default to 'worker' (gtcrn-16k is marked heavy so auto does not try the worklet: measured load stall 225 ms and a forced-worklet fallback from a 14 ms quantum, headless Chrome on the box). Loading a model into the worklet still runs Tract's optimiser on the audio thread (measured 49-60 ms stall for FastEnhancer-T, headless Chrome on the box), so the first worklet load of a light model can leave one audible gap.",

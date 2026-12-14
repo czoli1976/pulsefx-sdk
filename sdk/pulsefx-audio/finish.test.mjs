@@ -170,7 +170,11 @@ test('8 kHz lane: identity model is exact at the minimum latency (one sample les
   const r = runAt(A, hi); let e = 0; for (let k = A + 8000; k < hi.length; k++) e = Math.max(e, Math.abs(r.y[k])); assert.ok(e < 0.5 * 10 ** (-40 / 20), `6 kHz leak ${e}`);
 });
 
-test('DPDFNet-2 8 kHz end to end in the pipeline: latency 3360 samples (70 ms) incl. 4-hop look-ahead, no missing wet, output finite and quieter than the noisy input', {skip: !(have('weights/audio/dpdfnet2_8khz.nnef.tgz') && fs.existsSync(new URL('../pulsefx-video/pulsefx_video_face.wasm', import.meta.url))) && (!have('weights/audio/dpdfnet2_8khz.nnef.tgz') ? 'weights not present' : 'pulsefx_video_face.wasm is not in the tree')}, async () => {
+test('DPDFNet-2 8 kHz end to end in the pipeline: latency 3360 samples (70 ms) incl. 4-hop look-ahead, no missing wet, output finite and quieter than the noisy input', {skip: missingOf([
+  ['weights/audio/dpdfnet2_8khz.nnef.tgz', have('weights/audio/dpdfnet2_8khz.nnef.tgz')],
+  ['pulsefx_video_face.wasm', haveFaceWasm],
+  ['audio-samples/noisy-vctk-fullband-48k.wav', have('audio-samples/noisy-vctk-fullband-48k.wav')],
+])}, async () => {
   const {engine} = await import('./tools/node-loader.mjs');
   const e = await engine('dpdfnet2-8k'); const p = new AudioPipeline({engine: e, vad: null, vadOptions: {enabled: false}});
   assert.equal(p.latencySamples, 3360);

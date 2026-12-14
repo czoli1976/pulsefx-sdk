@@ -809,7 +809,6 @@ dependencies = [
 [[package]]
 name = "tract-core"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=f370faa13ba10cf586b66b51e437ff72de4a8388#f370faa13ba10cf586b66b51e437ff72de4a8388"
 dependencies = [
  "anyhow",
  "anymap3",
@@ -838,7 +837,6 @@ dependencies = [
 [[package]]
 name = "tract-data"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=f370faa13ba10cf586b66b51e437ff72de4a8388#f370faa13ba10cf586b66b51e437ff72de4a8388"
 dependencies = [
  "anyhow",
  "downcast-rs",
@@ -863,7 +861,6 @@ dependencies = [
 [[package]]
 name = "tract-linalg"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=f370faa13ba10cf586b66b51e437ff72de4a8388#f370faa13ba10cf586b66b51e437ff72de4a8388"
 dependencies = [
  "byteorder",
  "cc",
@@ -886,7 +883,6 @@ dependencies = [
 [[package]]
 name = "tract-nnef"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=f370faa13ba10cf586b66b51e437ff72de4a8388#f370faa13ba10cf586b66b51e437ff72de4a8388"
 dependencies = [
  "byteorder",
  "erased-serde",
@@ -905,7 +901,6 @@ dependencies = [
 [[package]]
 name = "tract-pulse"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=f370faa13ba10cf586b66b51e437ff72de4a8388#f370faa13ba10cf586b66b51e437ff72de4a8388"
 dependencies = [
  "downcast-rs",
  "erased-serde",
@@ -921,7 +916,6 @@ dependencies = [
 [[package]]
 name = "tract-pulse-opl"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=f370faa13ba10cf586b66b51e437ff72de4a8388#f370faa13ba10cf586b66b51e437ff72de4a8388"
 dependencies = [
  "downcast-rs",
  "lazy_static",
@@ -931,7 +925,6 @@ dependencies = [
 [[package]]
 name = "tract-transformers"
 version = "0.23.12-pre"
-source = "git+https://github.com/sonos/tract?rev=f370faa13ba10cf586b66b51e437ff72de4a8388#f370faa13ba10cf586b66b51e437ff72de4a8388"
 dependencies = [
  "float-ord",
  "rayon",
@@ -1044,3 +1037,19 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[patch.unused]]
+name = "tract-extra"
+version = "0.23.12-pre"
+
+[[patch.unused]]
+name = "tract-hir"
+version = "0.23.12-pre"
+
+[[patch.unused]]
+name = "tract-onnx"
+version = "0.23.12-pre"
+
+[[patch.unused]]
+name = "tract-onnx-opl"
+version = "0.23.12-pre"

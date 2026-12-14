@@ -28,9 +28,9 @@ test('models.json rebuilds the vendor MODELS table; fixed-size weights are the c
   assert.equal(multi.bytes, 15153380);
   assert.equal(multi.sha256, 'c32c3c7d3faab729537b7883cf4615cb6d81684d6392d70b142cccd55f94fd22');
   assert.equal(multi.url, 'models/selfie_multiclass.nnef.tgz');
-  // MediaPipe and RVM fp32 stay on their pinned Hugging Face resolve URLs.
+  // MediaPipe stays on its pinned Hugging Face resolve URL. RVM is a local NNEF archive.
   assert.equal(MODELS.find(m => m.id === 'mediapipe').repo, 'onnx-community/mediapipe_selfie_segmentation');
-  assert.equal(MODELS.find(m => m.id === 'rvm-fp32').repo, 'eafish/web-onnx');
+  assert.equal(MODELS.find(m => m.id === 'rvm-fp32').url, 'models/rvm_mobilenetv3_fp32.nnef.tgz');
 });
 test('manifest shape: schema 1, data only, unique ids and files, one default (rvm)', () => {
   assert.equal(raw.schema, 1);

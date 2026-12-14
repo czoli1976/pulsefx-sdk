@@ -1,14 +1,13 @@
-# sha256  path  version=1.0.0-rc.1 tract=5e7bd47d95a8801ee8980b65453e83b9cc77a936 rustc=1.100.1 (20ddd0171 2026-11-25) wasm-opt=108
+# sha256  path  version=1.0.0-rc.1 tract=f370faa13ba10cf586b66b51e437ff72de4a8388 rustc=1.100.1 (20ddd0171 2026-11-25) wasm-opt=108
 # Release assets for v1.0.0-rc.1. fetch-release-wasm.sh downloads every non-comment line.
 # Four wasm modules, plus wasm-bindgen JS glue. Audio and face are C ABI and have no JS glue.
 # The page loads the three separate modules. pulsefx_full.wasm is a release asset too.
-568e622b565bd611cb86b401e40d2d19d424e220af1645df562ed60831e0762d  sdk/pulsefx-audio/pulsefx_audio.wasm
-e5bb7fdc349efa79ec321db29ea421ebd8d29f36f9f0140dd5df7f48cfd9a1b9  sdk/pulsefx-video/pulsefx_video_face.wasm
-150ff91a043e2f24b5a11bca59c5571e1c3ef285b6205a1c49f6340262817d73  sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm
-4ccf04e12a940784224276243a68b9372ba01e7cf21e20166b04baaef7db7b04  build/pulsefx-full/pulsefx_full.wasm
-51c1dd006225ba2e0633b6a045f87b092d6c4a8ad2fefe1810c9449b97da889a  sdk/pulsefx-video/pkg/pulsefx_video.js
-3dd154aa4c0da689e2663c3f0a9d7aed32f2e7e8c9c277b067f28d9dd85c519b  build/pulsefx-full/pulsefx_full.js
-
+52764476923ee13624aced5f44f28f48aa8ebe4783793f1f93dcf31ffa69ad29  sdk/pulsefx-audio/pulsefx_audio.wasm
+01f723d64a13689a792e7c8fceb2a88ae0f109fef3fe9845073d8ca3d7bcb9b6  sdk/pulsefx-video/pulsefx_video_face.wasm
+6f1ab9709059e0ad64203e9e838542a94476a19602144a324e7115ab033da4bd  sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm
+601181238e4382b279e57aa1c4619f8bb23039def1abdf0e646fde737b3b0d46  build/pulsefx-full/pulsefx_full.wasm
+d6f331bf590d0794c21232f00e815dd4d128acf0447727f19fe4bfd9f39b0f5c  sdk/pulsefx-video/pkg/pulsefx_video.js
+e6690f6244c3726967cbf72f13b4784f7c452a5cee4de4a7e0fbb724aacab196  build/pulsefx-full/pulsefx_full.js
 # Tract NNEF weight pins. Not release wasm assets. fetch-release-wasm.sh ignores comment lines.
 # f80e026e8debbdce7176cae9ed2c75014e7f92112a35cb045e7ce701114947f9  samples/playground/weights/audio/baseline.nnef.tgz  8026915
 # b76777e1bcf3c23c61fffe2e7396d8c08eaa8a8ef54a92c065c1937db71ddee2  samples/playground/weights/audio/dfn3_df_dec.nnef.tgz  3113485
@@ -41,3 +40,5 @@ e5bb7fdc349efa79ec321db29ea421ebd8d29f36f9f0140dd5df7f48cfd9a1b9  sdk/pulsefx-vi
 # 2ac9551a9dffd2440fedbe91be6379dcb562c5ed5be40e73d9ca6c4d7b6ed6c6  samples/playground/weights/modnet_webcam.nnef.tgz  23959034
 # 18c88429f85aa069a7efdf04408261766b22901f39b6c84d1e6b6dd033147791  samples/playground/weights/pp_humanseg_v2.nnef.tgz  3460633
 # c32c3c7d3faab729537b7883cf4615cb6d81684d6392d70b142cccd55f94fd22  samples/playground/weights/selfie_multiclass.nnef.tgz  15153380
+# 110fded975d3c95ff760caf93eb0c29769a8829955958f91de156caea62c9e8b  samples/playground/weights/rvm_mobilenetv3_fp16.nnef.tgz  6881548
+# 4422b24d3d292936e0c974596314c45c6045f8eb16cca2280afad7a619c8d98c  samples/playground/weights/rvm_mobilenetv3_fp32.nnef.tgz  13957770

@@ -12,4 +12,18 @@ flate2 = "1"
 tract-core = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388" }
 tract-nnef = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388" }
 tract-onnx = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388" }
+tract-onnx-opl = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388" }
 tract-pulse = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388" }
+
+# Local f370faa plus vendor/tract/f370faa-symbolic-resize-ceil.patch.
+# scripts/prepare-tract.sh materialises third_party/tract. Nothing is pushed.
+[patch."https://github.com/sonos/tract"]
+tract-core = { path = "../../../third_party/tract/core" }
+tract-data = { path = "../../../third_party/tract/data" }
+tract-hir = { path = "../../../third_party/tract/hir" }
+tract-linalg = { path = "../../../third_party/tract/linalg" }
+tract-nnef = { path = "../../../third_party/tract/nnef" }
+tract-onnx = { path = "../../../third_party/tract/onnx" }
+tract-onnx-opl = { path = "../../../third_party/tract/onnx-opl" }
+tract-pulse = { path = "../../../third_party/tract/pulse" }
+tract-extra = { path = "../../../third_party/tract/extra" }

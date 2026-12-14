@@ -12,10 +12,11 @@ default = ["c-exports"]
 c-exports = []
 
 [dependencies]
-# sonos/tract main f370faa1 (12 Dec 2026). Symbolic Resize and pool ceil_mode are upstream, so no local resize patch.
-# GPU rebind revision 5e7bd47d95a8801ee8980b65453e83b9cc77a936 is f370faa plus
-# sonos/tract#3831, applied only in the tract checkout. core/nnef/pulse are unchanged.
-# CPU only. Fetched read-only; nothing is pushed.
+# sonos/tract main f370faa13ba10cf586b66b51e437ff72de4a8388 (12 Dec 2026).
+# vendor/tract/f370faa-symbolic-resize-ceil.patch is applied by scripts/prepare-tract.sh
+# and selected by the [patch] below. GPU rebind 5e7bd47d95a8801ee8980b65453e83b9cc77a936
+# is the same base plus sonos/tract#3831, also applied in that checkout.
+# CPU only. Nothing is pushed.
 # NNEF only. default-features = false drops anything a crate turns on by default.
 # flate2 reads the .nnef.tgz archive. No ONNX parser, no protobuf, no GPU runtime.
 tract-nnef = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388", default-features = false, features = ["flate2"] }
@@ -31,3 +32,18 @@ strip = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = "0.4"
+
+# Local f370faa plus vendor/tract/f370faa-symbolic-resize-ceil.patch
+# (and patches/tract-rebind-3831.patch). scripts/prepare-tract.sh fills third_party/tract.
+[patch."https://github.com/sonos/tract"]
+tract-core = { path = "../../../third_party/tract/core" }
+tract-data = { path = "../../../third_party/tract/data" }
+tract-hir = { path = "../../../third_party/tract/hir" }
+tract-linalg = { path = "../../../third_party/tract/linalg" }
+tract-nnef = { path = "../../../third_party/tract/nnef" }
+tract-onnx = { path = "../../../third_party/tract/onnx" }
+tract-onnx-opl = { path = "../../../third_party/tract/onnx-opl" }
+tract-pulse = { path = "../../../third_party/tract/pulse" }
+tract-extra = { path = "../../../third_party/tract/extra" }
+tract-pulse-opl = { path = "../../../third_party/tract/pulse-opl" }
+tract-transformers = { path = "../../../third_party/tract/transformers" }

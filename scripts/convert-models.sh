@@ -61,7 +61,13 @@ run "$W/lp_small.onnx" "1,3,224,384"
 run "$W/lp_medium.onnx" "1,3,320,512"
 run "$W/lp_large.onnx" "1,3,400,640"
 run "$W/lp_xl.onnx" "1,3,768,1280"
-# RVM follows the camera and a downsample ratio. nnef-export's rvm: path fails
-# on both the fp32 and fp16 graphs: Concat cannot unify Val(1) with Sym(batch_size).
-# The runtime keeps the ONNX files. Do not commit a non-NNEF substitute for that failure.
+# RVM: one archive, H/W and downsample_ratio symbolic. The loader folds the ratio.
+run_rvm() {
+  local src="$1" dest="$2"
+  if [[ ! -f "$src" ]]; then echo "skip missing $src"; return 0; fi
+  echo "convert $src"
+  "$BIN" "$src" "$dest" "rvm:var" "320x180,640x360,1280x720,1920x1080" || echo "FAIL $src"
+}
+run_rvm "$W/rvm_mobilenetv3_fp16.onnx" "$W/rvm_mobilenetv3_fp16.nnef.tgz"
+run_rvm "$W/rvm_mobilenetv3_fp32.onnx" "$W/rvm_mobilenetv3_fp32.nnef.tgz"
 echo "done"

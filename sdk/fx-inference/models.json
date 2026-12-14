@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "_wasmNote": "sha256 of the served wasm files (pulsefx-core/load-wasm.mjs keys the fx-wasm Cache Storage entry by it and refuses a mismatch). pulsefx_video_bg.wasm is sdk/pulsefx-video/pkg (tract 0.23.12-pre 5e7bd47, recorded 2026-12-13T18:24:54.763Z). pulsefx_video_face.wasm is the Tract CPU wasm the face worker loads. Rebuilding either changes its hash: node scripts/write-build-records.mjs.",
+  "_wasmNote": "sha256 of the served wasm files (pulsefx-core/load-wasm.mjs keys the fx-wasm Cache Storage entry by it and refuses a mismatch). pulsefx_video_bg.wasm is sdk/pulsefx-video/pkg (tract 0.23.12-pre f370faa, recorded 2026-12-14T11:24:56.608Z). pulsefx_video_face.wasm is the Tract CPU wasm the face worker loads. Rebuilding either changes its hash: node scripts/write-build-records.mjs.",
   "wasm": {
-    "pulsefx_video_bg.wasm": {"sha256": "150ff91a043e2f24b5a11bca59c5571e1c3ef285b6205a1c49f6340262817d73", "bytes": 16762890},
-    "pulsefx_video_face.wasm": {"sha256": "e5bb7fdc349efa79ec321db29ea421ebd8d29f36f9f0140dd5df7f48cfd9a1b9", "bytes": 12816006}
+    "pulsefx_video_bg.wasm": {"sha256": "6f1ab9709059e0ad64203e9e838542a94476a19602144a324e7115ab033da4bd", "bytes": 16897484},
+    "pulsefx_video_face.wasm": {"sha256": "01f723d64a13689a792e7c8fceb2a88ae0f109fef3fe9845073d8ca3d7bcb9b6", "bytes": 12813481}
   },
   "models": [
     {
@@ -246,10 +246,10 @@
     {
       "id": "rvm",
       "name": "RVM MobileNetV3 fp16",
-      "file": "rvm_mobilenetv3_fp16.onnx",
-      "url": "../pulsefx-video/models/rvm_mobilenetv3_fp16.onnx",
-      "bytes": 7503609,
-      "sha256": "84c01698359a946d2167152f378d27e59eaebc86666190ffd9b5642aba7e4e98",
+      "file": "rvm_mobilenetv3_fp16.nnef.tgz",
+      "url": "../pulsefx-video/models/rvm_mobilenetv3_fp16.nnef.tgz",
+      "bytes": 6881548,
+      "sha256": "110fded975d3c95ff760caf93eb0c29769a8829955958f91de156caea62c9e8b",
       "source": "https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0.0/rvm_mobilenetv3_fp16.onnx",
       "inputMode": "camera",
       "input": "camera",
@@ -270,10 +270,10 @@
     {
       "id": "rvm-fp32",
       "name": "RVM MobileNetV3 fp32",
-      "file": "rvm_mobilenetv3_fp32.onnx",
-      "url": "https://huggingface.co/eafish/web-onnx/resolve/576473dca1b5792d8c30753b21325edc4063440b/rvm_mobilenetv3_fp32.onnx",
-      "bytes": 14975696,
-      "sha256": "88d4531297118f595bf2fd60f6f566aec2e559393802d1f436c380f0cbbd2828",
+      "file": "rvm_mobilenetv3_fp32.nnef.tgz",
+      "url": "../pulsefx-video/models/rvm_mobilenetv3_fp32.nnef.tgz",
+      "bytes": 13957770,
+      "sha256": "4422b24d3d292936e0c974596314c45c6045f8eb16cca2280afad7a619c8d98c",
       "source": "https://github.com/PeterL1n/RobustVideoMatting/releases/download/v1.0.0/rvm_mobilenetv3_fp32.onnx",
       "inputMode": "camera",
       "input": "camera",
