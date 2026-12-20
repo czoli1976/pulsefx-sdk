@@ -170,7 +170,7 @@ preview.srcObject = fx.stream;
 await fx.setAudio({model: 'gtcrn-16k'});
 ```
 
-`fx.setAudio(false)` disables the processor and leaves the wasm loaded. Passing `vad` throws. The voice gate is deferred from this candidate.
+`await fx.setAudio({model})` resolves when that model is active. `fx.setAudio(false)` disables the processor and leaves the wasm loaded. Passing `vad` throws. The voice gate is deferred from this candidate.
 
 ```js
 await fx.setProp('party-hat');
