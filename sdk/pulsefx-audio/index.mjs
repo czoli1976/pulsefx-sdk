@@ -51,6 +51,16 @@ export async function createAudioEffects(o = {}) {
   const jitterOpts = {...(o.jitter || {})}; if (o.bufferMs != null) jitterOpts.initial = Math.round(o.bufferMs * 48);
   const adaptive = o.adaptive !== false; let extraSamples = Math.round((o.extraDelayMs || 0) * 48);
   const readyP = new Promise((res, rej) => { ready = {res, rej}; });
+  let modelWait = null;
+  const abortError = message => Object.assign(new Error(message), {name: 'AbortError'});
+  function finishModelWait(error, detail) {
+    if (!modelWait) return;
+    const wait = modelWait;
+    modelWait = null;
+    clearTimeout(wait.timer);
+    if (error) wait.reject(error);
+    else wait.resolve(detail);
+  }
   worker.onmessage = e => {
     const m = e.data;
     if (m.type === 'ready') { ready.res(m); emit('ready', m); }
@@ -60,7 +70,14 @@ export async function createAudioEffects(o = {}) {
       if (api) emit('stats', api.getStats());
     }
     else if (m.type === 'event') emit(m.event.type, m.event);
-    else if (m.type === 'model') { if (!info) return; info.loaded = info.loaded || []; if (!info.loaded.includes(m.id)) info.loaded.push(m.id); emit('modelchange', m); }
+    else if (m.type === 'model') {
+      if (!info) return;
+      info.loaded = info.loaded || [];
+      if (m.id && !info.loaded.includes(m.id)) info.loaded.push(m.id);
+      info.model = m.id;
+      emit('modelchange', m);
+      if (modelWait && (m.requested ?? m.id) === modelWait.id) finishModelWait(null, m);
+    }
     else if (m.type === 'vadchange') { if (!info) return; info.vadEngine = m.id; emit('vadchange', m); }
     else if (m.type === 'loading') { worklet?.port.postMessage({type: 'hold', on: true}); emit('modelloading', m); }          // the load stalls the worker once: do not let it grow the jitter buffer
     else if (m.type === 'loaded') { setTimeout(() => worklet?.port.postMessage({type: 'hold', on: false}), 400); emit('modelloaded', m); }
@@ -73,9 +90,19 @@ export async function createAudioEffects(o = {}) {
     else if (m.type === 'execution') { if (info) info.execution = m; emit('execution', m); }
     else if (m.type === 'modelparams') { if (info) info.modelParams = m.params; emit('modelparams', m); }
     else if (m.type === 'vadparams') emit('vadparams', m);
-    else if (m.type === 'error') { worklet?.port.postMessage({type: 'hold', on: false}); emit('error', m); if (!stats) ready.rej(new Error(m.message)); }
+    else if (m.type === 'error') {
+      worklet?.port.postMessage({type: 'hold', on: false});
+      emit('error', m);
+      if (!stats) ready.rej(new Error(m.message));
+      if (modelWait) finishModelWait(new Error(m.message));
+    }
   };
-  worker.onerror = e => { emit('error', {message: e.message}); ready.rej(new Error(e.message || 'pulsefx-audio worker failed')); };
+  worker.onerror = e => {
+    const message = e.message || 'pulsefx-audio worker failed';
+    emit('error', {message});
+    ready.rej(new Error(message));
+    if (modelWait) finishModelWait(new Error(message));
+  };
   worker.postMessage({type: 'init', port: chan.port2, wasmUrl: String(new URL(o.wasmUrl, location.href)), weightsUrl: String(new URL(o.weightsUrl, location.href)),
     manifest, model, vadEngine, vad: {...(o.vad || {})}, settings, latencyMode: o.latency || 'model'}, [chan.port2]);
   try {
@@ -117,8 +144,20 @@ export async function createAudioEffects(o = {}) {
       api._track = nodes[2].stream.getAudioTracks()[0];
       return api._track;
     },
-    /** id of a type 'ns' model, or null / '' to drop the model (passthrough at the previous model's delay). */
-    setModel(id) { worker.postMessage({type: 'model', id: id || null}); },
+    /** id of a type 'ns' model, or null / '' to drop the model (passthrough at the previous model's delay).
+     *  Resolves when that model is active. Rejects if the load fails. A newer call rejects the previous one with AbortError. */
+    setModel(id) {
+      const next = id || null;
+      if (modelWait) finishModelWait(abortError('audio model switch superseded'));
+      const pending = new Promise((resolve, reject) => {
+        modelWait = {
+          id: next, resolve, reject,
+          timer: setTimeout(() => finishModelWait(new Error(`audio model ${next ?? 'none'} did not become active`)), 30000),
+        };
+      });
+      worker.postMessage({type: 'model', id: next});
+      return pending;
+    },
     /** Switch the voice-activity detector (type 'vad' entry of models.json). Gate thresholds restart from that engine's defaults. */
     /** Run a second VAD next to the gate engine, reporting its probability only (stats.vad.shadow). id = a type 'vad' model, or null to stop. */
     setVadShadow() { throw new Error('The voice gate is not in this release.'); },
@@ -175,6 +214,7 @@ export async function createAudioEffects(o = {}) {
     },
     _vad: {...VAD_DEFAULTS, ...(o.vad || {})}, _worklet: null,
     async dispose() {
+      finishModelWait(abortError('audio session stopped'));
       nodes.forEach(n => { try { n.disconnect(); } catch {} });
       worklet?.port.postMessage({type: 'stop'}); worker.postMessage({type: 'dispose'});
       setTimeout(() => worker.terminate(), 200);

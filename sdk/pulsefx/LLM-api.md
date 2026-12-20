@@ -18,7 +18,7 @@ Video starts only when one of these is set: `background`, `props`, `canvas`, `vi
 | `fx.video` | Live video session, or `null` until a video effect starts. |
 | `fx.audio` | Live audio session, or `null` until denoise starts. |
 | `fx.setBackground(next)` | `'blur'`, `'none'`, `null`, `{blur: {strength}}`, `{colour: '#1d3b34'}`, `{image}`, or `{video}`. |
-| `fx.setAudio(next)` | `'denoise'`, `false`, or `{model}`. `false` disables processing and leaves the wasm loaded. |
+| `fx.setAudio(next)` | `'denoise'`, `false`, or `{model}`. `false` disables processing and leaves the wasm loaded. A model switch resolves when that model is active, and rejects if the load fails. |
 | `fx.setModel(id)` | Switches the video model. The output track stays the same. The latest call wins. |
 | `fx.setProp(idOrSpec)` | Built-in prop id, or `pack.spec(id)`. |
 | `fx.setWeather({cloud, season, density, preview})` | Mood cloud and seasonal particles. Not a prop. See `LLM-props.md`. |
