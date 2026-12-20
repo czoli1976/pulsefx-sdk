@@ -140,7 +140,7 @@ Open [http://localhost:8735/samples/playground/](http://localhost:8735/samples/p
 
 The playground calls `PulseFX.create`. Converted Tract NNEF models are already in the tree. Wasm files are not stored in git. `scripts/build-wasm.sh` checks out Tract v0.23.12 and writes the release records.
 
-Until a public GitHub release exists, build the wasm locally. The planned repository is [github.com/czoli1976/pulsefx-sdk](https://github.com/czoli1976/pulsefx-sdk).
+
 
 ## Models and licences
 
