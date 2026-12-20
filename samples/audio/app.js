@@ -1,9 +1,8 @@
 import {PulseFX} from '/pulsefx/index.mjs';
+import {listAudioModels} from '/pulsefx-audio/index.mjs';
+import {AudioScope} from '/samples/playground/js/audio-scope.js';
 
 const $ = id => document.getElementById(id);
-const BANDS = 48;
-const F_MIN = 50;
-const F_MAX = 16000;
 
 const state = {
   mode: 'sample',
@@ -16,6 +15,10 @@ const state = {
   playNode: null,
   recorder: null,
   upload: null,
+  scope: null,
+  busy: false,
+  statsTimer: null,
+  lastStats: '',
 };
 
 const captureWorklet = `
@@ -34,9 +37,39 @@ function setStatus(text, error) {
   $('status').className = error ? 'err' : '';
 }
 
-function setMode(mode) {
+function selectedModel() {
+  return $('model').value || 'dfn3-48k';
+}
+
+function fillModels() {
+  const models = listAudioModels({type: 'ns', includeDisabled: false});
+  const select = $('model');
+  select.replaceChildren(...models.map(model => {
+    const option = new Option(`${model.label} (${model.id})`, model.id);
+    if (model.default) option.selected = true;
+    return option;
+  }));
+}
+
+function setBusy(on) {
+  state.busy = on;
+  $('processSample').disabled = on;
+  $('processUpload').disabled = on || !state.upload;
+  $('file').disabled = on;
+  $('sample').disabled = on;
+}
+
+async function setMode(mode) {
+  if (mode !== 'mic' && state.mic) {
+    await stopMic();
+    setStatus('microphone stopped');
+  }
   state.mode = mode;
-  for (const button of document.querySelectorAll('.tabs button')) button.classList.toggle('on', button.dataset.mode === mode);
+  for (const button of document.querySelectorAll('.tabs button')) {
+    const on = button.dataset.mode === mode;
+    button.classList.toggle('on', on);
+    button.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
   $('samplePanel').hidden = mode !== 'sample';
   $('uploadPanel').hidden = mode !== 'upload';
   $('micPanel').hidden = mode !== 'mic';
@@ -67,90 +100,89 @@ function mono(buffer) {
   return out;
 }
 
-function bandsFromPcm(pcm, sampleRate) {
-  const size = 2048;
-  const bins = new Float64Array(BANDS);
-  const counts = new Float64Array(BANDS);
-  const window = new Float32Array(size);
-  for (let i = 0; i < size; i++) window[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (size - 1));
-  const re = new Float32Array(size);
-  const im = new Float32Array(size);
-  const hop = size;
-  for (let off = 0; off + size <= pcm.length; off += hop) {
-    for (let i = 0; i < size; i++) { re[i] = pcm[off + i] * window[i]; im[i] = 0; }
-    fft(re, im);
-    for (let b = 1; b < size / 2; b++) {
-      const freq = b * sampleRate / size;
-      if (freq < F_MIN || freq > F_MAX) continue;
-      const band = Math.min(BANDS - 1, Math.floor(Math.log(freq / F_MIN) / Math.log(F_MAX / F_MIN) * BANDS));
-      const mag = Math.hypot(re[b], im[b]);
-      bins[band] += mag * mag;
-      counts[band] += 1;
+function scope() {
+  if (!state.scope) {
+    state.scope = new AudioScope($('scope'), {width: 720, height: 110});
+    for (const row of [...$('scope').querySelectorAll('.fxa-row')]) {
+      if (row.querySelector('.fxa-lab')?.textContent.startsWith('VAD')) row.remove();
     }
   }
-  return Float32Array.from(bins, (sum, i) => 20 * Math.log10(Math.sqrt(sum / Math.max(1, counts[i])) + 1e-8));
+  return state.scope;
 }
 
-function bandsFromAnalyser(analyser, sampleRate) {
-  const freq = new Float32Array(analyser.frequencyBinCount);
-  analyser.getFloatFrequencyData(freq);
-  const bins = new Float32Array(BANDS).fill(-120);
-  const counts = new Float32Array(BANDS);
-  for (let b = 1; b < freq.length; b++) {
-    const hz = b * sampleRate / analyser.fftSize;
-    if (hz < F_MIN || hz > F_MAX) continue;
-    const band = Math.min(BANDS - 1, Math.floor(Math.log(hz / F_MIN) / Math.log(F_MAX / F_MIN) * BANDS));
-    bins[band] = Math.max(bins[band], freq[b]);
-    counts[band] += 1;
-  }
-  return bins;
+function startScope(ctx, beforeNode, afterNode, delaySeconds) {
+  const view = scope();
+  view.stop();
+  view.attach(ctx, beforeNode, afterNode, delaySeconds);
+  view.start();
 }
 
-function fft(re, im) {
-  const n = re.length;
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
-  }
-  for (let len = 2; len <= n; len <<= 1) {
-    const ang = -2 * Math.PI / len;
-    const wlenRe = Math.cos(ang), wlenIm = Math.sin(ang);
-    for (let i = 0; i < n; i += len) {
-      let wr = 1, wi = 0;
-      for (let j = 0; j < len / 2; j++) {
-        const ur = re[i + j], ui = im[i + j];
-        const vr = re[i + j + len / 2] * wr - im[i + j + len / 2] * wi;
-        const vi = re[i + j + len / 2] * wi + im[i + j + len / 2] * wr;
-        re[i + j] = ur + vr; im[i + j] = ui + vi;
-        re[i + j + len / 2] = ur - vr; im[i + j + len / 2] = ui - vi;
-        const nextWr = wr * wlenRe - wi * wlenIm;
-        wi = wr * wlenIm + wi * wlenRe; wr = nextWr;
-      }
-    }
-  }
+function stopScope() {
+  state.scope?.stop();
+  state.scope?.detach();
 }
 
-function drawHistogram(canvas, bands, color) {
-  const g = canvas.getContext('2d');
-  const w = canvas.width, h = canvas.height;
-  g.fillStyle = '#0b0d12';
-  g.fillRect(0, 0, w, h);
-  if (!bands) return;
-  const lo = -90, hi = -10;
-  const bw = w / bands.length;
-  g.fillStyle = color;
-  for (let i = 0; i < bands.length; i++) {
-    const t = Math.max(0, Math.min(1, (bands[i] - lo) / (hi - lo)));
-    const bh = Math.max(1, t * (h - 16));
-    g.fillRect(i * bw + 1, h - bh - 8, Math.max(1, bw - 2), bh);
-  }
+function fmt(value, digits = 1) {
+  return Number.isFinite(value) ? value.toFixed(digits) : '—';
 }
 
-function drawPair(original, cleaned) {
-  drawHistogram($('histOriginal'), original, '#7aa2ff');
-  drawHistogram($('histClean'), cleaned, '#7fe0a8');
+function trio(stat) {
+  if (!stat) return '—';
+  return `${fmt(stat.median)} / ${fmt(stat.p95)} / ${fmt(stat.max)}`;
+}
+
+function activeFx() {
+  return state.mic?.fx || state.fx;
+}
+
+function holdDelay(fx) {
+  fx?.audio?.setAdaptiveBuffer?.(false);
+}
+
+function latencySamples(fx, sampleRate) {
+  return fx.audio?.latencySamples ?? Math.round((fx.getStats().audio?.latency?.totalMs ?? 40) * sampleRate / 1000);
+}
+
+function renderStats() {
+  const fx = activeFx();
+  if (!fx) {
+    $('stats').textContent = state.lastStats || 'stats: idle';
+    return;
+  }
+  const stats = fx.getStats();
+  const audio = stats.audio || {};
+  const model = audio.model || {};
+  const latency = audio.latency || {};
+  const worklet = audio.worklet || {};
+  const hop = model.hopMs;
+  const load = model.frameMs && hop ? 100 * model.frameMs.median / hop : null;
+  const heap = performance.memory?.usedJSHeapSize;
+  const lines = [
+    `model   ${stats.audioModel ?? model.id ?? '—'} · ${model.rate ? model.rate / 1000 + ' kHz' : '—'} · hop ${fmt(hop)} ms · ${audio.execution?.effective ?? '—'}`,
+    `clock   ${fmt(state.ctx?.currentTime, 2)} s`,
+    `latency ${fmt(latency.totalMs)} ms  (model ${fmt(latency.algorithmicMs)} + buffer ${fmt(latency.bufferMs)}${latency.buffer?.adaptive ? ', adaptive' : ', fixed'})`,
+    `cpu     frame ${trio(model.frameMs)} ms · tract ${trio(model.inferenceMs)} ms · ${fmt(load)}% of hop`,
+    `memory  wasm ${fmt((audio.memoryBytes || 0) / 1048576, 1)} MB${heap ? ` · js heap ${fmt(heap / 1048576, 1)} MB` : ''}`,
+    `levels  in ${fmt(audio.levels?.input?.rmsDb, 0)} / ${fmt(audio.levels?.input?.peakDb, 0)} dBFS · out ${fmt(audio.levels?.output?.rmsDb, 0)} / ${fmt(audio.levels?.output?.peakDb, 0)} dBFS`,
+    `hops    run ${model.framesRun ?? 0} · underruns ${worklet.underrunQuanta ?? 0} · late quanta ${latency.buffer?.lateQuanta ?? 0}`,
+    `        median / p95 / max, measured on this device`,
+  ];
+  state.lastStats = lines.join('\n');
+  $('stats').textContent = state.lastStats;
+}
+
+function startStats(fx) {
+  state.fx = fx;
+  renderStats();
+  if (!state.statsTimer) state.statsTimer = setInterval(renderStats, 500);
+}
+
+function stopStats() {
+  if (activeFx()) renderStats();
+  if (state.statsTimer) clearInterval(state.statsTimer);
+  state.statsTimer = null;
+  state.fx = null;
+  $('stats').textContent = state.lastStats || 'stats: idle';
 }
 
 function encodeWav(pcm, sampleRate) {
@@ -220,7 +252,6 @@ function playPcm(pcm, sampleRate) {
 function showResult(original, cleaned, sampleRate) {
   state.original = original;
   state.cleaned = cleaned;
-  drawPair(bandsFromPcm(original, sampleRate), bandsFromPcm(cleaned, sampleRate));
   $('transport').hidden = false;
   const link = $('download');
   if (link.href) URL.revokeObjectURL(link.href);
@@ -238,28 +269,62 @@ async function cleanBuffer(buffer) {
   source.buffer = playBuffer;
   const dest = ctx.createMediaStreamDestination();
   source.connect(dest);
-  const fx = await PulseFX.create(dest.stream, {audio: 'denoise', audioContext: ctx});
-  if (fx.video) throw new Error('audio-only create started a video session');
-  const capture = captureTrack(ctx, fx.stream.getAudioTracks()[0]);
-  const latency = fx.audio?.latencySamples ?? Math.round((fx.getStats().audio?.latency?.totalMs ?? 40) * buffer.sampleRate / 1000);
-  const ended = new Promise(resolve => { source.onended = resolve; });
-  source.start();
-  setStatus(`Cleaning ${ (pcm.length / buffer.sampleRate).toFixed(1) } s with ${fx.getStats().audioModel}…`);
-  await ended;
-  await new Promise(resolve => setTimeout(resolve, Math.ceil(latency / buffer.sampleRate * 1000) + 250));
-  const recorded = capture.stop();
-  await fx.destroy();
-  const start = Math.min(recorded.length, Math.max(0, latency));
-  const cleaned = recorded.slice(start, start + pcm.length);
-  if (cleaned.length < pcm.length * 0.9) throw new Error('cleaned recording was shorter than the input');
-  return {original: pcm, cleaned, sampleRate: buffer.sampleRate, model: 'dfn3-48k', latencyMs: latency / buffer.sampleRate * 1000};
+  let fx = null;
+  let capture = null;
+  let cleanedNode = null;
+  let pull = null;
+  try {
+    fx = await PulseFX.create(dest.stream, {audio: {model: selectedModel()}, audioContext: ctx});
+    if (fx.video) throw new Error('audio-only create started a video session');
+    holdDelay(fx);
+    startStats(fx);
+    capture = captureTrack(ctx, fx.stream.getAudioTracks()[0]);
+    const latency = latencySamples(fx, buffer.sampleRate);
+    cleanedNode = ctx.createMediaStreamSource(fx.stream);
+    pull = ctx.createGain();
+    pull.gain.value = 0;
+    cleanedNode.connect(pull);
+    pull.connect(ctx.destination);
+    startScope(ctx, source, cleanedNode, latency / buffer.sampleRate);
+    const ended = new Promise(resolve => { source.onended = resolve; });
+    source.start();
+    setStatus(`Cleaning ${ (pcm.length / buffer.sampleRate).toFixed(1) } s with ${fx.getStats().audioModel}…`);
+    await ended;
+    await new Promise(resolve => setTimeout(resolve, Math.ceil(latency / buffer.sampleRate * 1000) + 250));
+    const recorded = capture.stop();
+    capture = null;
+    stopScope();
+    cleanedNode.disconnect();
+    pull.disconnect();
+    cleanedNode = null;
+    pull = null;
+    const model = fx.getStats().audioModel;
+    renderStats();
+    stopStats();
+    await fx.destroy();
+    fx = null;
+    const start = Math.min(recorded.length, Math.max(0, latency));
+    const cleaned = recorded.slice(start, start + pcm.length);
+    if (cleaned.length < pcm.length * 0.9) throw new Error('cleaned recording was shorter than the input');
+    return {original: pcm, cleaned, sampleRate: buffer.sampleRate, model, latencyMs: latency / buffer.sampleRate * 1000};
+  } finally {
+    try { capture?.stop(); } catch {}
+    stopScope();
+    try { cleanedNode?.disconnect(); } catch {}
+    try { pull?.disconnect(); } catch {}
+    if (fx) {
+      try { await fx.destroy(); } catch {}
+    }
+    stopStats();
+  }
 }
 
-async function processBytes(bytes, label) {
-  $('processSample').disabled = true;
-  $('processUpload').disabled = true;
+async function runProcess(load) {
+  if (state.busy) return;
+  setBusy(true);
   stopPlayback();
   try {
+    const {bytes, label} = await load();
     const buffer = await decode(bytes);
     const result = await cleanBuffer(buffer);
     showResult(result.original, result.cleaned, result.sampleRate);
@@ -267,53 +332,47 @@ async function processBytes(bytes, label) {
   } catch (error) {
     setStatus(error.message || String(error), true);
   } finally {
-    $('processSample').disabled = false;
-    $('processUpload').disabled = !state.upload;
+    setBusy(false);
   }
 }
 
 async function startMic() {
   $('micStart').disabled = true;
+  let stream = null;
+  let fx = null;
   try {
     await stopMic();
     const ctx = await audioContext();
     await ensureCapture(ctx);
-    const stream = await navigator.mediaDevices.getUserMedia({
+    stream = await navigator.mediaDevices.getUserMedia({
       audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1},
       video: false,
     });
-    const fx = await PulseFX.create(stream, {audio: 'denoise', audioContext: ctx});
+    fx = await PulseFX.create(stream, {audio: {model: selectedModel()}, audioContext: ctx});
     if (fx.video) throw new Error('audio-only create started a video session');
+    holdDelay(fx);
     const input = ctx.createMediaStreamSource(stream);
     const output = ctx.createMediaStreamSource(fx.stream);
-    const inAnalyser = ctx.createAnalyser();
-    const outAnalyser = ctx.createAnalyser();
-    inAnalyser.fftSize = 2048;
-    outAnalyser.fftSize = 2048;
-    inAnalyser.smoothingTimeConstant = 0.4;
-    outAnalyser.smoothingTimeConstant = 0.4;
     const listen = ctx.createGain();
     listen.gain.value = $('listen').checked ? 1 : 0;
     const pull = ctx.createGain();
     pull.gain.value = 0;
-    input.connect(inAnalyser);
-    outAnalyser.connect(pull);
-    inAnalyser.connect(pull);
-    output.connect(outAnalyser);
     output.connect(listen);
-    pull.connect(ctx.destination);
+    output.connect(pull);
     listen.connect(ctx.destination);
-    state.mic = {stream, fx, input, output, inAnalyser, outAnalyser, listen, raf: 0};
-    const tick = () => {
-      if (!state.mic) return;
-      drawPair(bandsFromAnalyser(inAnalyser, ctx.sampleRate), bandsFromAnalyser(outAnalyser, ctx.sampleRate));
-      state.mic.raf = requestAnimationFrame(tick);
-    };
-    tick();
+    pull.connect(ctx.destination);
+    const latency = latencySamples(fx, ctx.sampleRate);
+    startScope(ctx, input, output, latency / ctx.sampleRate);
+    state.mic = {stream, fx, input, output, listen, pull};
+    stream = null;
+    fx = null;
+    startStats(state.mic.fx);
     $('micRecord').disabled = false;
     $('micStop').disabled = false;
-    setStatus(`microphone live\nmodel ${fx.getStats().audioModel}\nvideo null`);
+    setStatus(`microphone live\nmodel ${state.mic.fx.getStats().audioModel}\nvideo null`);
   } catch (error) {
+    stream?.getTracks().forEach(track => track.stop());
+    try { await fx?.destroy(); } catch {}
     await stopMic();
     setStatus(error.message || String(error), true);
   } finally {
@@ -324,53 +383,67 @@ async function startMic() {
 async function stopMic() {
   if (state.recorder) await stopRecord();
   if (!state.mic) return;
-  cancelAnimationFrame(state.mic.raf);
+  stopScope();
   state.mic.stream.getTracks().forEach(track => track.stop());
   await state.mic.fx.destroy();
   state.mic = null;
+  stopStats();
   $('micRecord').disabled = true;
   $('micStop').disabled = true;
+  $('micRecord').textContent = 'Record';
 }
 
 async function startRecord() {
   if (!state.mic || state.recorder) return;
   const ctx = state.ctx;
+  holdDelay(state.mic.fx);
   state.recorder = {
     original: captureTrack(ctx, state.mic.stream.getAudioTracks()[0]),
     cleaned: captureTrack(ctx, state.mic.fx.stream.getAudioTracks()[0]),
+    latency: latencySamples(state.mic.fx, ctx.sampleRate),
+    stopping: false,
   };
   $('micRecord').textContent = 'Stop recording';
   setStatus('recording microphone…');
 }
 
 async function stopRecord() {
-  if (!state.recorder) return;
-  const original = state.recorder.original.stop();
-  const cleaned = state.recorder.cleaned.stop();
+  if (!state.recorder || state.recorder.stopping) return;
+  const recorder = state.recorder;
+  recorder.stopping = true;
+  $('micRecord').disabled = true;
+  const original = recorder.original.stop();
+  const latency = recorder.latency;
+  const waitMs = Math.ceil(latency / state.ctx.sampleRate * 1000) + 40;
+  await new Promise(resolve => setTimeout(resolve, waitMs));
+  const cleaned = recorder.cleaned.stop();
   state.recorder = null;
   $('micRecord').textContent = 'Record';
-  const latency = state.mic?.fx.audio?.latencySamples ?? 0;
-  const aligned = cleaned.slice(Math.min(cleaned.length, latency));
+  $('micRecord').disabled = !state.mic;
+  const start = Math.min(cleaned.length, Math.max(0, latency));
+  const aligned = cleaned.slice(start, start + original.length);
   const length = Math.min(original.length, aligned.length);
   showResult(original.slice(0, length), aligned.slice(0, length), state.ctx.sampleRate);
-  setStatus(`recorded ${ (length / state.ctx.sampleRate).toFixed(1) } s\noriginal and cleaned histograms updated`);
+  setStatus(`recorded ${ (length / state.ctx.sampleRate).toFixed(1) } s`);
 }
 
-for (const button of document.querySelectorAll('.tabs button')) {
+for (const button of document.querySelectorAll('[data-mode]')) {
   button.addEventListener('click', () => setMode(button.dataset.mode));
 }
-$('processSample').addEventListener('click', async () => {
+$('processSample').addEventListener('click', () => runProcess(async () => {
   const path = $('sample').value;
-  const bytes = await (await fetch(path)).arrayBuffer();
-  await processBytes(bytes, path);
-});
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`sample fetch failed: HTTP ${response.status}`);
+  return {bytes: await response.arrayBuffer(), label: path};
+}));
 $('file').addEventListener('change', () => {
   state.upload = $('file').files[0] || null;
-  $('processUpload').disabled = !state.upload;
+  $('processUpload').disabled = state.busy || !state.upload;
 });
-$('processUpload').addEventListener('click', async () => {
-  if (!state.upload) return;
-  await processBytes(await state.upload.arrayBuffer(), state.upload.name);
+$('processUpload').addEventListener('click', () => {
+  const file = state.upload;
+  if (!file) return;
+  return runProcess(async () => ({bytes: await file.arrayBuffer(), label: file.name}));
 });
 $('micStart').addEventListener('click', startMic);
 $('micStop').addEventListener('click', async () => { await stopMic(); setStatus('microphone stopped'); });
@@ -379,19 +452,27 @@ $('listen').addEventListener('change', () => { if (state.mic) state.mic.listen.g
 $('playOriginal').addEventListener('click', () => { if (state.original) playPcm(state.original, state.ctx.sampleRate); });
 $('playClean').addEventListener('click', () => { if (state.cleaned) playPcm(state.cleaned, state.ctx.sampleRate); });
 $('stopPlay').addEventListener('click', stopPlayback);
+$('model').addEventListener('change', async () => {
+  if (!state.mic) return;
+  try {
+    await state.mic.fx.setAudio({model: selectedModel()});
+    holdDelay(state.mic.fx);
+    setStatus(`microphone live\nmodel ${state.mic.fx.getStats().audioModel}\nvideo null`);
+  } catch (error) {
+    setStatus(error.message || String(error), true);
+  }
+});
+fillModels();
+scope();
+renderStats();
 
 window.__audioSample = {
   state,
-  processBytes,
+  processBytes: (bytes, label) => runProcess(async () => ({bytes, label})),
   startMic,
   startRecord,
   stopRecord,
   stopMic,
-  canvasInk(id) {
-    const canvas = $(id);
-    const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
-    let ink = 0;
-    for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] > 40) ink++;
-    return ink;
-  },
+  scopeColumns() { return state.scope?.columns ?? 0; },
+  statsText() { return $('stats').textContent; },
 };

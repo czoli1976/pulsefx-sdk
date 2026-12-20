@@ -10,12 +10,16 @@
   <main>
     <p><a href="/samples/playground/">Playground</a></p>
     <h1>Audio only</h1>
-    <p>Clean a noisy file, or watch the microphone cleanup live. The page calls <code>PulseFX.create</code> with <code>audio: 'denoise'</code> and no video option, so it does not start WebGPU.</p>
+    <p>Clean a noisy file, or watch the microphone cleanup live. The page calls <code>PulseFX.create</code> with the selected noise-suppression model and no video option, so it does not start WebGPU.</p>
 
-    <div class="tabs" role="tablist">
-      <button type="button" data-mode="sample" class="on">Sample files</button>
-      <button type="button" data-mode="upload">Upload</button>
-      <button type="button" data-mode="mic">Microphone</button>
+    <label class="model">Noise suppression
+      <select id="model"></select>
+    </label>
+
+    <div class="tabs" role="group" aria-label="Audio mode">
+      <button type="button" data-mode="sample" class="on" aria-pressed="true">Sample files</button>
+      <button type="button" data-mode="upload" aria-pressed="false">Upload</button>
+      <button type="button" data-mode="mic" aria-pressed="false">Microphone</button>
     </div>
 
     <section id="samplePanel">
@@ -48,17 +52,9 @@
       <a id="download" hidden download="pulsefx-cleaned.wav">Download cleaned WAV</a>
     </div>
 
-    <div class="graphs">
-      <figure>
-        <figcaption>Original</figcaption>
-        <canvas id="histOriginal" width="640" height="180"></canvas>
-      </figure>
-      <figure>
-        <figcaption>Cleaned</figcaption>
-        <canvas id="histClean" width="640" height="180"></canvas>
-      </figure>
-    </div>
-    <p class="note">The graphs are frequency histograms: average energy in log-spaced bands from 50 Hz to 16 kHz. File cleanup runs in real time, then the cleaned recording is aligned to the model latency.</p>
+    <div id="scope"></div>
+    <p class="note">Spectrograms match the Playground: input before noise suppression, output after it, and the difference. File cleanup runs in real time, then the cleaned recording is aligned to the model latency.</p>
+    <pre id="stats">stats: idle</pre>
     <pre id="status">Choose a sample, upload a file, or start the microphone.</pre>
   </main>
   <script type="module" src="app.js"></script>
