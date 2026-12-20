@@ -48,7 +48,7 @@ Omitted fields: no background, no denoise, no prop, video model `'rvm'` (used on
 | `hold` | `boolean` | omitted. The video session then uses the model default. Hold is unsupported for RVM. |
 | `view` | `'final' \| 'composited' \| 'mask'` | omitted |
 | `motion` | `boolean` | omitted, which leaves motion off. `true` starts the video session. |
-| `harmonize` | `boolean` | omitted |
+| `harmonize` | `boolean` | omitted, which leaves colour correction off. `true` starts it. It applies to a colour or image background: the compositor shifts the person's chroma toward that background and keeps the original brightness. Live control is `fx.video.setHarmonize(enabled)`. |
 | `f16` | `boolean` | omitted |
 | `sharedDevice` | `boolean` | omitted |
 | `stallTimeoutMs` | `number` | omitted |
@@ -177,7 +177,7 @@ Built-in ids are the keys of `BUILTIN_PROPS` in `sdk/pulsefx-compositor/props.mj
 
 `status` is `'passthrough'` from session start until that first composite, then `'ready'`. During `'passthrough'`, `stream` shows the live camera unprocessed. It is `null` when no video session exists. The handle has no event target.
 
-`fx.video` is the live `createVideoEffects` object, or `null` until a video effect starts. `fx.audio` is the live `createAudioEffects` object, or `null` until denoise starts. Overlay, `setFaceModel`, and `setOptions` are on `fx.video`.
+`fx.video` is the live `createVideoEffects` object, or `null` until a video effect starts. `fx.audio` is the live `createAudioEffects` object, or `null` until denoise starts. Overlay, `setFaceModel`, `setOptions`, and `setHarmonize` are on `fx.video`. `setHarmonize(true)` turns colour correction on for a colour or image background.
 
 `setBackground`, `setAudio`, `setProp`, `setWeather`, `setModel`, `setEnabled`, and `destroy` behave as in `index.mjs`. `setWeather({cloud, season, density, preview})` starts the video session when needed and draws a mood cloud and seasonal particles. It is not a prop. `season` is `off`, `snow`, `autumn-leaves`, `cherry-blossom`, `summer`, or `auto`. `preview` is `live`, `idle`, `rain`, or `rainbow`. `density` is a number from 0 to 1. `setEnabled(false)` puts the original camera and microphone tracks back on `fx.stream`. `destroy` stops the video session and disposes audio. It does not stop the caller's camera or microphone tracks.
 

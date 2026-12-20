@@ -154,6 +154,8 @@ await fx.setBackground({video: bg});
 
 `setBackground` waits until `readyState >= 2`, with a 15000 ms timeout. `setBackground('none')` and `setBackground(null)` clear the background. If no prop is active, the original camera track returns to `fx.stream`.
 
+Colour correction is `harmonize`. `PulseFX.create(stream, {background: {colour: '#1d3b34'}, harmonize: true})` starts it. After the video session is running, `fx.video.setHarmonize(true)` turns it on. It applies to a colour or image background and shifts the person's colours toward that background.
+
 ## Denoise, props, stats, teardown
 
 ```js
