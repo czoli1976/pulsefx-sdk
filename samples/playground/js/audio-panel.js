@@ -361,12 +361,19 @@ function applyModelPick(id) {
     S.loadNote = null;
     if ($('fxaNs')) $('fxaNs').checked = false;
     S.fx?.setEnabled(false);
-    S.fx?.setModel(null);   // drop the leftover lane (and its 16k/8k resamplers); delay stays at the previous model's A
+    Promise.resolve(S.fx?.setModel(null)).catch(error => {   // drop the leftover lane (and its 16k/8k resamplers); delay stays at the previous model's A
+      if (error?.name !== 'AbortError') log.error(error.message || String(error));
+    });
   } else {
     beginLoadNote(id);
     if ($('fxaNs') && !$('fxaNs').checked) { $('fxaNs').checked = true; S.fx?.setEnabled(true); }
     else if (S.fx && S.last?.settings?.enabled === false) { if ($('fxaNs')) $('fxaNs').checked = true; S.fx.setEnabled(true); }
-    S.fx?.setModel(id);
+    Promise.resolve(S.fx?.setModel(id)).catch(error => {
+      if (error?.name === 'AbortError') return;
+      S.modelError = error.message || String(error);
+      S.modelErrorId = id;
+      modelInfo();
+    });
   }
   modelInfo(); modelControls(); execInfo();
 }

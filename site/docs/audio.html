@@ -47,7 +47,7 @@ const fx = await createAudioEffects({
   extraDelayMs: 0,                           // extra delay for A/V match; also setExtraDelayMs()
 });
 const out = await fx.process(micTrack);      // one input track per instance
-fx.setModel('gtcrn-16k');
+await fx.setModel('gtcrn-16k');
 fx.set({attenLimDb: 12});
 fx.setBypass(true);
 fx.getStats().audio;                         // model / levels / latency / worklet

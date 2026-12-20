@@ -67,7 +67,7 @@ const fx = await createAudioEffects({
   model: 'dfn3-48k',
 });
 const out = await fx.process(micTrack);
-fx.setModel('dtln-16k');
+await fx.setModel('dtln-16k');
 fx.getStats().audio;</code></pre>
 <p>The audio context <strong>must</strong> be 48&nbsp;kHz; the constructor throws otherwise. DeepFilterNet3 is the default suppressor. Suppression models are listed in the <a href="audio.html">audio API</a> and on the <a href="/samples/models/">Models</a> page.</p>
 
