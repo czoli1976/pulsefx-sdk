@@ -1,17 +1,15 @@
-# PulseFX SDK
+# PulseFX SDK 1.0.0-rc.1
 
 Browser video and audio effects. Tract is the only inference runtime.
+One MediaStream in, one processed MediaStream out.
 
-The page calls `PulseFX.create(stream, options)` and publishes `fx.stream`. Instructions for an LLM, including both opt-ins and how to write a prop pack: `sdk/pulsefx/LLM.md`.
+This file is the index. Open the guide for the task. Do not invent models, detectors, prop ids, or APIs.
 
-Models are declared in JSON and are not registered at runtime.
+## LLM files
 
-- Video models: `sdk/fx-inference/models.json`
-- Audio suppressors and voice detectors: `sdk/pulsefx-audio/models.json`
-- Prop packs: schema `fx-props/1`, described in `sdk/pulsefx/LLM.md`
+- [Start here](sdk/pulsefx/LLM.md): what the SDK is, how to run it, the first calls, and the hard rules.
+- [API](sdk/pulsefx/LLM-api.md): handle, video, audio, overlay, colour correction, stats, and teardown.
+- [Models](sdk/pulsefx/LLM-models.md): video ids, noise-suppression ids, face landmarkers, and catalogue rules.
+- [Props](sdk/pulsefx/LLM-props.md): built-in props, `fx-props/1` packs, and weather.
 
-Opt-in, off by default:
-
-- `cooperative` — workgroup cooperative matrices (`subgroups` and `chromium-experimental-subgroup-matrix`). Missing support falls back to the normal kernels.
-
-The voice gate is not in this release. Do not pass `vad`.
+Read [LLM.md](sdk/pulsefx/LLM.md) first. Then open only the file for the task.

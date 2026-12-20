@@ -21,7 +21,7 @@ trap 'rm -rf "$TMP"' EXIT
 echo "fetching $BASE/SHA256SUMS"
 if ! curl -fsSL "$BASE/SHA256SUMS" -o "$TMP/SHA256SUMS"; then
   echo "error: no release wasm at $BASE" >&2
-  echo "The public GitHub repository may not exist yet. Build locally with scripts/build-wasm.sh, or set PULSEFX_RELEASE_BASE." >&2
+  echo "Build locally with scripts/build-wasm.sh, or set PULSEFX_RELEASE_BASE." >&2
   exit 1
 fi
 

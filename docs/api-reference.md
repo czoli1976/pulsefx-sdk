@@ -2,7 +2,7 @@
 
 Draft for **1.0.0-rc.1**, read from `sdk/pulsefx/index.mjs`, `sdk/pulsefx/index.d.ts`, and the modules they call. This is a release candidate. Stable 1.0.0 is not tagged.
 
-PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can run in the browser: several noise-suppression models, and background blur and replacement, on one `MediaStream` in and one `MediaStream` out. Tract is the inference runtime. The wasm build is official Tract [v0.23.12](https://github.com/sonos/tract/releases/tag/v0.23.12), commit `0a2327ccc9747ff19729e57322647a4ad85d3044`. Device-loss rebind is in that release. `scripts/prepare-tract.sh` still applies the local symbolic Resize / pool-ceil patch. Nothing in this repository is pushed to `sonos/tract`. Ckristian Zoli holds the copyright on this SDK (`NOTICE`) and is a contributor to Tract. These notes do not name particular Tract pull requests.
+PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can run in the browser: several noise-suppression models, and background blur and replacement, on one `MediaStream` in and one `MediaStream` out. Tract is the inference runtime. The wasm build is official Tract [v0.23.12](https://github.com/sonos/tract/releases/tag/v0.23.12), commit `0a2327ccc9747ff19729e57322647a4ad85d3044`. Device-loss rebind is in that release. `scripts/prepare-tract.sh` still applies the local symbolic Resize / pool-ceil patch. Nothing in this repository is pushed to `sonos/tract`. [Ckristian Zoli](https://www.linkedin.com/in/ckristianzoli) holds the copyright on this SDK (`NOTICE`) and is a contributor to Tract. These notes do not name particular Tract pull requests.
 
 The audio, face, and video modules load Tract NNEF archives. `sdk/fx-inference/models.json` names a `.nnef.tgz` file for every video model, including MediaPipe, MODNet, Longpipe, and RVM. The ONNX or TFLite URL on each entry is provenance. The page loads the committed archive from `samples/playground/weights/`, served as `/pulsefx-video/models/`.
 
@@ -48,7 +48,7 @@ Omitted fields: no background, no denoise, no prop, video model `'rvm'` (used on
 | `hold` | `boolean` | omitted. The video session then uses the model default. Hold is unsupported for RVM. |
 | `view` | `'final' \| 'composited' \| 'mask'` | omitted |
 | `motion` | `boolean` | omitted, which leaves motion off. `true` starts the video session. |
-| `harmonize` | `boolean` | omitted |
+| `harmonize` | `boolean` | omitted, which leaves colour correction off. `true` starts it. It applies to a colour or image background: the compositor shifts the person's chroma toward that background and keeps the original brightness. Live control is `fx.video.setHarmonize(enabled)`. |
 | `f16` | `boolean` | omitted |
 | `sharedDevice` | `boolean` | omitted |
 | `stallTimeoutMs` | `number` | omitted |
@@ -177,9 +177,9 @@ Built-in ids are the keys of `BUILTIN_PROPS` in `sdk/pulsefx-compositor/props.mj
 
 `status` is `'passthrough'` from session start until that first composite, then `'ready'`. During `'passthrough'`, `stream` shows the live camera unprocessed. It is `null` when no video session exists. The handle has no event target.
 
-`fx.video` is the live `createVideoEffects` object, or `null` until a video effect starts. `fx.audio` is the live `createAudioEffects` object, or `null` until denoise starts. Overlay, `setFaceModel`, and `setOptions` are on `fx.video`.
+`fx.video` is the live `createVideoEffects` object, or `null` until a video effect starts. `fx.audio` is the live `createAudioEffects` object, or `null` until denoise starts. Overlay, `setFaceModel`, `setOptions`, and `setHarmonize` are on `fx.video`. `setHarmonize(true)` turns colour correction on for a colour or image background.
 
-`setBackground`, `setAudio`, `setProp`, `setWeather`, `setModel`, `setEnabled`, and `destroy` behave as in `index.mjs`. `setWeather({cloud, season, density, preview})` starts the video session when needed and draws a mood cloud and seasonal particles. It is not a prop. `season` is `off`, `snow`, `autumn-leaves`, `cherry-blossom`, `summer`, or `auto`. `preview` is `live`, `idle`, `rain`, or `rainbow`. `density` is a number from 0 to 1. `setEnabled(false)` puts the original camera and microphone tracks back on `fx.stream`. `destroy` stops the video session and disposes audio. It does not stop the caller's camera or microphone tracks.
+`setBackground`, `setAudio`, `setProp`, `setWeather`, `setModel`, `setEnabled`, and `destroy` behave as in `index.mjs`. `setAudio({model})` resolves when that noise-suppression model is active, and rejects if the model fails to load. A newer `setAudio` call rejects the previous one with `AbortError`. `destroy` rejects a model switch that is still loading. `setWeather({cloud, season, density, preview})` starts the video session when needed and draws a mood cloud and seasonal particles. It is not a prop. `season` is `off`, `snow`, `autumn-leaves`, `cherry-blossom`, `summer`, or `auto`. `preview` is `live`, `idle`, `rain`, or `rainbow`. `density` is a number from 0 to 1. `setEnabled(false)` puts the original camera and microphone tracks back on `fx.stream`. `destroy` stops the video session and disposes audio. It does not stop the caller's camera or microphone tracks.
 
 `setModel` loads the next model beside the current one. The previous model's picture stays on the output until the new model has composited its first masked frame, then the picture switches. The latest call wins. An earlier call rejects with `AbortError`.
 

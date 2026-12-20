@@ -5,6 +5,8 @@ Entries with a "member" field are extracted from the downloaded archive.
 The sha256 is of the extracted member, not the archive. The archive is
 downloaded once when several entries share the same URL.
 Already-present files that match size and sha256 are skipped.
+Entries with "generated": true are checked against the committed file.
+They have no url.
 
 An entry with "derive": "tf2onnx-1.17.0-opset17" is not a straight download.
 Its url is the upstream file named in the entry. scripts/derive_assets.py
@@ -39,7 +41,7 @@ def curl_to(url: str, dest: Path, ua: str):
         "--max-time", "300", "-A", ua, "-o", str(tmp), url,
     ]
     p = subprocess.run(cmd)
-    if p.returncode != 0:
+    if p.returncode != 0 or not tmp.exists():
         tmp.unlink(missing_ok=True)
         return None
     return tmp
@@ -102,7 +104,6 @@ def main() -> int:
 
     for i, item in enumerate(items, 1):
         rel = item["path"]
-        url = item["url"]
         exp_hash = item["sha256"].lower()
         exp_size = int(item["size"])
         member = item.get("member")
@@ -126,6 +127,7 @@ def main() -> int:
             skipped += 1
             ok += 1
             continue
+        url = item["url"]
         if dest.exists() and dest.stat().st_size == exp_size and sha256_file(dest).lower() == exp_hash:
             print("  skip  already present and hash matches", flush=True)
             skipped += 1

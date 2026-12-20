@@ -2,7 +2,7 @@
 
 Draft for PulseFX **1.0.0-rc.1**. The snippets call `PulseFX.create` as implemented in `sdk/pulsefx/index.mjs`. Types, stats, and errors are in [api-reference.md](api-reference.md).
 
-PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can run on the web today. Tract is the runtime. The wasm build is official Tract [v0.23.12](https://github.com/sonos/tract/releases/tag/v0.23.12), commit `0a2327ccc9747ff19729e57322647a4ad85d3044`. You can try several models for noise suppression, background blur, and background replacement on a camera `MediaStream`. Ckristian Zoli holds the copyright on this SDK (`NOTICE`) and is a contributor to Tract. This page does not attribute particular Tract pull requests.
+PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can run on the web today. Tract is the runtime. The wasm build is official Tract [v0.23.12](https://github.com/sonos/tract/releases/tag/v0.23.12), commit `0a2327ccc9747ff19729e57322647a4ad85d3044`. You can try several models for noise suppression, background blur, and background replacement on a camera `MediaStream`. [Ckristian Zoli](https://www.linkedin.com/in/ckristianzoli) holds the copyright on this SDK (`NOTICE`) and is a contributor to Tract. This page does not attribute particular Tract pull requests.
 
 `package.json` is `"private": true` and `"version": "1.0.0-rc.1"`. There is no npm install. Stable 1.0.0 is not tagged.
 
@@ -31,7 +31,7 @@ The wasm files are not stored in git. `scripts/fetch-release-wasm.sh` defaults t
 
 `https://github.com/czoli1976/pulsefx-sdk/releases/download/v1.0.0-rc.1`
 
-That URL is **available once the `v1.0.0-rc.1` release is published**. Until then the script exits and tells you to build locally or set `PULSEFX_RELEASE_BASE`.
+That URL is the published `v1.0.0-rc.1` release. The script checks `SHA256SUMS`. You can also build the wasm locally.
 
 ```sh
 ./scripts/build-wasm.sh
@@ -156,6 +156,8 @@ await fx.setBackground({video: bg});
 
 `setBackground` waits until `readyState >= 2`, with a 15000 ms timeout. `setBackground('none')` and `setBackground(null)` clear the background. If no prop is active, the original camera track returns to `fx.stream`.
 
+Colour correction is `harmonize`. `PulseFX.create(stream, {background: {colour: '#1d3b34'}, harmonize: true})` starts it. After the video session is running, `fx.video.setHarmonize(true)` turns it on. It applies to a colour or image background and shifts the person's colours toward that background.
+
 ## Denoise, props, stats, teardown
 
 ```js
@@ -170,7 +172,7 @@ preview.srcObject = fx.stream;
 await fx.setAudio({model: 'gtcrn-16k'});
 ```
 
-`fx.setAudio(false)` disables the processor and leaves the wasm loaded. Passing `vad` throws. The voice gate is deferred from this candidate.
+`await fx.setAudio({model})` resolves when that model is active. `fx.setAudio(false)` disables the processor and leaves the wasm loaded. Passing `vad` throws. The voice gate is deferred from this candidate.
 
 ```js
 await fx.setProp('party-hat');

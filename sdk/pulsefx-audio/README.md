@@ -9,7 +9,7 @@ const ctx = new AudioContext({sampleRate: 48000});
 const fx = await createAudioEffects({audioContext: ctx, wasmUrl: '/pulsefx-audio/pulsefx_audio.wasm', weightsUrl: '/samples/playground/weights/audio/',
   model: 'dfn3-48k'});          // getUserMedia stays page-side. DeepFilterNet3 is the default.
 const out = await fx.process(micTrack);                               // MediaStreamTrack in -> MediaStreamTrack out
-fx.setModel('gtcrn-16k'); fx.set({attenLimDb: 12}); fx.setBypass(true);
+await fx.setModel('gtcrn-16k'); fx.set({attenLimDb: 12}); fx.setBypass(true);
 fx.getStats().audio;   // model / levels / latency / worklet
 fx.models({type: 'ns'});
 fx.setModelParams({postFilterBeta: 0.02, attenLimDb: 18});          // the current model's own runtime controls (DeepFilterNet3)

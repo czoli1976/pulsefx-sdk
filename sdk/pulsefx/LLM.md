@@ -1,8 +1,42 @@
 # PulseFX for an LLM
 
-Read this before writing a call site or a prop. Do not invent models, detectors, or prop ids.
+Read this before writing a call site. Then open only the file for the task.
 
-## Call
+PulseFX 1.0.0-rc.1 is a browser SDK. One `MediaStream` goes in. One processed `MediaStream` comes out. The page keeps `getUserMedia`, WebRTC, and the call SDK. Tract is the only inference runtime. Video segmentation runs on Tract WebGPU. Face tracking runs on Tract wasm. Noise suppression runs on WASM. The wasm build is official Tract v0.23.12, commit `0a2327ccc9747ff19729e57322647a4ad85d3044`.
+
+There is no npm install. There is no voice gate in this release. Passing `vad` throws. There is no `addModel`.
+
+## Files
+
+| File | Read it when |
+| --- | --- |
+| `sdk/pulsefx/LLM.md` | Starting. What the SDK is, how to run it, and the first calls. |
+| `sdk/pulsefx/LLM-api.md` | Writing or changing a call site: handle, video, audio, overlay, stats, teardown. |
+| `sdk/pulsefx/LLM-models.md` | Choosing a model id, editing a catalogue, or checking a licence constraint. |
+| `sdk/pulsefx/LLM-props.md` | Adding a built-in prop, writing a prop pack, or drawing weather. |
+
+The short index is `llms.txt`.
+
+## Run it
+
+Wasm is not stored in git. The `v1.0.0-rc.1` wasm assets are on the GitHub release. Fetch them with `./scripts/fetch-release-wasm.sh`, or build locally:
+
+```sh
+./scripts/build-wasm.sh
+./run.sh
+```
+
+`./run.sh` serves `127.0.0.1:8735`. Open:
+
+- Playground: http://localhost:8735/samples/playground/
+- Audio-only sample: http://localhost:8735/samples/audio/
+- Docs: http://localhost:8735/site/
+
+A page must be loaded from that origin. `/pulsefx/index.mjs` does not resolve from `file://`. Converted Tract NNEF models are already in `samples/playground/weights/`.
+
+## Minimal calls
+
+Video and audio:
 
 ```js
 import {PulseFX} from '/pulsefx/index.mjs';
@@ -14,75 +48,23 @@ const fx = await PulseFX.create(stream, {
   model: 'rvm',
 });
 preview.srcObject = fx.stream;
+await fx.ready;
 ```
 
-`fx.stream` has the processed tracks. The input stream is left as the caller passed it.
-
-Defaults when a field is omitted: no background change, no denoise, no prop, video model `rvm` (used only once a video effect starts), cooperative matrices off. There is no voice gate in this release. Passing `vad` throws.
-
-## Opt-in
-
-`cooperative` stays off unless the caller sets it.
-
-| flag | off | on |
-| --- | --- | --- |
-| `cooperative` | Normal GPU kernels. | Workgroup cooperative matrices. Needs WebGPU `subgroups` and `chromium-experimental-subgroup-matrix`, 32-lane subgroups, and an 8×8 matrix whose input and result type match (`f32` or `f16`). If the adapter lacks that, the call does not throw and the normal kernels run. `getStats().cooperative` is `{requested, supported, active}`. |
-
-`subgroupMatrices: true` is the same flag as `cooperative: true`.
-
-## Models are JSON
-
-Do not add or remove a model at runtime. There is no `addModel`.
-
-The shipped catalogues list every model in this release. That set is a showcase of the SDK and of Tract inference on WebGPU and wasm. An application can edit the JSON and keep only the models it uses.
-
-- Video: `sdk/fx-inference/models.json`. `model` is an `id` or a family (`rvm`, `lp`, `mediapipe`). Exactly one entry has `"default": true` (`rvm`). `PulseFX.create` asks for `rvm` when `model` is omitted. Keep the `wasm` hashes.
-- Audio suppression: `sdk/pulsefx-audio/models.json`, entries with `"type": "ns"`. `audio: 'denoise'` uses the entry with `"default": true` (`dfn3-48k`, DeepFilterNet3). `audio: {model: '<id>'}` must be one of those ids. `audio: false` does not load `pulsefx_audio.wasm`. There is no voice-activity entry in this release. Keep `wasmSha256`.
-
-A video-only stream does not load `pulsefx_audio.wasm`. An audio-only stream does not load the video wasm. WebGPU is required only when a video effect starts (`PulseFX.support()` returns the reason, and `create` throws that string).
-
-## How to create a prop
-
-A prop is a folder with `props.json` (`schema` must be `fx-props/1`) and the files it names. Built-in ids (`party-hat`, `star-glasses`, `moustache`, `crown`, `glasses`, and the clown and angine ids) need no pack. Any other id is rejected.
-
-```json
-{
-  "schema": "fx-props/1",
-  "name": "example",
-  "version": "1.0.0",
-  "license": "CC0-1.0",
-  "props": [
-    {
-      "id": "halo",
-      "type": "sticker",
-      "file": "halo.png",
-      "anchor": "forehead",
-      "offset": {"x": 0, "y": -0.4},
-      "scale": 0.8,
-      "label": "Halo"
-    }
-  ]
-}
-```
-
-Rules the loader enforces:
-
-- `type`: `sticker`, `mesh`, or `facepaint`.
-- `anchor`: `forehead`, `eyes`, `nose`, `lip`, `chin`.
-- `file` is relative to the pack folder. A mesh file is a `.glb`. A sticker file is an image.
-- Sticker `offset` and `scale` are in face widths. Mesh `offset` is in canonical-face centimetres. `scale` is greater than 0 and at most 10.
-- `render` omitted means `image`. `flame` is a sticker. `fur` is a mesh. Do not invent other render names.
-- An entry that fails validation is listed on `pack.skipped` with `reason`. The rest of the pack still loads.
+Audio only. This does not start WebGPU or load the video wasm:
 
 ```js
-import {loadPropPack} from '/pulsefx-compositor/prop-pack.mjs';
-
-const pack = await loadPropPack('/props/example/props.json');
-await fx.setProp(pack.spec('halo'));
+const stream = await navigator.mediaDevices.getUserMedia({audio: true, video: false});
+const fx = await PulseFX.create(stream, {audio: {model: 'dfn3-48k'}});
 ```
 
-`pack.spec(id)` is the object `setProp` expects. Copy it if you change `scale`; the next `spec()` call is a fresh copy.
+`fx.stream` has the processed tracks. The input stream is left as the caller passed it. `PulseFX.create` takes a `MediaStream`, not a `MediaStreamTrack`.
 
-## Weather
+## Do not
 
-`fx.setWeather({cloud, season, density, preview})` draws a mood cloud and seasonal particles. It is not a prop and it is not a model. `season` is `off`, `snow`, `autumn-leaves`, `cherry-blossom`, `summer` or `auto` (the local month: June–August are summer). `preview` is `live`, `idle`, `rain` or `rainbow`. Expression uses the face landmarker already running. Do not add a detector for it.
+- Do not pass `vad`.
+- Do not invent a model id, prop id, landmarker name, or blend mode.
+- Do not call video APIs on `fx.video` before a video effect has started.
+- Do not open the SDK from `file://`.
+- Do not treat WebGL 2 as the live video path.
+- Do not stop the caller's camera or microphone tracks in `fx.destroy()`.

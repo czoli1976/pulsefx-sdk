@@ -69,6 +69,7 @@ export interface PulseFXHandle {
   /** 'passthrough' until the first masked composite, then 'ready', or 'error' if startup failed. Null when this stream has no video effect. */
   readonly status: 'passthrough' | 'ready' | 'error' | null;
   setBackground(next: PulseFXOptions['background']): Promise<void>;
+  /** Resolves when the requested noise-suppression model is active. Rejects if that model fails to load. */
   setAudio(next: PulseFXOptions['audio']): Promise<void>;
   setProp(next: PulseFXOptions['props']): Promise<void>;
   /** Mood cloud and seasonal particles. Starts the video session when it is not already running. */

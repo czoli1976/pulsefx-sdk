@@ -274,13 +274,21 @@ export async function create(stream, options = {}) {
         if (inputAudio) audioTrack = replaceTrack(out, audioTrack, inputAudio);
         return;
       }
-      plan.audio = audio;
-      if (!audioFx) await startAudio();
-      else {
-        audioFx.setEnabled(true);
-        audioFx.setModel(audio.model);
-        const processed = audioFx._track;
-        if (processed) audioTrack = replaceTrack(out, audioTrack, processed);
+      const previous = plan.audio;
+      try {
+        if (!audioFx) {
+          plan.audio = audio;
+          await startAudio();
+        } else {
+          audioFx.setEnabled(true);
+          await audioFx.setModel(audio.model);
+          plan.audio = audio;
+          const processed = audioFx._track;
+          if (processed) audioTrack = replaceTrack(out, audioTrack, processed);
+        }
+      } catch (error) {
+        if (error.name !== 'AbortError') plan.audio = previous;
+        throw error;
       }
     },
     async setProp(next) {
