@@ -2,6 +2,7 @@
 """Tiny static server for the PulseFX SDK prototype.
 - /samples/playground/...  -> this folder (the page, backgrounds incl. video, segmentation weights)
 - /samples/models/...      -> <checkout>/samples/models (standalone models page)
+- /samples/audio/...       -> <checkout>/samples/audio (audio-only denoise sample)
 - /FETCH.json           -> <checkout>/FETCH.json (asset pins; the models page reads this one file)
 - /site/...       -> <checkout>/site (local docs draft only; jailed to that folder)
 - /pulsefx-video, /pulsefx-core, /pulsefx-audio, /pulsefx-compositor, /fx-inference, /public
@@ -17,6 +18,7 @@ SDK = os.path.realpath(os.environ.get('FX_SDK_ROOT', os.path.join(os.path.dirnam
 ROOT = os.path.dirname(os.path.dirname(HERE))  # repo root (samples/playground -> samples -> root)
 SITE = os.path.realpath(os.path.join(ROOT, 'site'))  # local docs/demo draft; not published
 MODELS_PAGE = os.path.realpath(os.path.join(ROOT, 'samples', 'models'))
+AUDIO_PAGE = os.path.realpath(os.path.join(ROOT, 'samples', 'audio'))
 DENY = ('/samples/playground/weights/local-only', '/samples/playground/rust', '/samples/playground/test/node_modules')
 # URL prefixes this server will map. Anything else (repo docs, scripts, tests) is refused.
 ALLOWED = ('/samples', '/pulsefx', '/pulsefx-video', '/pulsefx-core', '/pulsefx-audio', '/pulsefx-compositor', '/fx-inference', '/public', '/site')
@@ -56,6 +58,8 @@ class H(http.server.SimpleHTTPRequestHandler):
             return _jail(HERE, os.path.join('weights', p[len('/pulsefx-video/models/'):]))
         if p == '/samples/models' or p.startswith('/samples/models/'):
             return _jail(MODELS_PAGE, p[len('/samples/models'):].lstrip('/'))
+        if p == '/samples/audio' or p.startswith('/samples/audio/'):
+            return _jail(AUDIO_PAGE, p[len('/samples/audio'):].lstrip('/'))
         if p == '/samples/playground' or p.startswith('/samples/playground/'):
             return _jail(HERE, p[len('/samples/playground'):].lstrip('/'))
         if p == '/site' or p.startswith('/site/'):

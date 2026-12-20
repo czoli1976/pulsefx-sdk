@@ -58,6 +58,8 @@ The default port is 8735. `./run.sh` sets `FX_SDK_ROOT` to `./sdk` and runs `sam
 
 http://localhost:8735/samples/playground/
 
+The audio-only sample is http://localhost:8735/samples/audio/ . It lists every noise-suppression model and calls `PulseFX.create` with that model and no video option. It can clean a sample file or an upload, show the Playground before-and-after spectrograms, and run the microphone live with recording.
+
 The server maps `/pulsefx/` into `sdk/pulsefx/`. A page has to be loaded from that origin. The import `/pulsefx/index.mjs` does not resolve from `file://`.
 
 ## Playground
