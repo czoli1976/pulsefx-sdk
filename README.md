@@ -127,7 +127,7 @@ PulseFX is built on [Sonos Tract](https://github.com/sonos/tract), the Rust neur
 - **Weights** ship as Tract NNEF archives in `samples/playground/weights/`.
 - **Pin:** official Tract **v0.23.12**, commit `0a2327ccc9747ff19729e57322647a4ad85d3044`.
 
-Ckristian Zoli holds the copyright on this SDK and is a contributor to Tract. This page does not attribute particular Tract pull requests.
+[Ckristian Zoli](https://www.linkedin.com/in/ckristianzoli) holds the copyright on this SDK and is a contributor to Tract. This page does not attribute particular Tract pull requests.
 
 ## Run the playground
 
