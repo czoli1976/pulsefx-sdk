@@ -1,7 +1,7 @@
 # PulseFX SDK 1.0.0-rc.1
 
-> Release candidate. Not stable 1.0.0. The planned public repository is
-> https://github.com/czoli1976/pulsefx-sdk (tag v1.0.0-rc.1). It is not created yet.
+> Release candidate. Not stable 1.0.0. The public repository is
+> https://github.com/czoli1976/pulsefx-sdk (tag v1.0.0-rc.1).
 > The Origin source repository stays ckristian-zoli/fx-sdk-playground.
 
 Browser track-in / track-out effects. Tract is the only inference runtime.

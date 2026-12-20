@@ -1,6 +1,6 @@
 # PulseFX 1.0.0-rc.1
 
-Draft notes for the release candidate on `main`. This is not a stable 1.0.0 tag. The planned public repository is `github.com/czoli1976/pulsefx-sdk`, tag `v1.0.0-rc.1`. That repository is not created yet. Publish steps are in `RELEASE-CHECKLIST.md`. Do not create the repository or the tag from this branch.
+Draft notes for the release candidate on `main`. This is not a stable 1.0.0 tag. The public repository is `github.com/czoli1976/pulsefx-sdk`, tag `v1.0.0-rc.1`. Publish steps are in `RELEASE-CHECKLIST.md`.
 
 PulseFX is proof of what [Sonos Tract](https://github.com/sonos/tract) can do on the web today, and a bench for noise suppression, background blur, and background replacement. Tract is the inference runtime. The wasm build is official Tract [v0.23.12](https://github.com/sonos/tract/releases/tag/v0.23.12), commit `0a2327ccc9747ff19729e57322647a4ad85d3044`. Device-loss rebind is in that release. `scripts/prepare-tract.sh` still applies the local symbolic Resize / pool-ceil patch. Ckristian Zoli is the copyright holder of this SDK (`NOTICE`, 2026) and a contributor to Tract. These notes do not claim specific Tract pull requests. Nothing in this repository is pushed to `sonos/tract`.
 
@@ -96,4 +96,4 @@ Download URL, **available once published**:
 ## TODOs
 
 1. The sample page is not the Mission control HUD. There is no "I am a nerd" switch on this tree (`docs/getting-started.md`).
-2. The public GitHub repository and the `v1.0.0-rc.1` release do not exist yet. The download URL is available once published.
+2. The `v1.0.0-rc.1` release is published from the tag. Until that release exists, the download URL is unavailable and wasm is built locally.

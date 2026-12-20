@@ -31,7 +31,7 @@ The wasm files are not stored in git. `scripts/fetch-release-wasm.sh` defaults t
 
 `https://github.com/czoli1976/pulsefx-sdk/releases/download/v1.0.0-rc.1`
 
-That URL is **available once published**. The repository is not created yet (`README.md`, `RELEASE-CHECKLIST.md`). Until then the script exits and tells you to build locally or set `PULSEFX_RELEASE_BASE`.
+That URL is **available once the `v1.0.0-rc.1` release is published**. Until then the script exits and tells you to build locally or set `PULSEFX_RELEASE_BASE`.
 
 ```sh
 ./scripts/build-wasm.sh
