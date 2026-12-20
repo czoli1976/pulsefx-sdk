@@ -1,7 +1,8 @@
 // pulsefx-audio test-page panel (page-side). Builds the Audio section in the side panel, the live before/after scope and
 // the Audio budget readout. Owns the source (sample clip or getUserMedia) and the monitor; pulsefx-audio gets a track in
 // and gives a track out. Self-contained: no edits to app.js; index.html only hosts #fxAudioSection and loads this file.
-import {createAudioEffects, loadAudioManifest, listAudioModels} from '/pulsefx-audio/index.mjs';
+import {PulseFX} from '/pulsefx/index.mjs';
+import {loadAudioManifest, listAudioModels} from '/pulsefx-audio/index.mjs';
 import {createLogger} from '/pulsefx-core/logger.mjs';
 import {AudioScope} from './audio-scope.js';
 import {AV_WINDOW, avSkew, matchExtraDelay} from '/pulsefx-core/av-sync.mjs';
@@ -466,13 +467,23 @@ async function start() {
   try {
     if (!reuse) {
       S.ctx = new AudioContext({sampleRate: 48000, latencyHint: 'interactive'});
-      S.fx = await createAudioEffects({audioContext: S.ctx, manifest: S.manifest, wasmUrl: WASM, weightsUrl: WEIGHTS, model: picked, onState: applySdkState,
-        settings: {enabled: $('fxaNs').checked, attenLimDb: +$('fxaLim').value}});
+      S.src = await makeInput($('fxaInput').value); S.inTrack = S.src.track; sampleInfo();
+      S.session = await PulseFX.create(new MediaStream([S.inTrack]), {
+        audio: picked ? {model: picked} : 'denoise',
+        audioContext: S.ctx,
+        audioWasmUrl: WASM,
+        weightsUrl: WEIGHTS,
+        onAudioState: applySdkState,
+        audioSettings: {enabled: $('fxaNs').checked, attenLimDb: +$('fxaLim').value},
+      });
+      S.fx = S.session.audio;
       applyStoredControls(); if ($('fxaExec').value) S.fx.setExecution($('fxaExec').value);
       wireFx();
     } else if (S.ctx.state !== 'running') await S.ctx.resume().catch(() => {});
-    S.src = await makeInput($('fxaInput').value); S.inTrack = S.src.track; sampleInfo();
-    S.outTrack = reuse ? await S.fx.replaceInput(S.inTrack) : await S.fx.process(S.inTrack);
+    if (reuse) {
+      S.src = await makeInput($('fxaInput').value); S.inTrack = S.src.track; sampleInfo();
+    }
+    S.outTrack = reuse ? await S.fx.replaceInput(S.inTrack) : S.fx._track;
     hookOutput();
     log.info(`running ${S.fx.info.model}, loaded ${S.fx.info.loaded.join(', ')}, init ${S.fx.info.initMs} ms, latency ${S.fx.getStats().audio.latency.totalMs.toFixed(1)} ms${reuse ? ' (reused)' : ''}`);
     { const mid = S.fx.info.model, ms = S.fx.info.loadMs?.[mid]; S.loadNote = mid ? (ms != null ? {id: mid, state: 'loaded', ms} : {id: mid, state: 'cached'}) : null;
@@ -486,7 +497,7 @@ async function stop(dispose) {
   try { S.monitor?.disconnect(); } catch {}
   try { S.outNode?.disconnect(); } catch {}
   try { S.inNode?.disconnect(); } catch {}
-  if (dispose) { await S.fx?.dispose(); if (S.ctx) await S.ctx.close().catch(() => {}); S.fx = null; S.ctx = null; }
+  if (dispose) { await S.session?.destroy(); if (S.ctx) await S.ctx.close().catch(() => {}); S.session = null; S.fx = null; S.ctx = null; }
   else if (S.ctx) await S.ctx.suspend().catch(() => {});
   Object.assign(S, {running: false, src: null, inTrack: null, outTrack: null, outNode: null, inNode: null, monitor: null, vadHist: [], shadowHist: [], last: null});
   $('fxaStart').textContent = 'Start audio'; $('fxaAB').disabled = true; $('fxaStats').textContent = 'audio: stopped'; $('fxaAV').textContent = 'A/V: audio stopped';

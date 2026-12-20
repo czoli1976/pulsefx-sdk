@@ -17,8 +17,8 @@ export { formatR, rvmNetworkSize } from '../fx-inference/models.mjs';
 export { inspectorView } from '../pulsefx-core/inspector.mjs';
 export { FrameRate } from '../pulsefx-core/frame-rate.mjs';
 
-const AUDIO_WASM = '/pulsefx-audio/pulsefx_audio.wasm';
-const AUDIO_WEIGHTS = '/samples/playground/weights/audio/';
+const AUDIO_WASM = new URL('../pulsefx-audio/pulsefx_audio.wasm', import.meta.url).href;
+const AUDIO_WEIGHTS = new URL('../../samples/playground/weights/audio/', import.meta.url).href;
 
 function familyOf(entry) {
   return entry.family ?? entry.id.split('-')[0];
@@ -61,7 +61,11 @@ function resolveBackground(background) {
   if (typeof background !== 'object') throw new TypeError('background must be "blur", "none", or an object');
   if (background.blur) {
     const blur = background.blur;
+    if (blur === 'low' || blur === 'high') return {mode: 'blur', blur};
     const strength = typeof blur === 'object' ? blur.strength : background.strength;
+    if (typeof blur === 'object' && (blur.level === 'low' || blur.level === 'high') && strength == null) {
+      return {mode: 'blur', blur: blur.level};
+    }
     return {mode: 'blur', blur: strength == null ? 'high' : 'custom', ...(strength == null ? {} : {strength})};
   }
   if (background.colour != null || background.color != null) return {mode: 'colour', colour: background.colour ?? background.color};
@@ -97,9 +101,24 @@ export function resolvePlan(options = {}) {
     ingest: options.ingest,
     tractKnobs: options.tractKnobs,
     logLevel: options.logLevel,
+    canvas: options.canvas,
+    onEvent: options.onEvent,
+    face: options.face,
+    refine: options.refine,
+    hold: options.hold,
+    view: options.view,
+    motion: options.motion,
+    harmonize: options.harmonize,
+    f16: options.f16,
+    sharedDevice: options.sharedDevice,
+    stallTimeoutMs: options.stallTimeoutMs,
+    switchable: options.switchable,
     audioWasmUrl: options.audioWasmUrl ?? AUDIO_WASM,
     weightsUrl: options.weightsUrl ?? AUDIO_WEIGHTS,
-    video: Boolean(background || prop),
+    audioContext: options.audioContext,
+    onAudioState: options.onAudioState,
+    audioSettings: options.audioSettings,
+    video: Boolean(background || prop || options.canvas || options.view || options.refine != null || options.hold != null || options.motion || options.face),
   };
 }
 
@@ -171,29 +190,50 @@ export async function create(stream, options = {}) {
     if (reason) throw new Error(reason);
     coop = await adapterCooperative(plan.cooperative);
     const {createVideoEffects} = await import('../pulsefx-video/video-effects.mjs');
-    const background = plan.background ?? {mode: 'blur', blur: 'high'};
+    // A prop with no background keeps the camera. Blur is not implied.
+    const background = plan.background ?? {mode: 'none'};
     videoFx = await createVideoEffects({
       track: inputVideo,
       model: plan.model,
-      background: background.image ? {mode: 'blur', blur: 'high'} : background,
+      background: background.image ? {mode: 'none'} : background,
       cooperative: coop.pass,
       ingest: plan.ingest,
       tractKnobs: plan.tractKnobs,
       logLevel: plan.logLevel,
+      canvas: plan.canvas,
+      onEvent: plan.onEvent,
+      face: plan.face,
+      refine: plan.refine,
+      hold: plan.hold,
+      view: plan.view,
+      motion: plan.motion,
+      harmonize: plan.harmonize,
+      f16: plan.f16,
+      sharedDevice: plan.sharedDevice,
+      stallTimeoutMs: plan.stallTimeoutMs,
+      switchable: plan.switchable,
     });
-    if (background.image) await videoFx.setBackground({mode: 'image', bitmap: background.image.bitmap ?? background.image});
-    if (plan.prop) await videoFx.setProp(plan.prop);
+    // The processed track is live immediately and carries the unprocessed camera until the first composite.
     videoTrack = replaceTrack(out, videoTrack, videoFx.track);
+    const report = (phase, error) => {
+      const message = error?.message || String(error);
+      plan.onEvent?.({type: 'error', phase, message});
+    };
+    if (background.image) videoFx.setBackground({mode: 'image', bitmap: background.image.bitmap ?? background.image}).catch(error => report('background', error));
+    if (plan.prop) videoFx.setProp(plan.prop).catch(error => report('prop', error));
     return videoFx;
   }
   async function startAudio() {
     if (audioFx || !plan.audio.enabled || !inputAudio) return audioFx;
     const {createAudioEffects} = await import('../pulsefx-audio/index.mjs');
     audioFx = await createAudioEffects({
+      audioContext: plan.audioContext,
       wasmUrl: plan.audioWasmUrl,
       weightsUrl: plan.weightsUrl,
       model: plan.audio.model,
       vad: {enabled: false},
+      onState: plan.onAudioState,
+      settings: plan.audioSettings,
     });
     audioTrack = replaceTrack(out, audioTrack, await audioFx.process(inputAudio));
     return audioFx;
@@ -205,12 +245,23 @@ export async function create(stream, options = {}) {
 
   const api = {
     stream: out,
+    get video() { return videoFx; },
+    get audio() { return audioFx; },
     get ready() { return videoFx?.ready ?? Promise.resolve(); },
     get status() { return videoFx?.status ?? null; },
     async setBackground(next) {
       const background = resolveBackground(next);
-      if (!background) return;
       plan.background = background;
+      if (!background) {
+        if (videoFx && !plan.prop) {
+          videoFx.stop?.();
+          videoFx = null;
+          videoTrack = replaceTrack(out, videoTrack, inputVideo);
+          return;
+        }
+        if (videoFx) await videoFx.setBackground({mode: 'none'});
+        return;
+      }
       if (!videoFx) await startVideo();
       if (background.image) await videoFx.setBackground({mode: 'image', bitmap: background.image.bitmap ?? background.image});
       else await videoFx.setBackground(background);
@@ -220,6 +271,7 @@ export async function create(stream, options = {}) {
       if (!audio.enabled) {
         audioFx?.setEnabled(false);
         plan.audio = audio;
+        if (inputAudio) audioTrack = replaceTrack(out, audioTrack, inputAudio);
         return;
       }
       plan.audio = audio;
@@ -227,14 +279,28 @@ export async function create(stream, options = {}) {
       else {
         audioFx.setEnabled(true);
         audioFx.setModel(audio.model);
+        const processed = audioFx._track;
+        if (processed) audioTrack = replaceTrack(out, audioTrack, processed);
       }
     },
     async setProp(next) {
       const prop = resolveProp(next);
       plan.prop = prop;
-      if (!prop) { if (videoFx) await videoFx.clearProp(); return; }
+      if (!prop) {
+        if (videoFx) await videoFx.clearProp();
+        if (videoFx && !plan.background) {
+          videoFx.stop?.();
+          videoFx = null;
+          videoTrack = replaceTrack(out, videoTrack, inputVideo);
+        }
+        return;
+      }
       if (!videoFx) await startVideo();
       await videoFx.setProp(prop);
+    },
+    async setWeather(next) {
+      if (!videoFx) await startVideo();
+      return videoFx.setWeather(next);
     },
     async setModel(model) {
       plan.model = assertVideoModel(model);
@@ -244,6 +310,10 @@ export async function create(stream, options = {}) {
     setEnabled(on) {
       enabled = Boolean(on);
       audioFx?.setEnabled(enabled);
+      if (inputAudio) {
+        const shownAudio = enabled && audioFx?._track ? audioFx._track : inputAudio;
+        audioTrack = replaceTrack(out, audioTrack, shownAudio);
+      }
       if (!videoFx) return;
       const processed = videoFx.track;
       const shown = enabled ? processed : inputVideo;

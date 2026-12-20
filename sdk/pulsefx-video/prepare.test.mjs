@@ -20,7 +20,8 @@ test('init downloads and warms up only when prepare does not already cover the c
   assert.match(worker, /import \{segmenterCovers\} from '\.\/prepare\.mjs'/);
   const prep = worker.slice(worker.indexOf('async function prepareSegmenter'), worker.indexOf('async function command'));
   assert.match(prep, /download\(m\)/);
-  assert.match(prep, /segmenter\.warm_up\(modelCanvas\)/);
+  assert.match(prep, /compileSegmenter\(segmenter, modelCanvas\)/);
+  assert.match(worker, /compile_pipelines/);
   const init = worker.slice(worker.indexOf("if (type === 'init')"), worker.indexOf("if (type === 'ratio')"));
   assert.match(init, /if \(!covered\) await prepareSegmenter/);
   assert.equal(init.includes('download('), false);

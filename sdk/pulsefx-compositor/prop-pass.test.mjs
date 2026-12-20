@@ -86,12 +86,12 @@ test('mesh props wait for the canonical mesh (anchors and occluder) before drawi
   pass.set({id: 'crown', glb: glb('crown')});
   pass.setHead(head);
   pass.encode(d.encoder(), {createView: () => ({})});
-  assert.deepEqual(d.log.passes[0].draws, ['props mesh opaque'], 'drawn, no occluder yet');
+  assert.deepEqual(d.log.passes[0].draws, ['props mesh opaque', 'props mesh opaque', 'props mesh opaque'], 'gold, ruby, and sapphire draw before the occluder');
   const writes = d.log.writes;
   pass.setCanonical(canonical);
   assert.ok(d.log.writes > writes, 'placement uniforms written once the canonical mesh arrives');
   pass.encode(d.encoder(), {createView: () => ({})});
-  assert.deepEqual(d.log.passes[1].draws, ['props face occluder', 'props mesh opaque']);
+  assert.deepEqual(d.log.passes[1].draws, ['props face occluder', 'props mesh opaque', 'props mesh opaque', 'props mesh opaque']);
 });
 
 test('multiply: face paint swaps pipeline without a re-upload; Angine back yarn uses the behind multiply pipeline', async () => {

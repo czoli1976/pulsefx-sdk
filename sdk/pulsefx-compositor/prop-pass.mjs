@@ -32,6 +32,7 @@ const stamp = new URL(import.meta.url).searchParams.get('stamp') || Date.now();
 const {normaliseProp, stickerPlacement, meshModel, projection, mat4Mul, mat4FromRt, canonicalAnchor, animationFrame, reactiveLevel, MAX_PROPS, MAX_STICKER_SIDE,
   facePaintTriangles, vertexNormals, facePaintVertices, behindEllipse, PAINT_VERTICES, springStep, springPoints, rotateAbout, swayStep} = await import(`./props.mjs?stamp=${stamp}`);
 const {FlamePass} = await import(`./flame-pass.mjs?stamp=${stamp}`);
+const {normaliseWeather, resolvedSeason, seasonCount, createSeasonParticles, stepSeason, cloudPlacement, createRain, stepRain, createSparkles, stepSparkles, createSplashes, mulberry32, stepMoodBlend, thunderFlash} = await import(`./weather.mjs?stamp=${stamp}`);
 const {parseGlb} = await import(`./glb.mjs?stamp=${stamp}`);
 const shader = name => fetch(new URL(`./shaders/${name}?stamp=${stamp}`, import.meta.url)).then(r => { if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`); return r.text(); });
 const DEPTH = 'depth24plus';
@@ -101,6 +102,10 @@ export class PropPass {
     this.clock0 = performance.now();
     this.flame = null; this.flameError = null; this.flameBuild = null;   // FlamePass, built on the first flame prop
     this.level = 0; this.levelUpdates = 0;                                // live audio level (set({level}))
+    // Mood cloud and seasonal particles. Not props: they do not take a MAX_PROPS slot. The pass builds on first use.
+    this.weatherSpec = null; this.weatherPass = null; this.weatherError = null; this.weatherBuild = null;
+    this.seasonParts = null; this.rainParts = null; this.sparkleParts = null; this.splashes = null; this.weatherT = null;
+    this.moodShown = 0;
     // Behind the person: one uniform (the head ellipse, shared by every 'behind' prop) and a bind group per mask texture.
     this.behindUniform = device.createBuffer({size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST});
     this.behindBinds = new WeakMap();
@@ -144,6 +149,7 @@ export class PropPass {
   /** {id, type, bitmap (sticker) | glb (ArrayBuffer, mesh), ...options}. Without a bitmap/glb it patches the options. */
   set({bitmap, glb, ...rest}) {
     if (rest.id === undefined && 'level' in rest) return this.setLevel(rest.level);
+    if (rest.id === undefined && rest.weather !== undefined) return this.setWeather(rest.weather);
     const t0 = performance.now(), prev = this.props.get(rest.id);
     const opts = normaliseProp(rest, prev?.opts);
     if (!prev && this.props.size >= MAX_PROPS) throw new RangeError(`at most ${MAX_PROPS} props at once`);
@@ -233,6 +239,26 @@ export class PropPass {
     this.level = Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
     this.levelUpdates++;
     return {level: this.level};
+  }
+
+  /** Mood cloud and seasonal particles. Not a prop: `this.props` is unchanged, so MAX_PROPS still applies only to props. */
+  setWeather(spec) {
+    this.weatherSpec = normaliseWeather(spec, this.weatherSpec);
+    this.seasonParts = null; this.rainParts = null; this.sparkleParts = null; this.splashes = null; this.moodShown = 0;
+    const active = this.weatherSpec.cloud || this.weatherSpec.season !== 'off';
+    if (active && !this.weatherPass && !this.weatherError) {
+      return (this.weatherBuild ??= import(`./weather-pass.mjs?stamp=${stamp}`).then(m => m.WeatherPass.create(this.device, this.format ?? 'bgra8unorm'))
+        .then(pass => { this.weatherPass = pass; }, error => { this.weatherError = error?.message || String(error); })
+        .finally(() => { this.weatherBuild = null; })).then(() => this.weatherState());
+    }
+    return this.weatherState();
+  }
+
+  weatherState() {
+    const spec = this.weatherSpec;
+    if (!spec) return null;
+    return {cloud: spec.cloud, season: spec.season, density: spec.density, preview: spec.preview,
+      render: this.weatherPass ? 'shader' : this.weatherError ? 'error' : 'building', error: this.weatherError};
   }
 
   release(entry) {
@@ -367,9 +393,18 @@ export class PropPass {
   encode(encoder, target, mask) {
     const visible = [...this.props.values()].filter(e => e.opts.enabled && (e.bind || e.parts));
     const flameState = this.flameState();
-    if (!this.enabled || !visible.length) return {enabled: this.enabled, count: visible.length, drawCalls: 0, encodeMs: 0, tracked: Boolean(this.head), flame: flameState, sways: null, load: this.load};
-    if (!this.head) return {enabled: true, count: visible.length, drawCalls: 0, encodeMs: 0, tracked: false, flame: flameState, sways: null, load: this.load};
+    const weatherOn = Boolean(this.weatherSpec && (this.weatherSpec.cloud || this.weatherSpec.season !== 'off'));
+    if (!this.enabled || (!visible.length && !weatherOn)) return {enabled: this.enabled, count: visible.length, drawCalls: 0, encodeMs: 0, tracked: Boolean(this.head), flame: flameState, sways: null, load: this.load, weather: this.weatherState()};
     const started = performance.now(), seconds = (started - this.clock0) / 1000;
+    const weatherDt = this.weatherT == null ? 0 : Math.min(0.1, Math.max(0, seconds - this.weatherT));
+    this.weatherT = seconds;
+    const weather = this.encodeWeather(encoder, target, mask, weatherDt, 'behind');
+    if (!this.head || !visible.length) {
+      const front = this.head ? this.encodeWeather(encoder, target, mask, weatherDt, 'front') : null;
+      const draws = (weather?.draws ?? 0) + (front?.draws ?? 0);
+      return {enabled: true, count: visible.length, drawCalls: draws, encodeMs: performance.now() - started, tracked: Boolean(this.head), flame: flameState, sways: null, load: this.load,
+        weather: {...(weather ?? {}), ...(front ?? {}), draws}};
+    }
     visible.sort((a, b) => (a.kind === b.kind ? a.opts.order - b.opts.order : a.kind === 'mesh' ? -1 : 1));
     // One flame per frame (one FlamePass uniform): the first visible flame prop uses the shader; any other flame prop draws its sheet.
     const flameProp = this.flame ? visible.find(e => e.opts.render === 'flame') : null;
@@ -431,8 +466,66 @@ export class PropPass {
       const fp = flameProp ?? visible.find(e => e.opts.render === 'flame');
       if (fp) flame = {...flame, audio: Boolean(fp.opts.audioReactive?.enabled), level: Math.round(reactiveLevel(fp.opts.audioReactive, this.level) * 1000) / 1000};
     }
+    const front = this.encodeWeather(encoder, target, mask, weatherDt, 'front');
+    draws += (weather?.draws ?? 0) + (front?.draws ?? 0);
     return {enabled: true, count: visible.length, drawCalls: draws, encodeMs: performance.now() - started, tracked: true, flame,
-      paint: paints.length ? {triangles: this.paint.triangles} : null, fur, springs, sways, load: this.load, behind: behindBind ? {mask: Boolean(mask), ellipse: this.behindPlace ?? null} : null};
+      paint: paints.length ? {triangles: this.paint.triangles} : null, fur, springs, sways, load: this.load, behind: behindBind ? {mask: Boolean(mask), ellipse: this.behindPlace ?? null} : null,
+      weather: weather || front ? {...(weather ?? {}), ...(front ?? {}), draws: (weather?.draws ?? 0) + (front?.draws ?? 0)} : this.weatherState()};
+  }
+
+  /** phase 'behind' is the seasonal field (needs the person mask). phase 'front' is the cloud, rain and sparkles. */
+  encodeWeather(encoder, target, mask, dt, phase) {
+    const spec = this.weatherSpec;
+    const pass = this.weatherPass;
+    if (!spec || !pass) return null;
+    const mode = resolvedSeason(spec.season, new Date());
+    let draws = 0;
+    const out = {season: mode, density: spec.density, mask: Boolean(mask)};
+    if (phase === 'behind' && mode !== 'off') {
+      const count = seasonCount(spec.density);
+      if (!this.seasonParts || this.seasonParts.count !== count) this.seasonParts = createSeasonParticles(count, target.width, target.height, mulberry32(1));
+      stepSeason(this.seasonParts, dt, target.width, target.height, mode);
+      const drawn = pass.encodeSeason(encoder, target, mask, this.seasonParts.data, count, mode);
+      if (drawn.drawn) draws++;
+      out.particles = count;
+      out.seasonDrawn = drawn.drawn;
+    }
+    if (phase === 'front' && spec.cloud && this.head?.frame) {
+      const place = cloudPlacement(this.head.frame);
+      const mood = this.head.mood === 'rain' || this.head.mood === 'rainbow' ? this.head.mood : 'idle';
+      this.moodShown = stepMoodBlend(this.moodShown, mood, dt);
+      const flash = thunderFlash(this.weatherT ?? 0, this.moodShown > 0.45 && this.moodShown < 1.55);
+      const cloud = pass.encodeCloud(encoder, target, place, this.moodShown, 1, this.weatherT ?? 0, flash);
+      if (cloud.drawn) draws++;
+      out.mood = mood;
+      out.moodShown = this.moodShown;
+      out.flash = flash;
+      out.cloudDrawn = cloud.drawn;
+      const raining = this.moodShown > 0.35 && this.moodShown < 1.65;
+      const smiling = this.moodShown > 1.15;
+      if (raining && place) {
+        if (!this.rainParts) this.rainParts = createRain(this.head.frame, place, mulberry32(2));
+        if (!this.splashes) this.splashes = createSplashes();
+        stepRain(this.rainParts, dt, this.head.frame, place, this.splashes);
+        const rain = pass.encodeFront(encoder, target, this.rainParts.data, this.rainParts.count, 'rain');
+        if (rain.drawn) draws++;
+        const live = this.splashes.count;
+        if (live) {
+          const splash = pass.encodeFront(encoder, target, this.splashes.data, live, 'splash');
+          if (splash.drawn) draws++;
+        }
+        out.rain = this.rainParts.count;
+      } else { this.rainParts = null; this.splashes = null; }
+      if (smiling && place) {
+        if (!this.sparkleParts) this.sparkleParts = createSparkles(this.head.frame, place, mulberry32(3));
+        stepSparkles(this.sparkleParts, dt, this.head.frame, place);
+        const spark = pass.encodeFront(encoder, target, this.sparkleParts.data, this.sparkleParts.count, 'sparkle');
+        if (spark.drawn) draws++;
+        out.sparkles = this.sparkleParts.count;
+      } else this.sparkleParts = null;
+    }
+    out.draws = draws;
+    return out;
   }
 
   /** Group 1 of the 'behind' pipeline for this frame's person mask (cached per texture). Without a mask (none composited

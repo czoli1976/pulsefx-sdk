@@ -97,7 +97,8 @@ export async function createAudioEffects(o = {}) {
       const dest = ctx.createMediaStreamDestination();
       src.connect(worklet).connect(dest); nodes = [src, worklet, dest];
       if (ctx.state !== 'running') await ctx.resume().catch(() => {});
-      return dest.stream.getAudioTracks()[0];
+      api._track = dest.stream.getAudioTracks()[0];
+      return api._track;
     },
     /** Swap the input track without rebuilding the worker or the compiled model. */
     async replaceInput(track) {
@@ -108,7 +109,8 @@ export async function createAudioEffects(o = {}) {
       nodes[0] = src;
       if (ctx.state !== 'running') await ctx.resume().catch(() => {});
       onState({state: 'live', id: info.model || null});
-      return nodes[2].stream.getAudioTracks()[0];
+      api._track = nodes[2].stream.getAudioTracks()[0];
+      return api._track;
     },
     /** id of a type 'ns' model, or null / '' to drop the model (passthrough at the previous model's delay). */
     setModel(id) { worker.postMessage({type: 'model', id: id || null}); },
@@ -119,21 +121,24 @@ export async function createAudioEffects(o = {}) {
      *  Choosing an engine also loads that entry's gate defaults (gateMode fixed | adaptive, thresholds, hangover). */
     setVad() { throw new Error('The voice gate is not in this release.'); },
     setVadEngine() { throw new Error('The voice gate is not in this release.'); },
-    set(opts) { if (opts.vad) Object.assign(api._vad, opts.vad); Object.assign(settings, opts); worker.postMessage({type: 'set', opts}); },
+    set(opts) {
+      if (opts?.vad) throw new Error('The voice gate is not in this release.');
+      Object.assign(settings, opts);
+      worker.postMessage({type: 'set', opts});
+    },
     setEnabled(on) { api.set({enabled: !!on}); },
     /** The current suppression model's own runtime controls (listAudioModels() `controls` with target 'model'), e.g. DeepFilterNet3
      *  {attenLimDb, postFilterBeta, minDbThresh, maxDbErbThresh, maxDbDfThresh}. Live; the 'modelparams' event returns the values in force. */
     setModelParams(params) { worker.postMessage({type: 'model-params', params: {...params}}); },
     /** The VAD detector's own live parameters (controls with target 'detector'), e.g. Energy VAD {onDb, offDb, absFloorDb, onsetMs, fallMs, riseMs}. */
-    setVadParams(params) { worker.postMessage({type: 'vad-params', params: {...params}}); },
+    setVadParams() { throw new Error('The voice gate is not in this release.'); },
     /** One control from listAudioModels() `controls`, by its path: 'vad.hangoverMs', 'vad.adaptive.riseMs', 'detector.onDb', 'model.postFilterBeta'. */
     setControl(path, value) {
       const [target, ...rest] = String(path).split('.'); const key = rest.join('.');
       if (!CONTROL_TARGETS.includes(target) || !key) throw new TypeError(`setControl: path must start with ${CONTROL_TARGETS.join(' | ')}.`);
       const nest = (keys, v) => keys.length === 1 ? {[keys[0]]: v} : {[keys[0]]: nest(keys.slice(1), v)};
-      if (target === 'vad') api.set({vad: nest(key.split('.'), value)});
-      else if (target === 'detector') api.setVadParams({[key]: value});
-      else api.setModelParams({[key]: value});
+      if (target === 'vad' || target === 'detector') throw new Error('The voice gate is not in this release.');
+      api.setModelParams({[key]: value});
     },
     /** Where the current model's inference runs: 'worklet' | 'worker' | 'auto', or null to go back to its models.json `execution`. The 'execution'
      *  event and getStats().audio.execution report the outcome (requested, effective, phase, reason, fallbacks). */

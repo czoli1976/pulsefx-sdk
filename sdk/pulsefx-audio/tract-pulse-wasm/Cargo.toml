@@ -20,15 +20,15 @@ default = ["c-exports"]
 c-exports = []
 
 [dependencies]
-# sonos/tract main f370faa13ba10cf586b66b51e437ff72de4a8388 (12 Dec 2026).
+# sonos/tract v0.23.12 0a2327ccc9747ff19729e57322647a4ad85d3044 (18 Dec 2026).
 # vendor/tract/f370faa-symbolic-resize-ceil.patch is applied by scripts/prepare-tract.sh
-# and selected by the [patch] below. GPU rebind 5e7bd47d95a8801ee8980b65453e83b9cc77a936
-# is the same base plus sonos/tract#3831. Nothing is pushed.
+# and selected by the [patch] below. Device-loss rebind is already in v0.23.12.
+# Nothing is pushed.
 # NNEF only, CPU only. default-features = false. flate2 reads the .nnef.tgz archive.
 # No ONNX parser, no protobuf, no wgpu, no Metal, no CUDA.
-tract-nnef = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388", default-features = false, features = ["flate2"] }
-tract-core = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388", default-features = false }
-tract-pulse = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388", default-features = false }
+tract-nnef = { git = "https://github.com/sonos/tract", rev = "0a2327ccc9747ff19729e57322647a4ad85d3044", default-features = false, features = ["flate2"] }
+tract-core = { git = "https://github.com/sonos/tract", rev = "0a2327ccc9747ff19729e57322647a4ad85d3044", default-features = false }
+tract-pulse = { git = "https://github.com/sonos/tract", rev = "0a2327ccc9747ff19729e57322647a4ad85d3044", default-features = false }
 
 [profile.release]
 opt-level = 3

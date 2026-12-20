@@ -1,17 +1,19 @@
 {
   "schema": 1,
-  "_wasmNote": "sha256 of the served wasm files (pulsefx-core/load-wasm.mjs keys the fx-wasm Cache Storage entry by it and refuses a mismatch). pulsefx_video_bg.wasm is sdk/pulsefx-video/pkg (tract 0.23.12-pre f370faa, recorded 2026-12-14T11:24:56.608Z). pulsefx_video_face.wasm is the Tract CPU wasm the face worker loads. Rebuilding either changes its hash: node scripts/write-build-records.mjs.",
+  "_wasmNote": "sha256 of the served wasm files (pulsefx-core/load-wasm.mjs keys the fx-wasm Cache Storage entry by it and refuses a mismatch). pulsefx_video_bg.wasm is sdk/pulsefx-video/pkg (tract =0.23.12 0a2327c, recorded 2026-12-19T21:44:20.372Z). pulsefx_video_face.wasm is the Tract CPU wasm the face worker loads. Rebuilding either changes its hash: node scripts/write-build-records.mjs.",
   "wasm": {
-    "pulsefx_video_bg.wasm": {"sha256": "6f1ab9709059e0ad64203e9e838542a94476a19602144a324e7115ab033da4bd", "bytes": 16897484},
-    "pulsefx_video_face.wasm": {"sha256": "01f723d64a13689a792e7c8fceb2a88ae0f109fef3fe9845073d8ca3d7bcb9b6", "bytes": 12813481}
+    "pulsefx_video_bg.wasm": {"sha256": "aaa351c3b6c00be0e1e356952c6cda265432c892c633bf1469b6d0e3f8c1d6d1", "bytes": 17080346},
+    "pulsefx_video_face.wasm": {"sha256": "4ba8a703dde3cd6c8e8fc5a9f39570a1f13d2eefcf96bd24d2e117632691f694", "bytes": 12893242}
   },
   "models": [
     {
       "id": "mediapipe",
       "name": "MediaPipe 256 × 256",
-      "file": "mediapipe_selfie_segmentation.onnx",
-      "url": "https://huggingface.co/onnx-community/mediapipe_selfie_segmentation/resolve/be49485c8e027524be38591817fc5cd31bd9d00e/onnx/model.onnx",
-      "bytes": 462352,
+      "file": "mediapipe_selfie_256.nnef.tgz",
+      "url": "../pulsefx-video/models/mediapipe_selfie_256.nnef.tgz",
+      "bytes": 276022,
+      "sha256": "c3fd01e3eab474e0f18d7cb6914f50f1b597683352bd9737ca34a99f3ece1eb2",
+      "source": "https://huggingface.co/onnx-community/mediapipe_selfie_segmentation/resolve/be49485c8e027524be38591817fc5cd31bd9d00e/onnx/model.onnx",
       "inputMode": "fixed",
       "input": {"width": 256, "height": 256},
       "mean": [0, 0, 0],
@@ -31,9 +33,11 @@
     {
       "id": "mediapipe-landscape",
       "name": "MediaPipe 256 × 144",
-      "file": "mediapipe_selfie_segmentation_landscape.onnx",
-      "url": "https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape/resolve/2497d5bec26c626c7b3c4edc6e1fefc21b64f6c3/onnx/model.onnx",
-      "bytes": 462338,
+      "file": "mediapipe_selfie_landscape.nnef.tgz",
+      "url": "../pulsefx-video/models/mediapipe_selfie_landscape.nnef.tgz",
+      "bytes": 273727,
+      "sha256": "f88978a5775887441a0ebf591d4fda6778ae7c13269236c537ac2c8ac27c5349",
+      "source": "https://huggingface.co/onnx-community/mediapipe_selfie_segmentation_landscape/resolve/2497d5bec26c626c7b3c4edc6e1fefc21b64f6c3/onnx/model.onnx",
       "inputMode": "fixed",
       "input": {"width": 256, "height": 144},
       "mean": [0, 0, 0],

@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Build the shipped wasm from a local sonos/tract checkout.
 # Never pushes. TRACT_DIR overrides the checkout.
-# TRACT_BASE is f370faa. scripts/prepare-tract.sh applies the device-loss rebind
-# and vendor/tract/f370faa-symbolic-resize-ceil.patch. Nothing is pushed.
+# TRACT_BASE is official v0.23.12. scripts/prepare-tract.sh applies
+# vendor/tract/f370faa-symbolic-resize-ceil.patch. The device-loss rebind is
+# already in that release. Nothing is pushed.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TRACT_DIR="${TRACT_DIR:-$ROOT/third_party/tract}"
-TRACT_BASE="${TRACT_BASE:-f370faa13ba10cf586b66b51e437ff72de4a8388}"
-TRACT_REBIND="${TRACT_REBIND:-5e7bd47d95a8801ee8980b65453e83b9cc77a936}"
+TRACT_BASE="${TRACT_BASE:-0a2327ccc9747ff19729e57322647a4ad85d3044}"
+TRACT_REBIND="${TRACT_REBIND:-$TRACT_BASE}"
 WASM_BINDGEN_VERSION="${WASM_BINDGEN_VERSION:-0.2.130}"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
 SUMS="$ROOT/SHA256SUMS"
@@ -41,8 +42,8 @@ if [[ "$(wasm-bindgen --version | awk '{print $2}')" != "$WASM_BINDGEN_VERSION" 
   cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION" --locked
 fi
 
-# f370faa, then the device-loss rebind, then the symbolic Resize / pool-ceil patch.
-# The tree stays dirty on purpose: the second patch is not a GitHub commit.
+# v0.23.12, then the symbolic Resize / pool-ceil patch.
+# The tree stays dirty on purpose: that patch is not a GitHub commit.
 TRACT_DIR="$TRACT_DIR" TRACT_BASE="$TRACT_BASE" bash "$ROOT/scripts/prepare-tract.sh"
 python3 "$ROOT/scripts/patch-pixel-lab-nnef.py" "$TRACT_DIR"
 TRACT_COMMIT="$(git -C "$TRACT_DIR" rev-parse HEAD)"
@@ -50,7 +51,7 @@ echo "tract $TRACT_COMMIT"
 for cargo in "$ROOT/build/rust/fx-tract-wasm/Cargo.toml" "$ROOT/sdk/pulsefx-audio/tract-pulse-wasm/Cargo.toml"; do
   if ! grep -q "$TRACT_COMMIT" "$cargo"; then
     echo "error: $cargo does not pin $TRACT_COMMIT" >&2
-    echo "The cargo file must mention $TRACT_COMMIT (the local rebind revision)." >&2
+    echo "The cargo file must mention $TRACT_COMMIT (the v0.23.12 pin)." >&2
     exit 1
   fi
 done
@@ -70,8 +71,8 @@ optimise() {
   local before after3 afterz choice
   before=$(bytes "$src")
   record "cargo  $label  $before"
-  wasm-opt -O3 "${CPU_FEATURES[@]}" "${extra[@]}" --strip-debug --strip-producers "$src" -o "$dest.o3" || return 1
-  wasm-opt -Oz "${CPU_FEATURES[@]}" "${extra[@]}" --strip-debug --strip-producers "$src" -o "$dest.oz" || return 1
+  wasm-opt -O3 "${CPU_FEATURES[@]}" ${extra[@]+"${extra[@]}"} --strip-debug --strip-producers "$src" -o "$dest.o3" || return 1
+  wasm-opt -Oz "${CPU_FEATURES[@]}" ${extra[@]+"${extra[@]}"} --strip-debug --strip-producers "$src" -o "$dest.oz" || return 1
   after3=$(bytes "$dest.o3")
   afterz=$(bytes "$dest.oz")
   record "opt-O3 $label  $after3"

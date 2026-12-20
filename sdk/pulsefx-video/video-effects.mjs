@@ -18,6 +18,7 @@ import {createLogger, setLogLevel} from '../pulsefx-core/logger.mjs';
 import {DelayStat} from '../pulsefx-core/av-sync.mjs';
 import {normaliseOverlay} from '../pulsefx-compositor/overlay.mjs';
 import {normaliseProp, mapHeadToOutput, mapLandmarksToOutput, smoothLandmarks, BUILTIN_PROPS} from '../pulsefx-compositor/props.mjs';
+import {normaliseWeather, expressionSignals, stepMood} from '../pulsefx-compositor/weather.mjs';
 import {createFaceTracker} from './face-tracker.mjs';
 import {createAudioLevel, normaliseLevelOptions} from '../pulsefx-core/audio-level.mjs';
 import {VERSION, buildInfo, versionLine} from './version.mjs';
@@ -249,7 +250,12 @@ export async function createVideoEffects({
   if (background?.mode === 'video' && !isBackgroundVideo(background.video)) throw new TypeError(VIDEO_ELEMENT_ERROR);
   if (background && Object.prototype.hasOwnProperty.call(background, 'harmonize')) harmonize = Boolean(background.harmonize);
   const video = document.createElement('video');
-  video.muted = true; video.playsInline = true;
+  video.muted = true; video.playsInline = true; video.autoplay = true;
+  video.setAttribute('playsinline', '');
+  video.setAttribute('aria-hidden', 'true');
+  // A detached video often never exposes drawable frames, so the passthrough canvas stays blank.
+  video.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+  (document.body ?? document.documentElement)?.appendChild?.(video);
   video.srcObject = new MediaStream([track]);
   await video.play();
   const size = {
@@ -268,7 +274,7 @@ export async function createVideoEffects({
     }
     selection = preloaded ? preloaded.selection : selectModel({width: size.width, height: size.height, model, shaderF16: gpuF16});
   }
-  catch (error) { video.srcObject = null; throw error; }
+  catch (error) { video.srcObject = null; video.remove?.(); throw error; }
 
   // Live model switching (setModel) needs a stable output track while a second PixelLab worker loads the new model.
   // An OffscreenCanvas can be transferred to one worker only, so with `switchable` (default) each model's worker draws
@@ -306,6 +312,10 @@ export async function createVideoEffects({
   const props = new Map();
   if (face.landmarker !== undefined && !FACE_LANDMARKERS[face.landmarker]) throw new Error(`face.landmarker must be one of ${Object.keys(FACE_LANDMARKERS).join(', ')}`);
   let propsEnabled = true, faceTracker = null, canonical = null, tracked = false, faceDebug = false, faceLandmarker = face.landmarker ?? 'fast';
+  // Mood cloud / seasonal particles. Not props (they do not take a MAX_PROPS slot). The cloud's mood is stepped here
+  // from the landmarker points; the GPU pass only draws it. preview forces the drawn mood and leaves the hysteresis alone.
+  let weather = normaliseWeather({});
+  let moodMem = {mood: 'idle'};
   // Audio-reactive props (audio flame batch): the live level, measured here (main thread) and sent to the video worker.
   const audioLevel = {level: 0, sent: -1, sentAt: 0, sends: 0, follower: null, timer: null, source: null, db: null};
   const reactiveProps = () => [...props.values()].some(e => e.opts.audioReactive?.enabled);
@@ -351,7 +361,13 @@ export async function createVideoEffects({
       if (message.device === 'lost' || message.device === 'rebound') {
         if (p === active) {
           if (message.device === 'lost') { deviceRecovery = true; stall.disarm(); }
-          else { deviceRecovery = false; if (live) stall.arm(); }
+          else {
+            deviceRecovery = false;
+            if (live) stall.arm();
+            // The rebound compositor starts empty. Put the logo and props back on the new device.
+            if (overlay) overlayTo(p).catch(error => overlayError(error));
+            if (props.size || !propsEnabled) propsTo(p).catch(error => propError(error));
+          }
           onEvent({type: 'device', phase: message.device, message: message.message});
         }
         return;
@@ -486,10 +502,13 @@ export async function createVideoEffects({
     onEvent({type: 'properror', message});
     return error;
   }
-  const wantsFace = () => faceDebug || (propsEnabled && [...props.values()].some(e => e.opts.enabled));
+  const wantsFace = () => faceDebug || weather.cloud || (propsEnabled && [...props.values()].some(e => e.opts.enabled));
   // Clown batch: a facepaint prop needs all landmarks every tracked frame (the face worker drops them unless asked: its
   // 'debug' flag), smoothed here (props.mjs smoothLandmarks) and sent with the head to the video worker.
+  // The mood cloud uses the same points (mouth corners, lip opening, brow centres, upper lids). No second model.
   const wantsPaint = () => propsEnabled && [...props.values()].some(e => e.opts.enabled && e.opts.type === 'facepaint');
+  const wantsMood = () => weather.cloud;
+  const wantsLandmarks = () => faceDebug || wantsPaint() || wantsMood();
   let paintLandmarks = null;
   const sendHead = head => Promise.all([active, pending].filter(p => p?.prepared).map(p => p.client.request('propHead', {head}))).catch(() => {});
   function startFace() {
@@ -498,13 +517,21 @@ export async function createVideoEffects({
     faceTracker = createFaceTracker({
       // face.urls.landmarkerUrl overrides the variant's file; then set face.options.session.landmarkerSize to match its input.
       urls: {...FACE_ASSETS, landmarkerUrl: faceUrl(variant.file), ...(face.urls ?? {})},
-      options: {...(face.options ?? {}), session: {landmarkerSize: variant.size, ...(face.options?.session ?? {})}, debug: faceDebug || wantsPaint()}, log,
+      options: {...(face.options ?? {}), session: {landmarkerSize: variant.size, ...(face.options?.session ?? {})}, debug: wantsLandmarks()}, log,
       onHead: (head, dims) => {
         const mapped = mapHeadToOutput(head, {...dims, videoW: video.videoWidth, videoH: video.videoHeight, outW: size.width, outH: size.height});
         if (mapped.tracked !== tracked) { tracked = mapped.tracked; onEvent({type: 'proptracking', tracked}); }
-        const lm = mapped.tracked && wantsPaint() ? mapLandmarksToOutput(head, {...dims, videoW: video.videoWidth, videoH: video.videoHeight, outW: size.width, outH: size.height}) : null;
+        const lm = mapped.tracked && (wantsPaint() || wantsMood()) ? mapLandmarksToOutput(head, {...dims, videoW: video.videoWidth, videoH: video.videoHeight, outW: size.width, outH: size.height}) : null;
         paintLandmarks = lm ? smoothLandmarks(paintLandmarks, lm.landmarks, mapped.frame.faceWidth) : null;
-        if (paintLandmarks) mapped.landmarks = paintLandmarks;
+        if (paintLandmarks && wantsPaint()) mapped.landmarks = paintLandmarks;
+        if (wantsMood()) {
+          if (!mapped.tracked) moodMem = {mood: 'idle'};
+          else if (paintLandmarks) {
+            const signals = expressionSignals(paintLandmarks, mapped.frame);
+            if (signals) moodMem = stepMood(moodMem, signals);
+          }
+          mapped.mood = weather.preview === 'live' ? moodMem.mood : weather.preview;
+        }
         sendHead(mapped);
         if (faceDebug) onEvent({type: 'facedebug', face: mapLandmarksToOutput(head, {...dims, videoW: video.videoWidth, videoH: video.videoHeight, outW: size.width, outH: size.height})});
       },
@@ -549,6 +576,12 @@ export async function createVideoEffects({
   };
   const outputCtx = output.getContext('2d');
   const drawCamera = () => { if (status !== 'passthrough' || !live || !outputCtx) return; try { outputCtx.drawImage(video, 0, 0, output.width, output.height); pushRoll(roll.output, {}); } catch { /* a frame that is not drawable yet stays on the previous picture */ } };
+  let passRaf = 0;
+  const pumpPassthrough = () => {
+    if (!live || status !== 'passthrough') { passRaf = 0; return; }
+    drawCamera();
+    passRaf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(pumpPassthrough) : 0;
+  };
   emitStatus('passthrough', {modelId: selection.id});
   let adopted = null;
   if (preloaded) {
@@ -556,7 +589,7 @@ export async function createVideoEffects({
     catch (error) {
       document.removeEventListener('visibilitychange', onVisibility);
       track.removeEventListener('ended', onEnded);
-      video.srcObject = null;
+      video.srcObject = null; video.remove?.();
       throw error;
     }
   }
@@ -571,6 +604,7 @@ export async function createVideoEffects({
     opts.refine = refineFor(pipeline.entry);
     info = infoFor(pipeline);
     stall.arm();
+    kickSend();
   }).catch(error => {
     if (!live) return;
     const message = error?.message || String(error);
@@ -607,8 +641,17 @@ export async function createVideoEffects({
     }
     finally { p.busy = false; }
   };
+  let sawFrame = false;
+  const kickSend = () => {
+    // startSend treats a missing presentedFrames value as new every time. Wait for a
+    // real camera callback so init cannot start an endless send loop.
+    if (!live || document.hidden || !active?.prepared || !sawFrame) return;
+    const step = startSend(pump); pump = step.pump; if (step.start) launch();
+  };
   const launch = () => {
-    if (!active?.prepared) return;
+    // A camera frame can arrive while the model is still loading. startSend marks the
+    // pump busy first, so returning here without finishSend would drop every later frame.
+    if (!active?.prepared) { pump = finishSend(pump); return; }
     (async () => {
       const p = active, stamp = lastMeta;
       try {
@@ -625,7 +668,7 @@ export async function createVideoEffects({
       pump = finishSend(pump);
       if (!live || document.hidden) return;
       feedPending();
-      const step = startSend(pump); pump = step.pump; if (step.start) launch();
+      kickSend();
     })();
   };
   const onFrame = (_now, metadata) => {
@@ -635,11 +678,13 @@ export async function createVideoEffects({
     pushRoll(roll.input, {presented: Number.isFinite(metadata?.presentedFrames) ? metadata.presentedFrames : null});
     drawCamera();
     pump = rememberFrame(pump, metadata.presentedFrames).pump;
+    sawFrame = true;
     if (document.hidden) return;
-    const step = startSend(pump); pump = step.pump; if (step.start) launch();
+    kickSend();
   };
   cb = video.requestVideoFrameCallback(onFrame);
   drawCamera();
+  pumpPassthrough();
   // Start the background pump at init too: setBackground is not required to get the first frames flowing.
   if (bg.mode === 'video') startVideoPump(bg.video);
 
@@ -651,6 +696,8 @@ export async function createVideoEffects({
     clearInterval(stallTimer);
     stall.disarm();
     video.cancelVideoFrameCallback?.(cb);
+    if (passRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(passRaf);
+    passRaf = 0;
     stopVideoPump();
     overlay?.bitmap?.close?.(); overlay = null;
     faceTracker?.stop(); faceTracker = null;
@@ -661,6 +708,7 @@ export async function createVideoEffects({
     if (pending) { shutdownClient(pending.client, pending, new Error('stopped')); pending.fail?.(abortError('stopped')); }
     pending = null;
     video.srcObject = null;
+    video.remove?.();
     outTrack?.stop();
     document.removeEventListener('visibilitychange', onVisibility);
     track.removeEventListener('ended', onEnded);
@@ -719,6 +767,9 @@ export async function createVideoEffects({
       throw error;
     }
     const old = active;
+    // Keep the previous model's last picture on the output canvas until the new frame is copied.
+    // The old worker stays alive until that copy, so a blank new surface cannot replace it.
+    if (blit) blit.drawImage(p.surface, 0, 0, output.width, output.height);
     active = p; pending = null;
     if (!explicit.refine) opts.refine = optionDefaults(p.entry).refine;
     info = infoFor(p);
@@ -807,6 +858,7 @@ export async function createVideoEffects({
     setBackground: async next => {
       await opening;
       if (next?.mode === 'video' && !isBackgroundVideo(next.video)) throw new TypeError(VIDEO_ELEMENT_ERROR);
+      if (next?.mode && !['blur', 'colour', 'image', 'video', 'none'].includes(next.mode)) throw new RangeError('background mode must be blur, colour, image, video, or none');
       if (next?.mode === 'blur' && next.blur !== undefined && !BLUR_LEVELS.includes(next.blur)) throw new RangeError(`blur must be one of ${BLUR_LEVELS.join(', ')}`);
       if (next?.mode && next.mode !== 'video') stopVideoPump();
       if (next && Object.prototype.hasOwnProperty.call(next, 'harmonize')) harmonize = Boolean(next.harmonize);
@@ -918,8 +970,22 @@ export async function createVideoEffects({
      *  so the page can draw the landmarks over the output. Starts the face tracker even with no prop set. */
     setFaceDebug(on) {
       faceDebug = Boolean(on);
-      faceTracker?.setDebug(faceDebug);
+      faceTracker?.setDebug(wantsLandmarks());
       if (faceDebug) startFace().catch(() => {}); else onEvent({type: 'facedebug', face: null});
+    },
+    /** Mood cloud and seasonal background. `season` is off | snow | autumn-leaves | cherry-blossom | summer | auto (local month).
+     *  `preview` forces the cloud's picture; `live` uses the landmarker (mouth-corner drop and brow lowering, with hysteresis).
+     *  Not a prop, so it does not take a MAX_PROPS slot. The particles ride the existing props message. */
+    async setWeather(next = {}) {
+      weather = normaliseWeather(next, weather);
+      const weatherActive = weather.cloud || weather.season !== 'off';
+      if (weatherActive) propsEnabled = true;
+      await opening;
+      faceTracker?.setDebug(wantsLandmarks());
+      if (weather.cloud) startFace().catch(() => {});
+      await Promise.all([active, pending].filter(p => p?.prepared).map(p => propsRequest(p, {op: 'set', prop: {weather}})));
+      log.info(`weather: cloud ${weather.cloud ? 'on' : 'off'} (${weather.preview}), season ${weather.season}, density ${weather.density}`);
+      return weather;
     },
     /** Switch the landmarker live ('fast' | 'accurate', see FACE_LANDMARKERS): the face worker is replaced (its models reload,
      *  about a second) and the props keep their last head until the new tracker reports. Resolves to the kind in use. */

@@ -43,10 +43,27 @@ export interface PulseFXOptions {
   logLevel?: 'debug' | 'info' | 'warn' | 'error' | 'silent';
   audioWasmUrl?: string;
   weightsUrl?: string;
+  canvas?: HTMLCanvasElement;
+  onEvent?: (event: {type: string; [key: string]: unknown}) => void;
+  face?: {landmarker?: 'fast' | 'accurate'; [key: string]: unknown};
+  /** Smooth mask edges. Omitted uses the model default: off for RVM, on for every other model. */
+  refine?: boolean;
+  hold?: boolean;
+  view?: 'final' | 'composited' | 'mask';
+  motion?: boolean;
+  harmonize?: boolean;
+  f16?: boolean;
+  sharedDevice?: boolean;
+  stallTimeoutMs?: number;
+  switchable?: boolean;
 }
 
 export interface PulseFXHandle {
   stream: MediaStream;
+  /** Live video session, or null until a video effect starts. */
+  readonly video: object | null;
+  /** Live audio session, or null until denoise starts. */
+  readonly audio: object | null;
   /** Resolves when the first composited video frame is showing. Rejects if the segmenter fails to start; the output track keeps the camera. */
   readonly ready: Promise<void>;
   /** 'passthrough' until the first masked composite, then 'ready', or 'error' if startup failed. Null when this stream has no video effect. */
@@ -54,6 +71,8 @@ export interface PulseFXHandle {
   setBackground(next: PulseFXOptions['background']): Promise<void>;
   setAudio(next: PulseFXOptions['audio']): Promise<void>;
   setProp(next: PulseFXOptions['props']): Promise<void>;
+  /** Mood cloud and seasonal particles. Starts the video session when it is not already running. */
+  setWeather(next?: {cloud?: boolean; season?: 'off' | 'snow' | 'autumn-leaves' | 'cherry-blossom' | 'summer' | 'auto'; density?: number; preview?: 'live' | 'idle' | 'rain' | 'rainbow'}): Promise<{cloud: boolean; season: string; density: number; preview: string}>;
   setModel(model: string): Promise<void>;
   setEnabled(on: boolean): void;
   getStats(): {

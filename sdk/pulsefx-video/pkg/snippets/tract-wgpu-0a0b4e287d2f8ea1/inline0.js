@@ -2,13 +2,23 @@
 let installed = false;
 const pipes = new Map();
 const bgs = new Map();
+const late = new Map();
+let compiling = null;
 export function tract_install_record_hooks() {
   if (installed) return;
   installed = true;
   const origCP = GPUDevice.prototype.createComputePipeline;
   GPUDevice.prototype.createComputePipeline = function(desc) {
+    const label = desc && desc.label;
+    if (compiling && label && label.startsWith("tp")) {
+      late.set(label, () => origCP.call(this, desc));
+      compiling.push(this.createComputePipelineAsync(desc).then(p => {
+        if (late.delete(label)) pipes.set(label, p);
+      }));
+      return Object.create(GPUComputePipeline.prototype);
+    }
     const p = origCP.call(this, desc);
-    if (desc && desc.label) pipes.set(desc.label, p);
+    if (label) pipes.set(label, p);
     return p;
   };
   const origBG = GPUDevice.prototype.createBindGroup;
@@ -24,6 +34,22 @@ export function tract_install_record_hooks() {
     return pass;
   };
 }
+export function tract_begin_compile() {
+  compiling = [];
+}
+export function tract_end_compile() {
+  const done = Promise.all(compiling);
+  compiling = null;
+  return done;
+}
+function pipeline(label) {
+  const create = late.get(label);
+  if (create) {
+    late.delete(label);
+    pipes.set(label, create());
+  }
+  return pipes.get(label);
+}
 export function tract_record_pass(data) {
   const pass = globalThis.__tractPass;
   if (!pass) throw new Error("tract-wgpu: no compute pass");
@@ -31,7 +57,7 @@ export function tract_record_pass(data) {
   const u32 = new Uint32Array(data.buffer, data.byteOffset, data.byteLength >> 2);
   let last = null;
   for (let i = 0; i < u32.length; i += 6) {
-    const pl = pipes.get("tp" + u32[i]);
+    const pl = pipeline("tp" + u32[i]);
     const bg = bgs.get("tb" + u32[i + 1])?.deref();
     if (!pl) throw new Error("tract-wgpu: missing pipeline tp" + u32[i]);
     if (!bg) throw new Error("tract-wgpu: missing bind group tb" + u32[i + 1]);

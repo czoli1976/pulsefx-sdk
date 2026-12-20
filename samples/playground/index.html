@@ -275,6 +275,26 @@
       <p class="note" id="prStats">props: —</p>
     </section>
     <section>
+      <h2>Weather</h2>
+      <label class="row">Mood cloud <span class="switch"><input type="checkbox" id="wxCloud"><span></span></span></label>
+      <label class="row">Expression <select id="wxPreview" style="width:62%">
+        <option value="live">From the face</option>
+        <option value="idle">Preview idle</option>
+        <option value="rain">Preview rain</option>
+        <option value="rainbow">Preview rainbow</option>
+      </select></label>
+      <label class="row">Background <select id="wxSeason" style="width:62%">
+        <option value="off">Off</option>
+        <option value="auto">Auto (this month)</option>
+        <option value="snow">Snow</option>
+        <option value="autumn-leaves">Autumn leaves</option>
+        <option value="cherry-blossom">Cherry blossom</option>
+        <option value="summer">Summer</option>
+      </select></label>
+      <label class="row">Density <input type="range" id="wxDensity" min="0" max="100" value="55" style="width:50%"><span id="wxDensityVal" style="font:12px ui-monospace,monospace;width:46px;text-align:right">0.55</span></label>
+      <p class="note" id="wxNote">The cloud sits above the head and follows its position and roll, using the face landmarker already running (fast 192 px is the default). It eases between a light cloud, rain, and a rainbow. A frown — mouth corners drop and brows lower, with hysteresis — brings the rain. A wide smile brings the rainbow. Preview forces that picture; From the face uses the landmarks. Background particles draw only where the person mask is empty, so they stay behind the person. Auto uses this computer's local month: December–February snow, March–May cherry blossom, June–August summer, September–November autumn leaves. Neither effect is a prop, so they do not use one of the eight prop slots.</p>
+    </section>
+    <section>
       <h2>Provider <span class="tag nom">not built</span></h2>
       <select id="provider">
         <option value="loopback" selected>Local loopback (this page)</option>
@@ -309,7 +329,7 @@
 })();
 </script>
 <!-- Bump ?v= when Safari on iPhone sticks to an old module/worker (Website Data clear not needed). -->
-<script type="module" src="./js/app.js?v=20261203-main3"></script>
+<script type="module" src="./js/app.js?v=20261220-sources"></script>
 <script>
 /* Mask device indicator: tract-wgpu requires every op on the GPU (worker throws on CPU fallback),
    so it reads CPU only when the WebGPU adapter itself is a software/CPU fallback (e.g. SwiftShader, llvmpipe). */

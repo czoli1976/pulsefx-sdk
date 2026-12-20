@@ -61,6 +61,44 @@ Tests: `pulsefx-core/cooperative.test.mjs`, `fx-inference/subgroup-matrices.test
 
 WebGL2 and the CPU wasm path do not create a WebGPU device, so they do not start a completion poll. The worker and video rules still apply.
 
+## 1.0.0-rc.1 Mac run, 19 Dec 2026
+
+Apple M4, Chrome 159.0.8154.110, headless, `--enable-unsafe-webgpu`. The adapter was Apple Metal 3, and `shader-f16` was present. The page was `samples/playground/?source=sample720`. Wasm was the 19 Dec 2026 build from Tract v0.23.12. The converted NNEF archives were in the tree. The playground fp16 switch was off, so the session reported `f16` false.
+
+- Load: status stayed `passthrough` and the raw camera was shown while RVM loaded. The first ready sample had `sent` 9 and `outputFrames` 7, about 1.0 s after Start. RVM reported 208 GPU ops.
+- Model switch: `mediapipe-landscape` replaced RVM. During the switch the processed canvas stayed visible and the raw bypass stayed hidden. After the switch, status was `ready`, `sent` 49, `outputFrames` 48, 104 GPU ops, same output track.
+- Device rebind: in the same Chrome, `Segmenter.create` on `pp_humanseg_v2`, then `device.destroy()` and `segmenter.rebind()`. `compile_pipelines` ran before and after. The mask matched: `maxAbs` 0 over 36864 pixels. The device object changed. A live playground `device.destroy()` was not forced in this run.
+
+## 1.0.0-rc.1 Mac run, 20 Dec 2026
+
+Same Mac, same Tract v0.23.12 wasm. The playground Source list no longer offers `sample720`. These walks used `samples/playground/?autostart=0`.
+
+### Chrome
+
+Headless Chrome 159.0.8154.110, `--enable-unsafe-webgpu`, fake camera. `navigator.gpu` was true. The Source list showed the fake camera and the test clip marked not included.
+
+- Video: Start reached `ready` on `rvm`. Capture negotiated 1280 × 720 at 20 fps. The ready sample had `sent` 7, `outputFrames` 8, and 208 GPU ops.
+- Face: party hat loaded `blazeface-short+landmarker-192-f32`. The face wasm load took about 295 ms. The fake camera has no face, so `tracked` stayed false after 259 detector runs. `lastMs` was about 4.6. The earlier 19 Dec `sample720` walk did track a face.
+- Audio: monitor was off. DeepFilterNet3 ran `active dfn3-48k` at 48 kHz with a 10 ms hop, stage `erbdf`. Frame time was 0.83 / 1.48 / 7.45 ms. Tract time was 0.65 / 1.14 / 5.59 ms. After Stop, the controls read Start audio and Start camera, and the audio stats read `audio: stopped`.
+
+### Firefox
+
+Firefox 162.0.1 from `~/Applications/Firefox.app`, headed WebDriver. Headless Firefox on this Mac exits with `Could not find profile folder`. `navigator.gpu` was true, and the adapter reported `shader-f16`.
+
+- Video: 1280 × 720 failed with `This camera cannot capture at that size` on the fake camera. At 640 × 360 the page reached `ready` on `rvm`, negotiated 640 × 360 at 30 fps, `sent` 12, `outputFrames` 14, 208 GPU ops.
+- Face: party hat loaded the same 192 landmarker. Load took about 300 ms. The fake camera has no face, so `tracked` stayed false after 82 detector runs. `lastMs` was about 5.3.
+- Audio: monitor was off. DeepFilterNet3 ran `active dfn3-48k` at 48 kHz with a 10 ms hop. Frame time was 0.92 / 1.24 / 2.32 ms. After Stop, audio and camera were idle.
+
+### Safari
+
+Safari 27.3 opened the playground. The tab title was `PulseFX — Playground`. The page showed Tract v0.23.12 and the `GPU WebGPU` badge.
+
+- Video: `samples/playground/` autostarted the MacBook Air Camera. The page reached LIVE on RVM MobileNetV3 fp16. Capture negotiated 1280 × 720 at 30 fps. One live sample showed FPS 31.1, frame 6.6 ms, mask 23.3 ms, `sent` 40, `outputs` 42, and 208 tract-wgpu ops. `f16` was false.
+- Face: `samples/playground/?props=party-hat` drew the party hat on the tracked head. One live sample showed FPS 30.0, frame 6.6 ms, mask 23.4 ms, `sent` 117, `outputs` 118, and 208 ops.
+- Audio: Start audio was not clicked. Allow remote automation is off, Allow JavaScript from Apple Events is off, and this session has no assistive access, so the DeepFilterNet3 control could not be pressed from here.
+
+After the walk, the page was reopened at `?autostart=0` so the camera stopped.
+
 ## 1.0.0-rc.1 headless run
 
 Run on this Linux machine on 13 Dec 2026 with the wasm from `scripts/build-wasm.sh` (rustc 1.100.1, wasm-opt 108, wasm-bindgen 0.2.130). The page was `samples/playground/?source=sample720`. NNEF archives were not in the tree (`scripts/convert-models.sh` was not run). Repeat with `node scripts/browser-rc-check.mjs chrome` or `firefox`.
@@ -81,9 +119,9 @@ Mozilla Firefox 162.0, headless, `dom.webgpu.enabled` set. `navigator.gpu` exist
 
 Not tested. This machine is Linux and has no Safari.
 
-Manual checklist, on macOS or iOS Safari with WebGPU, over localhost or HTTPS, after `./scripts/fetch-release-wasm.sh` and `./fetch-assets.sh`:
+Manual checklist, on macOS or iOS Safari with WebGPU, over localhost or HTTPS, after the wasm is built or fetched. The converted NNEF archives are already in the tree:
 
-1. Open `/samples/playground/?source=sample720`. Confirm the picture is 1280×720 and the model is `rvm` when `shader-f16` is present, or `rvm-fp32` when it is not. Confirm a masked frame replaces the passthrough picture.
+1. Open `/samples/playground/`. Confirm the camera picture and the model is `rvm` when `shader-f16` is present, or `rvm-fp32` when it is not. Confirm a masked frame replaces the passthrough picture.
 2. Turn on the party hat. Confirm the face line says tracked, not an HTTP or NNEF error.
 3. Start audio. Confirm the active model is `dfn3-48k` and the execution line says the worker.
 4. Switch the video model once and confirm the output track element does not change.

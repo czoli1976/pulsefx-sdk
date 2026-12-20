@@ -11,40 +11,44 @@
 @@ -11 +14 @@ const modulesReady = Promise.all([
 -  ({model, modelUrl, rvmScale, formatR, holdsUncertainMask, runsF16, sharesDeviceByDefault} = models);
 +  ({model, modelUrl, cacheKey, rvmScale, formatR, holdsUncertainMask, runsF16, sharesDeviceByDefault} = models);
-@@ -18,0 +22,8 @@ let tractPoll, compositePoll;
+@@ -17 +20 @@ const modulesReady = Promise.all([
+-let modulePromise, prepared, segmenter, tractDevice, composer, device, frameCanvas, frameContext, modelCanvas, modelContext, mask, gpuFrames = 0, framesSeen = 0, inferredFrame = 0, motion = false;
++let modulePromise, segmenter, tractDevice, composer, device, frameCanvas, frameContext, modelCanvas, modelContext, mask, gpuFrames = 0, framesSeen = 0, inferredFrame = 0, motion = false;
+@@ -18,0 +22,10 @@ let tractPoll, compositePoll;
 +let Compositor = null;
 +let outputCanvas = null;
 +let sharedDevice = false;
 +let segWidth = 0;
 +let segHeight = 0;
 +let recovering = null;
++let deviceRecovering = false;
++let recoveryCount = 0;
 +// Last background the page asked for. Device loss rebuilds the compositor, then puts this back.
 +let background = {mode: 'blur', blur: 'high', strength: 50, harmonize: false, colour: null};
-@@ -22,0 +34,3 @@ let rvmSize = null;
+@@ -22,0 +36,3 @@ let rvmSize = null;
 +// Set by `prepare` (and by `init` when the page did not prepare): weights, plan, warm_up.
 +let segmenterReady = null;
 +let cooperativeArmed = false;
-@@ -25,0 +40,2 @@ let shown = null;
+@@ -26,2 +42 @@ let shown = null;
+-// The newest camera frame as a VideoFrame, kept open so an inference can read it in place, with
+-// the part of it the canvas shows. Null when the page sends ImageBitmaps.
 +// Newest camera VideoFrame, kept open so inference can read it in place. Null on the bitmap path.
-+let latest = null;
-@@ -27,0 +44,4 @@ let lastPresented = null;
+@@ -31 +46 @@ let lastPresented = null;
+-// Last mask, view and refine actually drawn to the canvas, used to skip a repeat composite when Motion is off.
 +// Last mask / view / refine that were actually drawn to the canvas (skip unchanged composites when Motion is off).
-+let lastPresentedMaskId = -1;
-+let lastDrawnRefine = null;
-+let lastDrawnView = null;
-@@ -32,0 +53,2 @@ const post = message => postMessage(message);
+@@ -39,0 +55,2 @@ const post = message => postMessage(message);
 +// fx-sdk adaptation: diagnostics go to the page's SDK logger (pulsefx-core/logger.mjs) as {log: {level, message, data}}.
 +const log = (level, message, data) => post({log: {level, message, data}});
-@@ -38,2 +60,4 @@ async function wasm() {
+@@ -45,2 +62,4 @@ async function wasm() {
 -    const loaded = await import('./pkg/pixel_lab_web.js');
 -    await loaded.default({module_or_path: new URL('./pkg/pixel_lab_web_bg.wasm', import.meta.url)});
 +    // fx-sdk adaptation: the wasm is compiled by pulsefx-core/load-wasm.mjs (Cache Storage 'fx-wasm' keyed by models.json wasm sha256,
 +    // MIME-resilient streaming compile) and handed to the unchanged glue as a WebAssembly.Module.
 +    const [loaded, {loadWasm}, {MANIFEST}] = await Promise.all([import('./pkg/pulsefx_video.js'), import('../pulsefx-core/load-wasm.mjs'), stamped('models.mjs')]);
 +    await loaded.default({module_or_path: await loadWasm(new URL('./pkg/pulsefx_video_bg.wasm', import.meta.url), {sha256: MANIFEST.wasm?.['pulsefx_video_bg.wasm']?.sha256, log})});
-@@ -45,0 +70,17 @@ async function wasm() {
+@@ -52,0 +72,17 @@ async function wasm() {
 +// fx-sdk adaptation (listed): same Cache API cache ('pixel-lab-models') and the same streamed download, with
-+//  - the cache key taken from the manifest's unique `file` (cacheKey), so the two MediaPipe `model.onnx` files never
++//  - the cache key taken from the manifest's unique `file` (cacheKey), so the two MediaPipe NNEF archives never
 +//    share a key; an entry PixelLab stored under its URL is found once, verified and moved to the new key;
 +//  - SHA-256 (crypto.subtle) checked after a download and on every cache hit when the manifest has a sha256: a mismatch
 +//    logs an error, deletes the cached entry and refuses to load;
@@ -60,7 +64,7 @@
 +  log('error', `${m.name}: sha256 mismatch (${where}): got ${hex.slice(0, 12)}…, models.json says ${m.sha256.slice(0, 12)}…`, {model: m.id, got: hex, expected: m.sha256});
 +  return false;
 +}
-@@ -48,5 +89,27 @@ async function download(m) {
+@@ -55,5 +91,27 @@ async function download(m) {
 -  const cache = await caches.open('pixel-lab-models').catch(() => null);
 -  const cached = await cache?.match(url);
 -  if (cached) return new Uint8Array(await cached.arrayBuffer());
@@ -93,114 +97,65 @@
 +  log('info', `${m.name}: not cached, downloading ${(m.bytes / 1e6).toFixed(1)} MB`, {model: m.id});
 +  const response = await fetch(url).catch(error => { throw fail(`${m.name}: download failed: ${error?.message || error}`); });
 +  if (!response.ok) throw fail(`${url}: HTTP ${response.status}`);
-@@ -55 +118 @@ async function download(m) {
+@@ -62 +120 @@ async function download(m) {
 -  let loaded = 0;
 +  let loaded = 0, decile = 0;
-@@ -58 +121 @@ async function download(m) {
+@@ -65 +123 @@ async function download(m) {
 -    const stalled = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`${m.name}: download stalled at ${(loaded / 1e6).toFixed(1)} MB`)), DOWNLOAD_STALL_MS)));
 +    const stalled = new Promise((_, reject) => (timer = setTimeout(() => reject(fail(`${m.name}: download stalled at ${(loaded / 1e6).toFixed(1)} MB`)), DOWNLOAD_STALL_MS)));
-@@ -61 +124 @@ async function download(m) {
+@@ -68 +126 @@ async function download(m) {
 -    if (loaded + value.length > bytes.length) throw new Error(`${m.name}: more bytes than expected`);
 +    if (loaded + value.length > bytes.length) throw fail(`${m.name}: more bytes than expected`);
-@@ -64,0 +128,2 @@ async function download(m) {
+@@ -71,0 +130,2 @@ async function download(m) {
 +    const d = Math.floor((loaded / m.bytes) * 10);
 +    if (d > decile) { decile = d; log('debug', `${m.name}: ${(loaded / 1e6).toFixed(1)} / ${(m.bytes / 1e6).toFixed(1)} MB (${d * 10}%)`, {model: m.id}); }
-@@ -66,2 +131,4 @@ async function download(m) {
+@@ -73,2 +133,4 @@ async function download(m) {
 -  if (loaded !== m.bytes) throw new Error(`${m.name}: got ${loaded} bytes, expected ${m.bytes}`);
 -  await cache?.put(url, new Response(bytes)).catch(() => {});
 +  if (loaded !== m.bytes) throw fail(`${m.name}: got ${loaded} bytes, expected ${m.bytes}`);
 +  log('info', `${m.name}: download complete (${(loaded / 1e6).toFixed(1)} MB)`, {model: m.id});
 +  if (!(await verified(m, bytes, 'download'))) throw fail(`${m.name}: refusing to load a file that failed the SHA-256 check`);
 +  await cache?.put(key, new Response(bytes)).catch(error => log('warn', `${m.name}: could not store in the cache: ${error?.message || error}`, {model: m.id}));
-@@ -79,0 +147,15 @@ function audit(runner) {
+@@ -87 +149 @@ function audit(runner) {
+-// Pack the RGBA mask to r8unorm on the tract device before CPU readback.
 +// Pack an RGBA mask to r8unorm on the tract device before the CPU readback.
-+const MASK_PACK_WGSL = `
-+@vertex fn vs(@builtin(vertex_index) vi: u32) -> @builtin(position) vec4f {
-+  var p = array<vec2f, 3>(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
-+  return vec4f(p[vi], 0.0, 1.0);
-+}
-+@group(0) @binding(0) var src: texture_2d<f32>;
-+@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-+  let dims = vec2i(textureDimensions(src));
-+  let coord = min(vec2i(pos.xy), dims - vec2i(1, 1));
-+  let m = textureLoad(src, coord, 0).r;
-+  return vec4f(m, 0.0, 0.0, 1.0);
-+}
-+`;
-+
-@@ -86 +168,2 @@ class MaskRelay {
--    this.bytesPerRow = Math.ceil(width * 4 / 256) * 256;
-+    // r8unorm readback: one byte per texel; WebGPU requires bytesPerRow multiple of 256.
-+    this.bytesPerRow = Math.ceil(width / 256) * 256;
-@@ -87,0 +171,15 @@ class MaskRelay {
-+    this.packed = tractDevice.createTexture({
-+      size: [width, height], format: 'r8unorm',
-+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING,
-+    });
-+    const module = tractDevice.createShaderModule({code: MASK_PACK_WGSL});
-+    this.packPipeline = tractDevice.createRenderPipeline({
-+      layout: 'auto',
-+      vertex: {module, entryPoint: 'vs'},
-+      fragment: {module, entryPoint: 'fs', targets: [{format: 'r8unorm'}]},
-+      primitive: {topology: 'triangle-list'},
-+    });
-+    this.packBindGroup = tractDevice.createBindGroup({
-+      layout: this.packPipeline.getBindGroupLayout(0),
-+      entries: [{binding: 0, resource: source.createView()}],
-+    });
-@@ -90 +188 @@ class MaskRelay {
--  // Run tract on the latest frame; resolves once the mask is copied.
-+  // Run tract on the latest frame; resolves once the packed r8unorm mask is copied.
-@@ -95,3 +193,15 @@ class MaskRelay {
--      segmenter.run(modelCanvas);
--      const encoder = tractDevice.createCommandEncoder({label: 'mask readback'});
--      encoder.copyTextureToBuffer({texture: this.source}, {buffer: this.staging, bytesPerRow: this.bytesPerRow}, [this.width, this.height]);
-+      runModel();
-+      const encoder = tractDevice.createCommandEncoder({label: 'mask pack+readback'});
-+      const pass = encoder.beginRenderPass({
-+        colorAttachments: [{
-+          view: this.packed.createView(),
-+          loadOp: 'clear',
-+          storeOp: 'store',
-+          clearValue: {r: 0, g: 0, b: 0, a: 1},
-+        }],
-+      });
-+      pass.setPipeline(this.packPipeline);
-+      pass.setBindGroup(0, this.packBindGroup);
-+      pass.draw(3);
-+      pass.end();
-+      encoder.copyTextureToBuffer({texture: this.packed}, {buffer: this.staging, bytesPerRow: this.bytesPerRow}, [this.width, this.height]);
-@@ -125 +235 @@ class SharedMask {
--      segmenter.run(modelCanvas);
-+      runModel();
-@@ -155,0 +266,3 @@ function present(drawn) {
-+  lastPresentedMaskId = composer?.maskFrameId ?? lastPresentedMaskId;
-+  lastDrawnRefine = shown?.refine ?? lastDrawnRefine;
-+  lastDrawnView = shown?.view ?? lastDrawnView;
-@@ -160 +273 @@ function present(drawn) {
+@@ -188,32 +249,0 @@ class SharedMask {
+-function runModel() {
+-  if (latest) segmenter.run_frame(latest.frame, latest.crop);
+-  else segmenter.run(modelCanvas);
+-}
+-
+-// Whether this GPU device can read a VideoFrame in place. A browser without it gets ImageBitmaps.
+-async function importsVideoFrames(gpu) {
+-  if (typeof VideoFrame === 'undefined') return false;
+-  let frame;
+-  try {
+-    const canvas = new OffscreenCanvas(2, 2);
+-    canvas.getContext('2d').fillRect(0, 0, 2, 2);
+-    frame = new VideoFrame(canvas, {timestamp: 0});
+-    gpu.pushErrorScope('validation');
+-    try {
+-      gpu.importExternalTexture({source: frame});
+-    } finally {
+-      if (await gpu.popErrorScope()) return false;
+-    }
+-    return true;
+-  } catch {
+-    return false;
+-  } finally {
+-    frame?.close();
+-  }
+-}
+-
+-function keepLatest(frame, crop) {
+-  latest?.frame.close();
+-  latest = frame && {frame, crop};
+-}
+-
+@@ -245 +275 @@ function present(drawn) {
 -    post({compositeMs: performance.now() - submitted, advanced, warped: drawn.warped, held: drawn.held, synced: drawn.synced});
 +    post({compositeMs: performance.now() - submitted, advanced, warped: drawn.warped, held: drawn.held, synced: drawn.synced, overlay: drawn.overlay, props: drawn.props});
-@@ -163,0 +277,60 @@ function present(drawn) {
-+// Motion off: the held mask picture is unchanged until a new mask lands (showMask draws those).
-+function holdStillBlending() {
-+  if (!composer?.hold) return false;
-+  return composer.smoothedMaskId !== composer.maskFrameId || !composer.holdRead;
-+}
-+function propsOrOverlayNeedRedraw() {
-+  // Head-locked props move every frame; a static overlay on an unchanged held picture does not.
-+  if (composer?.props?.enabled) return true;
-+  return false;
-+}
-+function canSkipRepeatComposite({refine, view}) {
-+  if (motion) return false;
-+  if (lastPresented == null || composer.maskFrameId < 0) return false;
-+  if (composer.maskFrameId !== lastPresentedMaskId) return false;
-+  if (holdStillBlending()) return false;
-+  if (propsOrOverlayNeedRedraw()) return false;
-+  if (refine !== lastDrawnRefine || view !== lastDrawnView) return false;
-+  return true;
-+}
-+
+@@ -268,0 +299,40 @@ function canSkipRepeatComposite({refine, view}) {
 +function runModel() {
 +  if (latest && typeof segmenter.run_frame === 'function') segmenter.run_frame(latest.frame, latest.crop);
 +  else segmenter.run(modelCanvas);
@@ -241,10 +196,11 @@
 +  return applied;
 +}
 +
-@@ -172 +345 @@ function inferLatest() {
--  modelContext.drawImage(frameCanvas, 0, 0, modelCanvas.width, modelCanvas.height);
-+  if (!latest) modelContext.drawImage(frameCanvas, 0, 0, modelCanvas.width, modelCanvas.height);
-@@ -175,0 +349,104 @@ function inferLatest() {
+@@ -272 +342 @@ function inferLatest() {
+-  if (holdInference || mask.busy || inferredFrame === framesSeen) return;
++  if (holdInference || deviceRecovering || mask.busy || inferredFrame === framesSeen) return;
+@@ -281 +351,28 @@ function inferLatest() {
+-function failOn(gpu) {
 +function makePoll(gpu) {
 +  return createCompletionPoll({
 +    firefox: isFirefox(navigator.userAgent),
@@ -254,14 +210,43 @@
 +  });
 +}
 +
++function lostReason(reason) {
++  return String(reason || '').toLowerCase();
++}
++
++function beginRecovery(gpu, info) {
++  if (lostReason(info?.reason) === 'destroyed') return;
++  recoveryCount++;
++  deviceRecovering = true;
++  recovering = (recovering || Promise.resolve()).then(() => recoverDevice(gpu, info)).catch(error => {
++    post({fatal: `WebGPU device lost: ${error?.message || error}`});
++  }).finally(() => {
++    recoveryCount--;
++    if (recoveryCount === 0) deviceRecovering = false;
++  });
++}
++
 +function watchDevice(gpu) {
 +  if (!gpu || gpu.__fxWatched) return;
 +  gpu.__fxWatched = true;
-+  gpu.addEventListener('uncapturederror', event => post({fatal: `WebGPU: ${event.error.message}`}));
-+  gpu.lost.then(info => {
-+    if (info.reason === 'destroyed') return;
-+    recovering = (recovering || Promise.resolve()).then(() => recoverDevice(gpu, info));
-+  });
+@@ -283 +380,86 @@ function failOn(gpu) {
+-  gpu.lost.then(info => post({fatal: `WebGPU device lost: ${info.message}`}));
++  gpu.lost.then(info => beginRecovery(gpu, info));
++}
++
++function watchTractLoss(seg, gpu) {
++  if (!seg || typeof seg.on_device_lost !== 'function' || !gpu || gpu.__fxTractLoss) return;
++  gpu.__fxTractLoss = true;
++  seg.on_device_lost((reason, message) => beginRecovery(gpu, {reason, message}));
++}
++
++async function compileSegmenter(seg, canvas) {
++  if (!seg || !canvas) return;
++  if (typeof seg.compile_pipelines === 'function') {
++    await seg.compile_pipelines(canvas);
++    return;
++  }
++  if (typeof seg.warm_up === 'function') seg.warm_up(canvas);
 +}
 +
 +function restoreComposer(next, previous) {
@@ -269,6 +254,7 @@
 +  next.setHarmonize(background.harmonize);
 +  if (background.mode === 'colour' && background.colour) next.setColour(background.colour);
 +  else if (background.mode === 'image' && previous?.imageCanvas) next.setImage(previous.imageCanvas);
++  else if (background.mode === 'none') next.setNone();
 +  else next.setBlur(background.blur || 'high', background.strength ?? 50);
 +  next.setHold(previous ? previous.hold : canHold);
 +}
@@ -281,78 +267,99 @@
 +    post({fatal: `WebGPU device lost: ${info.message}`});
 +    return;
 +  }
++  // A second loss notice for a device this recovery already replaced is ignored.
 +  if (gpu !== tractDevice && gpu !== device) return;
-+  if (!composer || !Compositor || !outputCanvas) {
-+    post({fatal: `WebGPU device lost: ${info.message}`});
-+    return;
-+  }
 +  const tractLost = gpu === tractDevice;
 +  const compositeLost = gpu === device;
 +  post({device: 'lost', message: info.message});
++  holdInference = true;
 +  try {
++    while (mask?.busy) await new Promise(resolve => setTimeout(resolve, 5));
 +    if (tractLost) {
 +      await segmenter.rebind();
 +      tractDevice = segmenter.device();
 +      tractPoll = makePoll(tractDevice);
++      watchDevice(tractDevice);
++      watchTractLoss(segmenter, tractDevice);
++      await compileSegmenter(segmenter, modelCanvas);
 +    }
 +    if (sharedDevice) device = tractDevice;
 +    else if (compositeLost) {
 +      const adapter = await navigator.gpu.requestAdapter({powerPreference: 'high-performance'});
++      if (!adapter) throw new Error('no WebGPU adapter after device loss');
 +      device = await adapter.requestDevice();
 +    }
 +    compositePoll = device === tractDevice ? tractPoll : makePoll(device);
++    // Loss during prepare, before the output canvas exists: the segmenter is rebound and init builds the compositor.
++    if (!composer || !Compositor || !outputCanvas) {
++      post({device: 'rebound', message: info.message});
++      return;
++    }
 +    const previous = composer;
-+    if (sharedDevice || compositeLost) {
-+      const target = sharedDevice
++    if (sharedDevice || compositeLost || tractLost) {
++      const target = sharedDevice || device === tractDevice
 +        ? segmenter.mask_texture()
 +        : device.createTexture({size: [segWidth, segHeight], format: 'r8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
-+      mask = sharedDevice ? new SharedMask() : new MaskRelay(segmenter.mask_texture(), target, segWidth, segHeight);
++      mask = (sharedDevice || device === tractDevice) ? new SharedMask() : new MaskRelay(segmenter.mask_texture(), target, segWidth, segHeight);
 +      composer = await Compositor.create(device, target, outputCanvas);
 +      restoreComposer(composer, previous);
-+    } else {
++      composer.props = null;
++    } else if (tractLost) {
 +      mask = new MaskRelay(segmenter.mask_texture(), mask.target, segWidth, segHeight);
 +    }
 +    watchDevice(tractDevice);
 +    watchDevice(device);
++    inferredFrame = -1;
 +    post({device: 'rebound', message: info.message});
 +  } catch (error) {
 +    post({fatal: `WebGPU device lost: ${error?.message || error}`});
++  } finally {
++    holdInference = false;
++    if (mask && composer) inferLatest();
 +  }
-+}
-+
+@@ -286,4 +468,3 @@ function failOn(gpu) {
+-// Load the model and start compiling its shaders. The browser compiles them off this thread, and
+-// `init` waits for them, so the page can ask for the camera meanwhile. RVM runs at `size`, the
+-// camera's.
+-async function prepare(payload, size) {
 +// Download weights, build the segmenter and warm it up. No canvas: the page can do this
 +// before the camera exists. `init` calls it only when a previous prepare does not cover the size.
 +async function prepareSegmenter(payload, size) {
-+  const m = model(payload.model);
+@@ -291,2 +472,4 @@ async function prepare(payload, size) {
+-  const [{Segmenter, use_cooperative_matrices: useCooperativeMatrices}, bytes] = await Promise.all([wasm(), download(m)]);
+-  const {width, height} = m.kind === 'rvm' ? size : m;
 +  const [wasmNs, bytes] = await Promise.all([wasm(), download(m)]);
 +  const {Segmenter, use_cooperative_matrices: useCooperativeMatrices} = wasmNs;
 +  const width = m.kind === 'rvm' ? size.width : m.width;
 +  const height = m.kind === 'rvm' ? size.height : m.height;
-+  const ratio = m.kind === 'rvm' ? rvmScale(width, height, payload.ratio) : undefined;
+@@ -294,2 +477,6 @@ async function prepare(payload, size) {
+-  post({status: `Preparing ${m.name} on WebGPU…`});
+-  if (payload.cooperative) useCooperativeMatrices();
 +  post({prepare: 0.1, status: `Preparing ${m.name} on WebGPU…`});
 +  if (payload.cooperative && !cooperativeArmed) {
 +    useCooperativeMatrices();
 +    cooperativeArmed = true;
 +  }
 +  const knobsApplied = applyKnobs(wasmNs, payload.knobs);
-+  segmenter = m.kind === 'rvm'
-+    ? await Segmenter.create_rvm(bytes, width, height, ratio)
-+    : await Segmenter.create(bytes, width, height, m.mean, m.std, runsF16(m, payload.f16));
+@@ -298,0 +486 @@ async function prepare(payload, size) {
 +  post({prepare: 0.55, status: `Preparing ${m.name} on WebGPU…`});
-+  const ops = audit(segmenter);
-+  tractDevice = segmenter.device();
+@@ -301 +489,2 @@ async function prepare(payload, size) {
+-  failOn(tractDevice);
 +  watchDevice(tractDevice);
-+  modelCanvas = new OffscreenCanvas(width, height);
-+  modelContext = modelCanvas.getContext('2d');
-+  if (typeof segmenter.warm_up === 'function') segmenter.warm_up(modelCanvas);
++  watchTractLoss(segmenter, tractDevice);
+@@ -304,2 +493,3 @@ async function prepare(payload, size) {
+-  segmenter.warm_up(modelCanvas);
+-  prepared = {width, height, ratio, ops};
++  await compileSegmenter(segmenter, modelCanvas);
 +  segmenterReady = {modelId: m.id, kind: m.kind, width, height, ratio, ops, knobsApplied};
 +  return segmenterReady;
-+}
-+
-@@ -176,0 +454,13 @@ async function command(type, payload) {
+@@ -309,2 +499,2 @@ async function command(type, payload) {
+-  // The page sends these again once `init` is done.
+-  if (!composer && ['harmonize', 'hold', 'background'].includes(type)) return {};
 +  // Size-only preload. The page later sends `init` with the canvas; that skips download and warm_up
 +  // when this prepare still covers the model and (for RVM) the size.
-+  if (type === 'prepare') {
+@@ -312 +502,8 @@ async function command(type, payload) {
+-    await prepare(payload, payload.size);
 +    const size = payload.size;
 +    if (!(size?.width > 0) || !(size?.height > 0)) throw new Error('prepare needs width and height');
 +    await prepareSegmenter(payload, size);
@@ -361,19 +368,11 @@
 +  // Close the VideoFrame kept for in-place inference before the page terminates this worker.
 +  if (type === 'release') {
 +    keepLatest(null);
-+    return {};
-+  }
-@@ -179,10 +469,7 @@ async function command(type, payload) {
--    const [{Segmenter, use_cooperative_matrices: useCooperativeMatrices}, bytes, {Compositor}] = await Promise.all([wasm(), download(m), stamped('compositor.js')]);
--    const width = m.kind === 'rvm' ? payload.canvas.width : m.width;
--    const height = m.kind === 'rvm' ? payload.canvas.height : m.height;
--    const ratio = m.kind === 'rvm' ? rvmScale(width, height, payload.ratio) : undefined;
--    post({status: `Preparing ${m.name} on WebGPU…`});
--    if (payload.cooperative) useCooperativeMatrices();
--    segmenter = m.kind === 'rvm'
--      ? await Segmenter.create_rvm(bytes, width, height, ratio)
--      : await Segmenter.create(bytes, width, height, m.mean, m.std, runsF16(m, payload.f16));
--    const ops = audit(segmenter);
+@@ -317,4 +514,7 @@ async function command(type, payload) {
+-    const {Compositor} = await stamped('compositor.js');
+-    const {canvas} = payload;
+-    if (m.kind === 'rvm' && (prepared.width !== canvas.width || prepared.height !== canvas.height)) await prepare(payload, canvas);
+-    const {width, height, ratio, ops} = prepared;
 +    const canvasSize = {width: payload.canvas.width, height: payload.canvas.height};
 +    const covered = segmenterCovers(segmenterReady, {modelId: m.id, width: canvasSize.width, height: canvasSize.height, kind: m.kind});
 +    const compositorP = stamped('compositor.js');
@@ -381,13 +380,12 @@
 +    const compositorMod = await compositorP;
 +    Compositor = compositorMod.Compositor;
 +    const {width, height, ratio, ops, knobsApplied} = segmenterReady;
-@@ -190 +477,4 @@ async function command(type, payload) {
--    tractDevice = segmenter.device();
+@@ -321,0 +522,4 @@ async function command(type, payload) {
 +    sharedDevice = shared;
 +    segWidth = width;
 +    segHeight = height;
 +    outputCanvas = payload.canvas;
-@@ -194,12 +484,4 @@ async function command(type, payload) {
+@@ -325,9 +529,5 @@ async function command(type, payload) {
 -    const poll = gpu => createCompletionPoll({
 -      firefox: isFirefox(navigator.userAgent),
 -      device: gpu,
@@ -396,51 +394,53 @@
 -    });
 -    tractPoll = poll(tractDevice);
 -    compositePoll = shared ? tractPoll : poll(device);
--    for (const d of new Set([tractDevice, device])) {
--      d.addEventListener('uncapturederror', event => post({fatal: `WebGPU: ${event.error.message}`}));
--      d.lost.then(info => post({fatal: `WebGPU device lost: ${info.message}`}));
--    }
+-    if (!shared) failOn(device);
 +    tractPoll = makePoll(tractDevice);
 +    compositePoll = shared ? tractPoll : makePoll(device);
 +    watchDevice(tractDevice);
 +    watchDevice(device);
-@@ -211 +493,2 @@ async function command(type, payload) {
--      target = device.createTexture({size: [width, height], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
++    watchTractLoss(segmenter, tractDevice);
+@@ -338,0 +539 @@ async function command(type, payload) {
 +      // The compositor samples mask `.r`; the relay packs to r8unorm before readback/upload.
-+      target = device.createTexture({size: [width, height], format: 'r8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
-@@ -213,0 +497 @@ async function command(type, payload) {
+@@ -341,0 +543 @@ async function command(type, payload) {
 +    post({prepare: 0.8, status: `Preparing ${m.name} on WebGPU…`});
-@@ -214,0 +499 @@ async function command(type, payload) {
+@@ -342,0 +545 @@ async function command(type, payload) {
 +    post({prepare: 1, status: `Preparing ${m.name} on WebGPU…`});
-@@ -219,2 +503,0 @@ async function command(type, payload) {
--    modelCanvas = new OffscreenCanvas(width, height);
--    modelContext = modelCanvas.getContext('2d');
-@@ -222,0 +506,3 @@ async function command(type, payload) {
-+    lastPresentedMaskId = -1;
-+    lastDrawnRefine = lastDrawnView = null;
+@@ -347 +549,0 @@ async function command(type, payload) {
+-    keepLatest(null);
+@@ -351,0 +554 @@ async function command(type, payload) {
 +    keepLatest(null);
-@@ -224 +510,5 @@ async function command(type, payload) {
--    return {ops, ratio, f16: runsF16(m, payload.f16), cooperative: usesCooperative(tractDevice), sharedDevice: shared};
-+    const videoFrames = await importsVideoFrames(tractDevice) && await importsVideoFrames(device);
+@@ -353,2 +555,0 @@ async function command(type, payload) {
+-    post({status: `Compiling shaders for ${m.name}…`});
+-    await tractPoll.track(tractDevice.queue.onSubmittedWorkDone());
+@@ -356 +557,4 @@ async function command(type, payload) {
+-    return {ops, ratio, f16: runsF16(m, payload.f16), cooperative: usesCooperative(tractDevice), sharedDevice: shared, videoFrames};
 +    return {
 +      ops, ratio, f16: runsF16(m, payload.f16), cooperative: usesCooperative(tractDevice), sharedDevice: shared,
 +      videoFrames, runFrame: typeof segmenter.run_frame === 'function', knobsApplied,
 +    };
-@@ -240,0 +531 @@ async function command(type, payload) {
+@@ -365,0 +570 @@ async function command(type, payload) {
++      await compileSegmenter(segmenter, modelCanvas);
+@@ -372,4 +576,0 @@ async function command(type, payload) {
+-  if (type === 'release') {
+-    keepLatest(null);
+-    return {};
+-  }
+@@ -376,0 +578 @@ async function command(type, payload) {
 +    background.harmonize = Boolean(payload.enabled);
-@@ -255,0 +547,7 @@ async function command(type, payload) {
+@@ -391,0 +594,7 @@ async function command(type, payload) {
 +      background = {
-+        mode: payload.mode === 'colour' ? 'colour' : payload.mode === 'image' ? 'image' : 'blur',
++        mode: payload.mode === 'colour' ? 'colour' : payload.mode === 'image' ? 'image' : payload.mode === 'none' ? 'none' : 'blur',
 +        blur: payload.blur || 'high',
 +        strength: payload.strength ?? 50,
 +        harmonize: Boolean(payload.harmonize),
 +        colour: payload.colour || null,
 +      };
-@@ -258 +556 @@ async function command(type, payload) {
+@@ -394 +603,2 @@ async function command(type, payload) {
 -      else composer.setBlur(payload.blur);
++      else if (payload.mode === 'none') composer.setNone();
 +      else composer.setBlur(payload.blur, payload.strength);
-@@ -265 +563,9 @@ async function command(type, payload) {
--  if (type === 'frame') {
+@@ -400,0 +611,30 @@ async function command(type, payload) {
 +  // fx-sdk adaptation (listed): a video background frame goes through PixelLab's image path; setImage({video: true})
 +  // reads the ambient colour back only every 15th frame.
 +  if (type === 'backgroundFrame') {
@@ -450,7 +450,7 @@
 +  }
 +  // fx-sdk adaptation (listed): the logo overlay (pulsefx-compositor/DESIGN.md), drawn in the compositor's final pass.
 +  if (type === 'overlay') {
-@@ -266,0 +573,22 @@ async function command(type, payload) {
++    const bitmap = payload.bitmap;
 +    try {
 +      if (payload.clear) composer.clearOverlay();
 +      else composer.setOverlay({...payload, bitmap});
@@ -471,38 +471,31 @@
 +    composer.props?.setHead(payload.head);
 +    return {};
 +  }
-+  if (type === 'frame') {
+@@ -402 +642,5 @@ async function command(type, payload) {
+-    const image = payload.image;
 +    const image = payload.bitmap ?? payload.image;
-@@ -268 +596 @@ async function command(type, payload) {
--      bitmap.close();
++    if (deviceRecovering || holdInference) {
 +      image.close();
-@@ -270,0 +599,2 @@ async function command(type, payload) {
++      return {dropped: true, gpuFrames, inferring: Boolean(mask?.busy)};
++    }
+@@ -407 +651 @@ async function command(type, payload) {
+-    const isFrame = typeof VideoFrame !== 'undefined' && image instanceof VideoFrame;
 +    const isFrame = typeof VideoFrame !== 'undefined' && image instanceof VideoFrame && typeof segmenter.run_frame === 'function';
-+    let kept = false;
-@@ -272 +602,3 @@ async function command(type, payload) {
--      const scale = Math.max(frameCanvas.width / bitmap.width, frameCanvas.height / bitmap.height);
-+      const imageWidth = isFrame ? image.displayWidth : image.width;
-+      const imageHeight = isFrame ? image.displayHeight : image.height;
-+      const scale = Math.max(frameCanvas.width / imageWidth, frameCanvas.height / imageHeight);
-@@ -274 +606 @@ async function command(type, payload) {
--      frameContext.drawImage(bitmap, (bitmap.width - width) / 2, (bitmap.height - height) / 2, width, height, 0, 0, frameCanvas.width, frameCanvas.height);
-+      const crop = [(imageWidth - width) / 2, (imageHeight - height) / 2, width, height];
-@@ -278 +610,9 @@ async function command(type, payload) {
--      composer.uploadFrame(frameCanvas, frameId);
-+      if (isFrame) {
-+        keepLatest(image, crop);
-+        kept = true;
+@@ -415 +658,0 @@ async function command(type, payload) {
+-      if (!isFrame) frameContext.drawImage(image, ...crop, 0, 0, frameCanvas.width, frameCanvas.height);
+@@ -416,0 +660,2 @@ async function command(type, payload) {
++      motion = Boolean(payload.motion);
++      if (motion) await composer.ensureMotion();
+@@ -419,0 +665,5 @@ async function command(type, payload) {
 +        composer.uploadVideoFrame(image, crop, frameId);
 +      } else {
 +        keepLatest(null);
 +        frameContext.drawImage(image, ...crop, 0, 0, frameCanvas.width, frameCanvas.height);
 +        composer.uploadFrame(frameCanvas, frameId);
-+      }
-@@ -280 +620 @@ async function command(type, payload) {
--    } finally { bitmap.close(); }
-+    } finally { if (!kept) image.close(); }
-@@ -282,0 +623,4 @@ async function command(type, payload) {
-+    // With Motion off, skip redrawing an identical held picture; uploadFrame and infer still run.
-+    if (canSkipRepeatComposite({refine: payload.refine, view: payload.view})) {
-+      return {gpuFrames, inferring: mask.busy, warped: false, held: true, synced: false, skippedRepeat: true};
-+    }
+@@ -421,4 +670,0 @@ async function command(type, payload) {
+-      motion = Boolean(payload.motion);
+-      if (motion) await composer.ensureMotion();
+-      if (isFrame) composer.uploadVideoFrame(image, crop, frameId);
+-      else composer.uploadFrame(frameCanvas, frameId);
+@@ -444,0 +691 @@ self.onmessage = ({data}) => {
++      if (recovering) await recovering;

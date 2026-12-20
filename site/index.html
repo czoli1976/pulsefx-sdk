@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Local draft of the PulseFX SDK documentation and demo site. Video effects, head-locked props and noise suppression in the browser, via Tract.">
-  <title>PulseFX SDK — local docs and demo (draft)</title>
+  <meta name="description" content="Local draft of the PulseFX SDK documentation and demo site. Video effects, head-locked props, a logo overlay, and noise suppression in the browser, via Tract.">
+  <title>PulseFX SDK — browser effects running on Tract</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/site.css">
 </head>
@@ -12,12 +12,12 @@
   <a class="skip" href="#content">Skip to content</a>
   
 <aside class="draft-banner" role="note">
-  <p><strong>PulseFX SDK 1.0.0-rc.1.</strong> Tract is the inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
+  <p><strong>PulseFX SDK 1.0.0-rc.1.</strong> Built on <a href="https://github.com/sonos/tract">Tract</a>. Tract is the only inference runtime. RVM weights are GPL-3.0 (see MODEL-LICENCES.md). FastEnhancer weights: licence not stated. The Tract logo prop is included with the owner's approval (3 Dec 2026); the trademark stays with the Tract project.</p>
 </aside>
 
   <header class="top">
     <a class="brand" href="index.html">
-      <span class="mark">FX <em>SDK</em></span>
+      <span class="mark">PulseFX <em>on Tract</em></span>
       
     </a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">Menu</button>
@@ -30,9 +30,10 @@
     </nav>
   </header>
   <main id="content"><section class="hero">
-  <p class="faint">Browser effects SDK · track in, track out</p>
+  <p class="faint">Browser effects SDK · running on Tract · track in, track out</p>
   <h1>Real-time video and audio effects, running on Tract.</h1>
-  <p class="lede">The PulseFX SDK composites a virtual background or blur, locks stickers and small 3D props to a face, and suppresses microphone noise. You hand it a <code>MediaStreamTrack</code> and publish the track it returns. <code>getUserMedia</code> and the call SDK stay on your page.</p>
+  <p class="lede">PulseFX is built on <a href="https://github.com/sonos/tract">Sonos Tract</a>. Tract is the only inference runtime. The SDK composites a virtual background or blur, locks stickers and small 3D props to a face, draws a logo on the output frame, and suppresses microphone noise. You hand it a <code>MediaStream</code> and publish the stream it returns. <code>getUserMedia</code> and the call SDK stay on your page.</p>
+  <p class="figure"><img src="media/hero.jpg" alt="PulseFX running on Tract, with a virtual beach background" width="1280" height="576" style="width:100%;height:auto;border-radius:8px;border:1px solid var(--line)"></p>
   <p class="hero-actions">
     <a class="btn primary" href="demo/index.html">Open the live demo</a>
     <a class="btn" href="docs/getting-started.html">Getting started</a>
@@ -41,56 +42,50 @@
   </p>
 </section>
 
+<div class="callout">
+  <p><strong>Built on Tract.</strong> Video segmentation runs on Tract’s WebGPU path. Face tracking and noise suppression run on Tract wasm. Weights ship as Tract NNEF archives. The wasm build is pinned to official Tract v0.23.12. There is no second inference engine.</p>
+</div>
+
+<p class="figure"><img src="media/effects.jpg" alt="Background blur, virtual background, and a head-locked party hat" width="1280" height="272" style="width:100%;height:auto;border-radius:8px;border:1px solid var(--line)"></p>
+
 <div class="grid-3">
   <article class="card">
-    <div class="label">Video</div>
+    <div class="label">Video · Tract WebGPU</div>
     <h2>Background, blur, matting</h2>
     <p>Person segmentation and matting on WebGPU through tract-wgpu (the PulseFX compositor's <code>Segmenter</code>). Blur, colour, still image or a looping video behind the person. Live <code>setModel</code> keeps the same output track. Default model: RVM (GPL-3.0).</p>
   </article>
   <article class="card">
-    <div class="label">Props</div>
+    <div class="label">Props · Tract wasm</div>
     <h2>Head-locked packs</h2>
-    <p>2D stickers, animated sprite sheets, a procedural flame, and small GLB meshes anchored to face landmarks. Face tracking runs on Tract wasm on the CPU. Load a pack with <code>loadPropPack</code>, then <code>setProp</code>.</p>
+    <p>2D stickers, animated sprite sheets, a procedural flame, and small GLB meshes anchored to face landmarks. Face tracking runs on Tract wasm on the CPU. Load a pack with <code>loadPropPack</code>, then <code>setProp</code>. See the <a href="#props">props gallery</a>.</p>
   </article>
   <article class="card">
-    <div class="label">Audio</div>
-    <h2>Noise suppression and VAD</h2>
-    <p>Noise suppression on Tract wasm, 48&nbsp;kHz in and out, AudioWorklet and a worker. DeepFilterNet3 is the default. The voice gate is not in this release.</p>
+    <div class="label">Audio · Tract wasm</div>
+    <h2>Noise suppression</h2>
+    <p>Noise suppression on Tract wasm, 48&nbsp;kHz in and out, AudioWorklet and a worker. DeepFilterNet3 is the default.</p>
   </article>
 </div>
 
-<h2>Use it from a page</h2>
-<p>Today the modules are served from the local checkout, not from npm. Paths below match the sample server (<code>./run.sh</code>), where the SDK root is <code>/</code>.</p>
-<pre><code>import {createVideoEffects, loadPropPack, listProps} from '/pulsefx-video/index.mjs';
-import {createAudioEffects} from '/pulsefx-audio/index.mjs';
-
-const stream = await navigator.mediaDevices.getUserMedia({video: true, audio: true});
-const ctx = new AudioContext({sampleRate: 48000});
-
-const video = await createVideoEffects({
-  track: stream.getVideoTracks()[0],
-  model: 'rvm',
-  background: {mode: 'blur', blur: 'high'},
-});
+<h2 id="props">Props gallery</h2>
+<p>Live playground frames from the sample clip. Built-in stickers and meshes, the neon-abstract pack, and the clown and Angine looks. A new prop is a folder with <code>props.json</code> (<code>fx-props/1</code>). See <a href="docs/prop-packs.html">prop packs</a>.</p>
+<p class="figure"><img src="media/props.jpg" alt="PulseFX props gallery: party hat, star glasses, moustache, crown, glasses, neon visor, particle aura, wire icosphere, clown, and Angine white" width="1280" height="352" style="width:100%;height:auto;border-radius:8px;border:1px solid var(--line)"></p>
+<pre><code>await fx.video.setProp('party-hat');
+await fx.video.setProp('crown');
 
 const pack = await loadPropPack('/public/props/packs/neon-abstract/props.json');
-await video.setProp(pack.spec('flame'));
-listProps(pack);   // built-in props plus the pack, for a picker
+await fx.video.setProp(pack.spec('neon-grid-visor'));
+</code></pre>
 
-const audio = await createAudioEffects({
-  audioContext: ctx,
-  wasmUrl: '/pulsefx-audio/pulsefx_audio.wasm',
-  weightsUrl: '/samples/playground/weights/audio/',
-  model: 'dfn3-48k',
-  // Voice gate is off by default. Pass vad: {enabled: true} to turn it on.
-});
-const audioTrack = await audio.process(stream.getAudioTracks()[0]);
+<h2>Use it from a page</h2>
+<p>Today the modules are served from the local checkout, not from npm. Paths below match the sample server (<code>./run.sh</code>), where the SDK root is <code>/</code>.</p>
+<pre><code>import {PulseFX} from '/pulsefx/index.mjs';
 
-// Hand the processed tracks to Twilio, Vonage or LiveKit.
-preview.srcObject = new MediaStream([video.track, audioTrack]);
+const stream = await navigator.mediaDevices.getUserMedia({video: true, audio: true});
+const fx = await PulseFX.create(stream, {background: 'blur', audio: 'denoise', model: 'rvm'});
+preview.srcObject = fx.stream;
 
-await video.setModel('modnet');     // same video.track after the switch
-audio.setModel('gtcrn-16k');
+await fx.video.setModel('modnet');
+await fx.setAudio({model: 'gtcrn-16k'});
 </code></pre>
 
 <h2>What is planned, and what is not</h2>
@@ -105,11 +100,12 @@ audio.setModel('gtcrn-16k');
 # Test page:  http://localhost:8735/samples/playground/
 # This site:  http://localhost:8735/site/
 # Hard-refresh (Cmd+Shift+R) after a pull so workers are not sticky.</code></pre>
-<p>The usual demo on this Mac may already be served from <code>.</code> at the same port. That checkout’s server is also set up to serve <code>/site/</code> once this draft is copied there. Camera and microphone need localhost or HTTPS. Video needs WebGPU, including in workers. See <a href="docs/browsers.html">browser support</a>.</p>
+<p>Camera and microphone need localhost or HTTPS. Video needs WebGPU, including in workers. See <a href="docs/browsers.html">browser support</a>.</p>
+<p class="figure"><img src="media/playground.jpg" alt="PulseFX playground running RVM on Tract" width="1280" height="692" style="width:100%;height:auto;border-radius:8px;border:1px solid var(--line)"></p>
 </main>
   <footer class="site">
-    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
-    <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
+    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>docs/api-reference.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs and <code>docs/api-reference.md</code> wins.</p>
+    <p>PulseFX SDK 1.0.0-rc.1. Video and audio effects run on Tract v0.23.12.</p>
   </footer>
   <script src="js/site.js" defer></script>
 </body>

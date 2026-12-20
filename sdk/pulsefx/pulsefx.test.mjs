@@ -59,6 +59,12 @@ test('the umbrella re-exports the ratio, cooperative and meter helpers', () => {
   for (const name of ['formatR', 'rvmNetworkSize', 'cooperativeSupport', 'inspectorView', 'class FrameRate']) assert.ok(dts.includes(name), name);
 });
 
+test('a prop does not imply a background, and none clears one', () => {
+  assert.equal(resolvePlan({props: 'party-hat'}).background, null);
+  assert.equal(resolvePlan({props: 'party-hat'}).video, true);
+  assert.equal(resolvePlan({background: 'none'}).background, null);
+});
+
 test('passthrough does not require WebGPU; a video effect does', async () => {
   const stream = {
     getVideoTracks: () => [{kind: 'video', stop() {}}],
@@ -68,6 +74,11 @@ test('passthrough does not require WebGPU; a video effect does', async () => {
   assert.equal(fx.getStats().cooperative.requested, false);
   assert.equal(fx.getStats().vad, undefined);
   assert.equal(fx.stream.getVideoTracks().length, 1);
+  assert.equal(fx.video, null);
+  assert.equal(fx.audio, null);
+  await fx.setBackground('none');
+  fx.setEnabled(false);
+  assert.equal(fx.getStats().enabled, false);
   await fx.destroy();
   await assert.rejects(create(stream, {background: 'blur'}), /WebGPU/);
   assert.ok(support());

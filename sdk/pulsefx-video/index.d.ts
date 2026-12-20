@@ -15,7 +15,7 @@ export const VIEWS: readonly ['final', 'composited', 'mask'];
 export const PASSES: readonly ['overlay', 'props'];
 
 export interface VideoBackground {
-  mode: 'blur' | 'colour' | 'image' | 'video';
+  mode: 'blur' | 'colour' | 'image' | 'video' | 'none';
   blur?: 'low' | 'high' | 'custom';
   strength?: number;
   colour?: string;
@@ -31,6 +31,7 @@ export interface VideoEffectsOptions {
   background?: VideoBackground;
   width?: number;
   height?: number;
+  /** Smooth mask edges. Omitted uses the model default: off for RVM, on for every other model. */
   refine?: boolean;
   hold?: boolean;
   view?: 'final' | 'composited' | 'mask';
@@ -130,9 +131,17 @@ export interface VideoEffects {
   setModel(model: string): Promise<unknown>;
   setOptions(next: {refine?: boolean; hold?: boolean; view?: VideoEffectsOptions['view']; motion?: boolean; ingest?: VideoEffectsOptions['ingest']}): void;
   setOverlay(next: {bitmap?: ImageBitmap; url?: string; src?: string; enabled?: boolean; [key: string]: unknown}): Promise<unknown>;
+  clearOverlay(): Promise<void>;
   setProp(next: {id: string; [key: string]: unknown} | null): Promise<void>;
-  clearProp(): Promise<void>;
-  setEnabled(pass: 'overlay' | 'props' | boolean, on?: boolean): void;
+  clearProp(id?: string): Promise<void>;
+  setPropLevel(level: number): void;
+  followAudioLevel(track: MediaStreamTrack | null, opts?: object): object | null;
+  setFaceDebug(on: boolean): void;
+  setFaceModel(kind: 'fast' | 'accurate'): Promise<'fast' | 'accurate'>;
+  warmProps(opts?: {face?: boolean}): Promise<void>;
+  readonly props: object[];
+  setHold(enabled: boolean): Promise<unknown>;
+  setEnabled(pass: 'overlay' | 'props', on?: boolean): void;
   stop(): void;
   models(): {camera: {width: number; height: number}; recommended: unknown; models: unknown[]};
   buildInfo(): ReturnType<typeof buildInfo>;

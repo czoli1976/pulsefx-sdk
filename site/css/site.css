@@ -27,7 +27,7 @@
   --radius: 8px;
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; scroll-padding-top: 7rem; }
 html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); }
 body {
   font-family: var(--sans);
@@ -180,6 +180,7 @@ ul.compact li { margin: 0.25rem 0; }
 hr { border: 0; border-top: 1px solid var(--line); margin: 2.25rem 0; }
 
 @media (max-width: 860px) {
+  html { scroll-padding-top: 12rem; }
   .docs-layout { grid-template-columns: 1fr; }
   .docs-side { position: static; border-bottom: 1px solid var(--line); padding-bottom: 1rem; }
   .grid-3 { grid-template-columns: 1fr; }

@@ -25,6 +25,8 @@ let sharedDevice = false;
 let segWidth = 0;
 let segHeight = 0;
 let recovering = null;
+let deviceRecovering = false;
+let recoveryCount = 0;
 // Last background the page asked for. Device loss rebuilds the compositor, then puts this back.
 let background = {mode: 'blur', blur: 'high', strength: 50, harmonize: false, colour: null};
 // Set while a new R factor is installed, so the in-flight mask can finish and the next one waits.
@@ -68,7 +70,7 @@ async function wasm() {
 
 // The model file, from this browser's cache when an earlier visit stored it.
 // fx-sdk adaptation (listed): same Cache API cache ('pixel-lab-models') and the same streamed download, with
-//  - the cache key taken from the manifest's unique `file` (cacheKey), so the two MediaPipe `model.onnx` files never
+//  - the cache key taken from the manifest's unique `file` (cacheKey), so the two MediaPipe NNEF archives never
 //    share a key; an entry PixelLab stored under its URL is found once, verified and moved to the new key;
 //  - SHA-256 (crypto.subtle) checked after a download and on every cache hit when the manifest has a sha256: a mismatch
 //    logs an error, deletes the cached entry and refuses to load;
@@ -337,7 +339,7 @@ function applyKnobs(wasmNs, knobs) {
 // Start an inference on the latest camera frame if none is running. When a mask lands and a newer
 // frame is already there, the next inference starts at once instead of waiting for the next frame.
 function inferLatest() {
-  if (holdInference || mask.busy || inferredFrame === framesSeen) return;
+  if (holdInference || deviceRecovering || mask.busy || inferredFrame === framesSeen) return;
   inferredFrame = framesSeen;
   mask.frameId = inferredFrame;
   composer.setInferenceFrame(inferredFrame);
@@ -355,14 +357,42 @@ function makePoll(gpu) {
   });
 }
 
+function lostReason(reason) {
+  return String(reason || '').toLowerCase();
+}
+
+function beginRecovery(gpu, info) {
+  if (lostReason(info?.reason) === 'destroyed') return;
+  recoveryCount++;
+  deviceRecovering = true;
+  recovering = (recovering || Promise.resolve()).then(() => recoverDevice(gpu, info)).catch(error => {
+    post({fatal: `WebGPU device lost: ${error?.message || error}`});
+  }).finally(() => {
+    recoveryCount--;
+    if (recoveryCount === 0) deviceRecovering = false;
+  });
+}
+
 function watchDevice(gpu) {
   if (!gpu || gpu.__fxWatched) return;
   gpu.__fxWatched = true;
   gpu.addEventListener('uncapturederror', event => post({fatal: `WebGPU: ${event.error.message}`}));
-  gpu.lost.then(info => {
-    if (info.reason === 'destroyed') return;
-    recovering = (recovering || Promise.resolve()).then(() => recoverDevice(gpu, info));
-  });
+  gpu.lost.then(info => beginRecovery(gpu, info));
+}
+
+function watchTractLoss(seg, gpu) {
+  if (!seg || typeof seg.on_device_lost !== 'function' || !gpu || gpu.__fxTractLoss) return;
+  gpu.__fxTractLoss = true;
+  seg.on_device_lost((reason, message) => beginRecovery(gpu, {reason, message}));
+}
+
+async function compileSegmenter(seg, canvas) {
+  if (!seg || !canvas) return;
+  if (typeof seg.compile_pipelines === 'function') {
+    await seg.compile_pipelines(canvas);
+    return;
+  }
+  if (typeof seg.warm_up === 'function') seg.warm_up(canvas);
 }
 
 function restoreComposer(next, previous) {
@@ -370,6 +400,7 @@ function restoreComposer(next, previous) {
   next.setHarmonize(background.harmonize);
   if (background.mode === 'colour' && background.colour) next.setColour(background.colour);
   else if (background.mode === 'image' && previous?.imageCanvas) next.setImage(previous.imageCanvas);
+  else if (background.mode === 'none') next.setNone();
   else next.setBlur(background.blur || 'high', background.strength ?? 50);
   next.setHold(previous ? previous.hold : canHold);
 }
@@ -382,42 +413,55 @@ async function recoverDevice(gpu, info) {
     post({fatal: `WebGPU device lost: ${info.message}`});
     return;
   }
+  // A second loss notice for a device this recovery already replaced is ignored.
   if (gpu !== tractDevice && gpu !== device) return;
-  if (!composer || !Compositor || !outputCanvas) {
-    post({fatal: `WebGPU device lost: ${info.message}`});
-    return;
-  }
   const tractLost = gpu === tractDevice;
   const compositeLost = gpu === device;
   post({device: 'lost', message: info.message});
+  holdInference = true;
   try {
+    while (mask?.busy) await new Promise(resolve => setTimeout(resolve, 5));
     if (tractLost) {
       await segmenter.rebind();
       tractDevice = segmenter.device();
       tractPoll = makePoll(tractDevice);
+      watchDevice(tractDevice);
+      watchTractLoss(segmenter, tractDevice);
+      await compileSegmenter(segmenter, modelCanvas);
     }
     if (sharedDevice) device = tractDevice;
     else if (compositeLost) {
       const adapter = await navigator.gpu.requestAdapter({powerPreference: 'high-performance'});
+      if (!adapter) throw new Error('no WebGPU adapter after device loss');
       device = await adapter.requestDevice();
     }
     compositePoll = device === tractDevice ? tractPoll : makePoll(device);
+    // Loss during prepare, before the output canvas exists: the segmenter is rebound and init builds the compositor.
+    if (!composer || !Compositor || !outputCanvas) {
+      post({device: 'rebound', message: info.message});
+      return;
+    }
     const previous = composer;
-    if (sharedDevice || compositeLost) {
-      const target = sharedDevice
+    if (sharedDevice || compositeLost || tractLost) {
+      const target = sharedDevice || device === tractDevice
         ? segmenter.mask_texture()
         : device.createTexture({size: [segWidth, segHeight], format: 'r8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
-      mask = sharedDevice ? new SharedMask() : new MaskRelay(segmenter.mask_texture(), target, segWidth, segHeight);
+      mask = (sharedDevice || device === tractDevice) ? new SharedMask() : new MaskRelay(segmenter.mask_texture(), target, segWidth, segHeight);
       composer = await Compositor.create(device, target, outputCanvas);
       restoreComposer(composer, previous);
-    } else {
+      composer.props = null;
+    } else if (tractLost) {
       mask = new MaskRelay(segmenter.mask_texture(), mask.target, segWidth, segHeight);
     }
     watchDevice(tractDevice);
     watchDevice(device);
+    inferredFrame = -1;
     post({device: 'rebound', message: info.message});
   } catch (error) {
     post({fatal: `WebGPU device lost: ${error?.message || error}`});
+  } finally {
+    holdInference = false;
+    if (mask && composer) inferLatest();
   }
 }
 
@@ -443,9 +487,10 @@ async function prepareSegmenter(payload, size) {
   const ops = audit(segmenter);
   tractDevice = segmenter.device();
   watchDevice(tractDevice);
+  watchTractLoss(segmenter, tractDevice);
   modelCanvas = new OffscreenCanvas(width, height);
   modelContext = modelCanvas.getContext('2d');
-  if (typeof segmenter.warm_up === 'function') segmenter.warm_up(modelCanvas);
+  await compileSegmenter(segmenter, modelCanvas);
   segmenterReady = {modelId: m.id, kind: m.kind, width, height, ratio, ops, knobsApplied};
   return segmenterReady;
 }
@@ -485,6 +530,7 @@ async function command(type, payload) {
     compositePoll = shared ? tractPoll : makePoll(device);
     watchDevice(tractDevice);
     watchDevice(device);
+    watchTractLoss(segmenter, tractDevice);
     let target;
     if (shared) {
       target = segmenter.mask_texture();
@@ -521,6 +567,7 @@ async function command(type, payload) {
       while (mask?.busy) await new Promise(resolve => setTimeout(resolve, 5));
       post({status: `Preparing R=${formatR(ratio)}…`});
       const applied = segmenter.set_ratio(ratio);
+      await compileSegmenter(segmenter, modelCanvas);
       return {ratio: applied, ops: audit(segmenter)};
     } finally {
       holdInference = false;
@@ -545,7 +592,7 @@ async function command(type, payload) {
     const bitmap = payload.bitmap;
     try {
       background = {
-        mode: payload.mode === 'colour' ? 'colour' : payload.mode === 'image' ? 'image' : 'blur',
+        mode: payload.mode === 'colour' ? 'colour' : payload.mode === 'image' ? 'image' : payload.mode === 'none' ? 'none' : 'blur',
         blur: payload.blur || 'high',
         strength: payload.strength ?? 50,
         harmonize: Boolean(payload.harmonize),
@@ -553,6 +600,7 @@ async function command(type, payload) {
       };
       if (payload.mode === 'colour') composer.setColour(payload.colour);
       else if (payload.mode === 'image') composer.setImage(bitmap);
+      else if (payload.mode === 'none') composer.setNone();
       else composer.setBlur(payload.blur, payload.strength);
       composer.setHarmonize(payload.harmonize);
     } finally {
@@ -592,6 +640,10 @@ async function command(type, payload) {
   }
   if (type === 'frame') {
     const image = payload.bitmap ?? payload.image;
+    if (deviceRecovering || holdInference) {
+      image.close();
+      return {dropped: true, gpuFrames, inferring: Boolean(mask?.busy)};
+    }
     if (gpuFrames >= MAX_GPU_FRAMES) {
       image.close();
       return {dropped: true, gpuFrames, inferring: mask.busy};
@@ -636,6 +688,7 @@ self.onmessage = ({data}) => {
   pending = pending.then(async () => {
     try {
       await modulesReady;
+      if (recovering) await recovering;
       postMessage({id: data.id, result: await command(data.type, data.payload)});
     } catch (error) {
       postMessage({id: data.id, error: `${error?.name || 'Error'}: ${error?.message || error}`});

@@ -91,7 +91,7 @@ const fx = await createVideoEffects({
   <li><code>hold</code> (Hold uncertain mask) follows the upstream default: every model except RVM. <code>info.supportsHold</code> is false for RVM and the option is ignored.</li>
   <li><code>refine</code> (Smooth mask edges) is a deliberate departure from the upstream default: the SDK starts it <strong>off for RVM</strong> (the matte is already precise) and on for every other model. Passing <code>refine: true</code> still works for RVM. No upstream compositor file was changed for this.</li>
 </ul>
-<p>The catalogue, licences and Hugging Face URLs are on the <a href="models.html">models</a> page. <code>performance</code> in <code>models.json</code> is <code>null</code> until measured on named hardware; no estimates are stored.</p>
+<p>The catalogue, licences and Hugging Face URLs are on the <a href="models.html">models</a> page. <code>performance</code> in <code>models.json</code> is <code>null</code> until measured on named hardware; no estimates are stored. An application can edit <code>sdk/fx-inference/models.json</code> and keep only the video models it uses. See <a href="models.html#trim">use only the models you need</a>.</p>
 
 <h2>Backends</h2>
 <p>Inference and the compositor are chosen separately (<code>sdk/pulsefx-core/BACKENDS.md</code>). <code>auto</code> probes features and may fall back; an explicit backend that is missing throws. Probes do not read a user-agent string. The PulseFX compositor in <code>pulsefx-video</code> has <strong>no WebGL2 path</strong> — video effects need WebGPU. A WebGL2/CPU session exists under <code>pulsefx-compositor/</code> and is used by the older <code>sdk/demo</code> only; it is not the full compositor pass set (motion warp, temporal mask hold and mask refinement are missing there).</p>
@@ -121,8 +121,8 @@ fx.getStats().props.flame;       // {..., audio: true, level} after sensitivity,
 </ul>
 </div></div>
   <footer class="site">
-    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
-    <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
+    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>docs/api-reference.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs and <code>docs/api-reference.md</code> wins.</p>
+    <p>PulseFX SDK 1.0.0-rc.1.</p>
   </footer>
   <script src="../js/site.js" defer></script>
 </body>

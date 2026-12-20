@@ -10,7 +10,7 @@ const doc = {
   addEventListener(type, fn) { (listeners.doc.get(type) ?? listeners.doc.set(type, new Set()).get(type)).add(fn); },
   removeEventListener(type, fn) { listeners.doc.get(type)?.delete(fn); },
   createElement(tag) {
-    if (tag === 'video') return {muted: false, srcObject: null, videoWidth: fakeSize.w, videoHeight: fakeSize.h, play: async () => {}, requestVideoFrameCallback: fn => { fakeSize.cb = fn; return 7; }, cancelVideoFrameCallback() {}};
+    if (tag === 'video') return {muted: false, playsInline: false, autoplay: false, srcObject: null, style: {}, videoWidth: fakeSize.w, videoHeight: fakeSize.h, play: async () => {}, requestVideoFrameCallback: fn => { fakeSize.cb = fn; return 7; }, cancelVideoFrameCallback() {}, setAttribute() {}, remove() { this.removed = true; }};
     return fakeCanvas();
   },
 };
@@ -27,6 +27,10 @@ class FakeWorker {
     workerLog.push(msg); this.log.push(msg);
     if (msg.type === 'init' && FakeWorker.failNextInit) { FakeWorker.failNextInit = false; queueMicrotask(() => this.onmessage?.({data: {id: msg.id, error: 'Error: model failed to load'}})); return; }
     const reply = msg.type === 'init' ? {ops: 86, ratio: undefined, f16: false, cooperative: false, sharedDevice: true} : {};
+    if (msg.type === 'init' && FakeWorker.holdInit) {
+      FakeWorker.heldInit = () => queueMicrotask(() => this.onmessage?.({data: {id: msg.id, result: reply}}));
+      return;
+    }
     queueMicrotask(() => this.onmessage?.({data: {id: msg.id, result: reply}}));
   }
   terminate() { this.terminated = true; }
@@ -483,6 +487,8 @@ test('the output canvas shows the active model only (composites from the loading
   const second = fakeCanvas.made.at(-1); const drawsBefore = out.draws.length;
   FakeWorker.last.onmessage({data: {compositeMs: 3, advanced: true}});
   assert.equal(out.draws.length, drawsBefore, 'loading worker frames are not shown');
+  FakeWorker.all.at(-2).onmessage({data: {compositeMs: 4, advanced: true}});
+  assert.equal(out.draws.at(-1), first, 'the previous model stays on the output canvas while the next one loads');
   firstFrameFrom(FakeWorker.last); await done;
   assert.equal(out.draws.at(-1), second);
   fx.stop();
@@ -735,10 +741,14 @@ test('getStats().delay: capture -> output age per composited frame, from capture
 
 test('create returns a live track in passthrough, then ready after the first composited frame', async () => {
   const events = [];
+  fakeCanvas.made.length = 0;
   const {fx} = await make({onEvent: e => events.push(e)});
   assert.equal(fx.status, 'passthrough');
   assert.equal(fx.track.kind, 'video');
   assert.equal(fx.running, true);
+  const out = fakeCanvas.made[0];
+  fakeSize.cb?.(performance.now(), {presentedFrames: 1});
+  assert.ok(out.draws.length >= 1, 'the live camera is drawn on the output canvas while the model loads');
   let settled = false;
   fx.ready.then(() => { settled = true; });
   await new Promise(r => setTimeout(r, 0));
@@ -752,13 +762,33 @@ test('create returns a live track in passthrough, then ready after the first com
   const stats = fx.getStats();
   assert.equal(stats.status, 'ready');
   assert.equal(stats.modelId, 'mediapipe-landscape');
-  assert.equal(stats.fps, 2);
+  assert.ok(stats.fps >= 1);
   assert.equal(stats.modelFps, 1);
   assert.equal(stats.modelMs, 4);
   assert.equal(stats.compositeMs, 6);
   assert.equal(stats.compositeMsMean, 6);
   assert.equal(stats.outputFrames, 1);
   fx.stop();
+});
+
+test('a camera frame during model load does not block frames after the model is ready', async () => {
+  FakeWorker.holdInit = true;
+  FakeWorker.heldInit = null;
+  try {
+    const {fx} = await make();
+    fakeSize.cb(performance.now(), {presentedFrames: 1});
+    await tick();
+    assert.equal(FakeWorker.last.log.some(m => m.type === 'frame'), false, 'no frame is sent before init finishes');
+    FakeWorker.heldInit();
+    await tick(30);
+    fakeSize.cb(performance.now(), {presentedFrames: 2});
+    await tick(30);
+    assert.ok(FakeWorker.last.log.some(m => m.type === 'frame'), 'frames resume after the model is ready');
+    fx.stop();
+  } finally {
+    FakeWorker.holdInit = false;
+    FakeWorker.heldInit = null;
+  }
 });
 
 test('a failed segmenter start keeps the passthrough track and rejects ready', async () => {

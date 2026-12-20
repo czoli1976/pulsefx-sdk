@@ -20,6 +20,7 @@ fx.info             // frozen: {modelId, modelName, family, families, defaults: 
 fx.getStats()       // frozen snapshot: {sent, drops, mask, compositeMs, outputFrames, gpuFrames, liveSince, ingest}
 fx.setBackground({mode: 'blur'|'colour'|'image'|'video', blur: 'low'|'high'|'custom', strength, colour, bitmap, video, harmonize})
 fx.models()         // {camera, recommended, models: [...]} from fx-inference/models.json (see ../fx-inference/MANIFEST.md)
+                    // The shipped list is a showcase. An application can edit models.json and keep only the models it uses.
 await fx.setOverlay({bitmap|url, anchor, offset, size, opacity, blend}); fx.clearOverlay(); fx.setEnabled('overlay', bool)
 fx.buildInfo()      // {sdk, sdkCommit, tract, tractCommit} (pkg/BUILD.json, written by write-build-json.mjs)
 await fx.setModel('modnet')                   // live switch, id or family; same fx.track (see below)
@@ -85,7 +86,7 @@ straight to the worker) and `setModel` throws. The copy cost has not been measur
 ## Needs
 * `pkg/` (tract-wgpu `Segmenter`, wasm-bindgen): `cargo build --release -p pixel-lab-web --target wasm32-unknown-unknown` then `wasm-bindgen --target web --out-dir pulsefx-video/pkg` (see tract `examples/pixel-lab/web/build.sh`). Not committed (27 MB).
 * WebGPU in workers. The PulseFX compositor has **no WebGL2 path**; `pulsefx-compositor/` (WebGL2/WebGPU/CPU sessions, unused by pulsefx-video) is kept as is.
-* Model files: `url` entries (`models/*.onnx`) are fetched relative to `pulsefx-video/worker.js`; the rest come from Hugging Face. Cache API name `pixel-lab-models`.
+* Model files: every shipped `url` is a local Tract NNEF archive (`models/*.nnef.tgz`), fetched relative to `pulsefx-video/worker.js` and served from `samples/playground/weights/`. ONNX stays the provenance source. Cache API name `pixel-lab-models`.
 
 ## Head-locked props
 
@@ -119,5 +120,13 @@ fx.getStats().props.flame;   // {..., audio: true, level}  (level after sensitiv
   * At L = 0 every factor is 1, so the flame plays its normal idle loop. The gains are design choices, not measurements.
 * The flame uniform grows from 80 to 112 bytes (level plus 4 gains). The SDK's `shaders/flame.wgsl` is now a superset of the pack's `palm/flame.wgsl`.
 * Pack `neon-abstract` v1.3.0 carries the defaults in the flame entry's `audioReactive` block (off by default; the app turns it on).
+
+### Weather (mood cloud and seasonal particles)
+
+Not props: they do not take a `MAX_PROPS` slot and they add no model. `await fx.setWeather({cloud, season, density, preview})`.
+
+* **Mood cloud.** A procedural cloud above the forehead (`weather.mjs` `cloudPlacement`), following the head's position and roll. Idle is a light cloud. A frown darkens it and rains around the head; a wide smile stops the rain and draws a rainbow with a few sparkles. The frown needs both a mouth-corner drop (landmarks 61 and 291 versus the lip opening 13 and 14) and lowered brows (105 and 334 versus the upper lids 159 and 386), with hysteresis. Neutrals are measured on the canonical face mesh; the enter and hold deltas are design settings (`MOOD_THRESHOLDS`). The points come from the face landmarker already in use (fast 192 px by default). `preview` `idle` | `rain` | `rainbow` forces the picture; `live` uses the landmarks. Rain that crosses the face is drawn at a lower alpha.
+* **Seasonal background.** `season` is `off`, `snow`, `autumn-leaves`, `cherry-blossom`, `summer`, or `auto`. `auto` uses `Date#getMonth()` on this machine (local time, not UTC). December–February are snow, March–May cherry blossom, June–August summer (pollen, glints and a few warm flares), September–November autumn leaves. Particles drift, tumble and wrap inside a pad of 8% of the frame, in three depth layers (far is smaller and sharper, near is a little larger and softer). `density` from 0 to 1 sets how many of the 400 slots are live. They are drawn only where the person mask is below the silhouette, so they stay behind the person. With no mask yet, that pass draws nothing.
+* Both ride the existing `props` `set` message (`{weather}` and no id), so `worker.js` is unchanged. The GPU pass is `pulsefx-compositor/weather-pass.mjs`.
 
 Anchors (`PROP_ANCHORS`): `forehead` (landmark 10), `eyes` (mean of the four eye corners), `nose` (tip), `lip` (mean of nose base and upper-lip top), `chin`. A built-in prop's default is "this part of the art on that part of the face" (see the comment above `BUILTIN_PROPS` in `pulsefx-compositor/props.mjs`). Sticker size and offset are in face widths (cheek-to-cheek distance, corrected for head yaw). `fx.setFaceDebug(true)` starts the tracker without a prop and emits `{type: 'facedebug', face: {landmarks, box, crop, width, height}}` (output pixels) for every face run; `null` when off or when the face is lost.

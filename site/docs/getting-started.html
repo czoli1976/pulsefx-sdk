@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Serve the PulseFX SDK checkout locally and add createVideoEffects and createAudioEffects to a page.">
+  <meta name="description" content="Serve the PulseFX SDK checkout locally and add PulseFX.create to a page.">
   <title>Getting started — PulseFX SDK (draft)</title>
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../css/site.css">
@@ -35,28 +35,26 @@
 <h2>1. Serve the checkout</h2>
 <pre><code>cd .
 ./run.sh 8735</code></pre>
-<p><code>run.sh</code> sets <code>FX_SDK_ROOT</code> to <code>./sdk</code> and starts <code>samples/playground/serve.py</code> (Python 3, standard library only) on <code>127.0.0.1</code>. It sends COOP/COEP/CORP on every response (cross-origin isolation, which enables <code>SharedArrayBuffer</code>), maps <code>/samples/playground/</code> to the sample page, <code>/site/</code> to this draft, <code>/pulsefx-video/models/</code> to <code>samples/playground/weights/</code>, and refuses any path containing <code>mezon</code> or <code>weights/local-only/</code>.</p>
+<p><code>run.sh</code> sets <code>FX_SDK_ROOT</code> to <code>./sdk</code> and starts <code>samples/playground/serve.py</code> (Python 3, standard library only) on <code>127.0.0.1</code>. It sends COOP/COEP/CORP on every response (cross-origin isolation, which enables <code>SharedArrayBuffer</code>), maps <code>/samples/playground/</code> to the sample page, <code>/site/</code> to this draft, and <code>/pulsefx-video/models/</code> to <code>samples/playground/weights/</code>.</p>
 <p>Open <a href="http://localhost:8735/samples/playground/">http://localhost:8735/samples/playground/</a> for the sample page, or <a href="http://localhost:8735/site/">http://localhost:8735/site/</a> for this draft. If 8735 is already taken, pass another port. After changing files, hard-refresh: the server sends <code>Cache-Control: no-cache</code>, but workers can be sticky.</p>
 <div class="callout planned">
   <p><span class="badge planned">planned / not yet published</span> There is no <code>npm install pulsefx-video</code> (or <code>pulsefx-audio</code>, or <code>pulsefx-core</code>). Until packages are published, import from the paths the local server exposes, as in the snippets below.</p>
 </div>
 
-<h2>2. Video: camera in, processed track out</h2>
-<pre><code>import {createVideoEffects} from '/pulsefx-video/index.mjs';
+<h2>2. Camera and microphone in, processed stream out</h2>
+<pre><code>import {PulseFX} from '/pulsefx/index.mjs';
 
-const stream = await navigator.mediaDevices.getUserMedia({video: true, audio: false});
-const fx = await createVideoEffects({
-  track: stream.getVideoTracks()[0],
-  model: 'rvm',
-  background: {mode: 'blur', blur: 'high'},
-});
-preview.srcObject = new MediaStream([fx.track]);
+const stream = await navigator.mediaDevices.getUserMedia({video: true, audio: true});
+const fx = await PulseFX.create(stream, {background: 'blur', audio: 'denoise', model: 'rvm'});
+preview.srcObject = fx.stream;
+await fx.ready;
 
-fx.setBackground({mode: 'colour', colour: '#447a76'});
-await fx.setModel('modnet');   // fx.track is the same MediaStreamTrack
+fx.setBackground({colour: '#447a76'});
+await fx.video.setModel('modnet');
 fx.getStats();
-fx.stop();</code></pre>
-<p>Video requires WebGPU, including in workers, plus <code>OffscreenCanvas</code> and <code>requestVideoFrameCallback</code>. <code>createVideoEffects</code> throws if <code>videoEffectsSupport()</code> finds those missing. The default model is RVM (GPL-3.0). See the <a href="video.html">video API</a> and the <a href="models.html">catalogue</a>. The same ids can be downloaded ahead of time on the <a href="/samples/models/">Models</a> page, into the cache <code>setModel</code> reads.</p>
+fx.destroy();</code></pre>
+<p>Video requires WebGPU, including in workers, plus <code>OffscreenCanvas</code> and <code>requestVideoFrameCallback</code>. <code>PulseFX.support()</code> returns the reason when those are missing. The default model is RVM (GPL-3.0). Until the first masked frame, <code>fx.status</code> is <code>'passthrough'</code> and the live camera is on <code>fx.stream</code>. See the <a href="video.html">video API</a> and the <a href="models.html">catalogue</a>.</p>
+<p>The shipped catalogues list every model in this release, as a showcase of the SDK and of Tract on WebGPU and wasm. An application can edit <code>sdk/fx-inference/models.json</code> and <code>sdk/pulsefx-audio/models.json</code> and keep only the models it uses. The rules for defaults and wasm hashes are on the <a href="models.html#trim">model catalogue</a>.</p>
 
 <h2>3. Audio: microphone in, processed track out</h2>
 <pre><code>import {createAudioEffects} from '/pulsefx-audio/index.mjs';
@@ -71,27 +69,27 @@ const fx = await createAudioEffects({
 const out = await fx.process(micTrack);
 fx.setModel('dtln-16k');
 fx.getStats().audio;</code></pre>
-<p>The audio context <strong>must</strong> be 48&nbsp;kHz; the constructor throws otherwise. DeepFilterNet3 is the default suppressor. The voice gate is not in this release. Suppression models are listed in the <a href="audio.html">audio API</a> and on the <a href="/samples/models/">Models</a> page.</p>
+<p>The audio context <strong>must</strong> be 48&nbsp;kHz; the constructor throws otherwise. DeepFilterNet3 is the default suppressor. Suppression models are listed in the <a href="audio.html">audio API</a> and on the <a href="/samples/models/">Models</a> page.</p>
 
 <h2>4. Props, in one pack</h2>
-<pre><code>import {createVideoEffects, loadPropPack, listProps} from '/pulsefx-video/index.mjs';
+<pre><code>import {loadPropPack, listProps} from '/pulsefx-video/index.mjs';
 
 const pack = await loadPropPack('/public/props/packs/neon-abstract/props.json');
 await fx.setProp(pack.spec('flame'));
 await fx.setProp(pack.spec('neon-grid-visor'));
 listProps(pack);
-fx.setEnabled('props', true);
-fx.clearProp('flame');</code></pre>
+fx.video.setEnabled('props', true);
+fx.video.clearProp('flame');</code></pre>
 <p>The sample page also has a Props panel and understands <code>?props=flame</code> or <code>?props=tract-logo</code> in the address. The Tract logo prop is flagged; do not ship it publicly without the maintainers’ sign-off. Authoring notes are on the <a href="prop-packs.html">prop packs</a> page.</p>
 
 <h2>Tests</h2>
 <pre><code>cd .
 ./test.sh          # cd sdk &amp;&amp; node --test */*.test.mjs</code></pre>
-<p>Unit tests live next to the modules. Some tests skip themselves when research references or ffmpeg are missing. Use the counts recorded in <code>HANDOFF.md</code> rather than inventing a new figure here.</p>
+<p>Unit tests live next to the modules. Some tests skip themselves when research references or ffmpeg are missing. Run <code>./test.sh</code> for the current count rather than copying an older figure.</p>
 </div></div>
   <footer class="site">
-    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
-    <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
+    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>docs/api-reference.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs and <code>docs/api-reference.md</code> wins.</p>
+    <p>PulseFX SDK 1.0.0-rc.1.</p>
   </footer>
   <script src="../js/site.js" defer></script>
 </body>

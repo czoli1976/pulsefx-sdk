@@ -45,7 +45,7 @@
   <li>everything else → <code>$FX_SDK_ROOT</code> (the <code>sdk/</code> folder), so <code>/pulsefx-video/index.mjs</code> and compositor shaders resolve</li>
   <li><code>/</code> redirects to <code>/samples/playground/</code></li>
 </ul>
-<p>It refuses any path containing <code>mezon</code> (any case) and the prefixes <code>/samples/playground/weights/local-only</code>, <code>/samples/playground/rust</code>, and <code>/samples/playground/test/node_modules</code>.</p>
+<p>It refuses the prefixes <code>/samples/playground/weights/local-only</code>, <code>/samples/playground/rust</code>, and <code>/samples/playground/test/node_modules</code>.</p>
 
 <h3>Headers on every response</h3>
 <div class="table-wrap"><table>
@@ -69,7 +69,7 @@
   <li>If there is no Cache Storage (<code>file:</code>, insecure context, some private modes), or <code>QuotaExceeded</code>, or a low <code>storage.estimate()</code>, it warns once and does a plain download.</li>
 </ul>
 <div class="callout">
-  <p><strong>Measured on the build box</strong> (headless Chrome, medians, <code>127.0.0.1</code>), from <code>HANDOFF.md</code>: warm 48 / 56 / 80&nbsp;ms versus cold 167 / 240 / 317&nbsp;ms for the 15.9 / 19.3 / 27.1&nbsp;MB files. At an emulated 100&nbsp;Mbit/s: cold 1.5 / 1.9 / 2.5&nbsp;s, warm unchanged. Cold is ≈60–200&nbsp;ms slower than the previous buffer-then-compile loader on the box (tee + cache write). Not walked on Safari, Firefox, or a real CDN.</p>
+  <p><strong>Measured on the build box</strong> (headless Chrome, medians, <code>127.0.0.1</code>): warm 48 / 56 / 80&nbsp;ms versus cold 167 / 240 / 317&nbsp;ms for the 15.9 / 19.3 / 27.1&nbsp;MB files. At an emulated 100&nbsp;Mbit/s: cold 1.5 / 1.9 / 2.5&nbsp;s, warm unchanged. Cold is ≈60–200&nbsp;ms slower than the previous buffer-then-compile loader on the box (tee + cache write). Not walked on Safari, Firefox, or a real CDN.</p>
 </div>
 <p>After any wasm rebuild, put the new SHA-256 in the manifests (<code>sdk/fx-inference/models.json</code> <code>wasm</code>, and the audio manifest’s <code>wasmSha256</code> fields). A wrong hash is refused.</p>
 
@@ -79,7 +79,8 @@
   <li>Serve the checkout (or a subset) under your own origin and keep the import paths.</li>
   <li>Point <code>createAudioEffects({wasmUrl, weightsUrl})</code> at your copies of the Tract wasm and the audio weight folder.</li>
   <li>Pass <code>createVideoEffects({face: {urls: {detectorUrl, landmarkerUrl, canonicalUrl, wasmUrl}}})</code> for the face assets.</li>
-  <li>Change <code>url</code> entries in <code>models.json</code> (or host the same relative layout). Hosted video entries are already full Hugging Face URLs; local ones are relative to the manifest.</li>
+  <li>Change <code>url</code> entries in <code>models.json</code> (or host the same relative layout). Shipped video entries are local Tract NNEF archives, relative to the manifest.</li>
+  <li>Edit the catalogues and keep only the models the application uses. The full set in this checkout is a showcase of the SDK and of Tract on WebGPU and wasm. Unused <code>.nnef.tgz</code> archives can stay off the host. Rules for defaults and wasm hashes: <a href="models.html#trim">model catalogue</a>.</li>
   <li>Load a prop pack from any manifest URL the page can fetch: <code>loadPropPack('https://your-host/packs/neon-abstract/props.json')</code> — once that host sends the right CORS and CORP headers.</li>
 </ul>
 
@@ -89,13 +90,12 @@
   <li>Prefer <code>Content-Type: application/wasm</code> for wasm, but the loader still works if the type is wrong.</li>
   <li>Send COOP/COEP on the page origin, and CORP (and CORS if needed) on the asset origin.</li>
   <li>Support HTTP range requests for video backgrounds.</li>
-  <li>Never serve Mezon-NS weights, or any file under a local-only weights path.</li>
   <li>Do not put RVM, FastEnhancer weights, or the Tract logo prop on a public CDN until the licence blockers are resolved.</li>
 </ul>
 </div></div>
   <footer class="site">
-    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
-    <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
+    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>docs/api-reference.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs and <code>docs/api-reference.md</code> wins.</p>
+    <p>PulseFX SDK 1.0.0-rc.1.</p>
   </footer>
   <script src="../js/site.js" defer></script>
 </body>

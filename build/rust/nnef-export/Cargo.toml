@@ -5,15 +5,14 @@ edition = "2021"
 publish = false
 
 # Offline: ONNX -> decluttered, optimised, typed NNEF (.nnef.tgz). Not shipped.
-# Read-only sonos/tract pin f370faa. The GPU rebind revision
-# 5e7bd47d95a8801ee8980b65453e83b9cc77a936 does not change these crates. Nothing is pushed.
+# Read-only sonos/tract pin v0.23.12 (0a2327c). Nothing is pushed.
 [dependencies]
 flate2 = "1"
-tract-core = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388" }
-tract-nnef = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388" }
-tract-onnx = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388" }
-tract-onnx-opl = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388" }
-tract-pulse = { git = "https://github.com/sonos/tract", rev = "f370faa13ba10cf586b66b51e437ff72de4a8388" }
+tract-core = { git = "https://github.com/sonos/tract", rev = "0a2327ccc9747ff19729e57322647a4ad85d3044" }
+tract-nnef = { git = "https://github.com/sonos/tract", rev = "0a2327ccc9747ff19729e57322647a4ad85d3044" }
+tract-onnx = { git = "https://github.com/sonos/tract", rev = "0a2327ccc9747ff19729e57322647a4ad85d3044" }
+tract-onnx-opl = { git = "https://github.com/sonos/tract", rev = "0a2327ccc9747ff19729e57322647a4ad85d3044" }
+tract-pulse = { git = "https://github.com/sonos/tract", rev = "0a2327ccc9747ff19729e57322647a4ad85d3044" }
 
 # Local f370faa plus vendor/tract/f370faa-symbolic-resize-ceil.patch.
 # scripts/prepare-tract.sh materialises third_party/tract. Nothing is pushed.

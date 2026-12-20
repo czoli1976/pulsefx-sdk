@@ -4,13 +4,15 @@ Compiled from `site/docs/models.html`, `sdk/pulsefx-audio/models.json` (`licence
 
 RVM (the default video model) is **GPL-3.0**. That is disclosed. It is not treated as a reason to drop the model.
 
+The catalogues list every model this release ships. That set is a showcase of the SDK and of Tract inference on WebGPU and wasm. An application can edit `sdk/fx-inference/models.json` and `sdk/pulsefx-audio/models.json` and keep only the models it uses. Licences below still apply to every model that stays in the catalogue.
+
 ## Video segmentation
 
-Served from `samples/playground/weights/` (URL `/pulsefx-video/models/…`) or fetched on first use. Selection rules are in `sdk/pulsefx-video/README.md`. Default id is `rvm` (fp16). `rvm-fp32` stays in the list. Refine (smooth mask edges) defaults off. Hold is hidden for RVM.
+Served from `samples/playground/weights/` (URL `/pulsefx-video/models/…`) as committed Tract NNEF archives. Selection rules are in `sdk/pulsefx-video/README.md`. Default id is `rvm` (fp16). `rvm-fp32` stays in the list. Refine (smooth mask edges) starts off for RVM. Hold is hidden for RVM.
 
 | id | source | licence | notes |
 | --- | --- | --- | --- |
-| `mediapipe`, `mediapipe-landscape` | Hugging Face `onnx-community` (see `FETCH.json`) | Apache-2.0 | No sha256 in the segmenter manifest for these two. |
+| `mediapipe`, `mediapipe-landscape` | Hugging Face `onnx-community` (see `FETCH.json`) | Apache-2.0 | Local NNEF archives. sha256 is in the segmenter manifest. |
 | `selfie-multiclass` | MediaPipe image segmenter `selfie_multiclass_256x256` float32, converted to ONNX | Apache-2.0 | Person mask is one minus the background class. The TFLite file is not committed. RVM fp16 stays the default. |
 | `pp-humanseg-v2` | PaddleSeg, file from tract-test-assets (see `FETCH.json`) | Apache-2.0 | Local file. |
 | `modnet` | yakhyo/modnet `modnet_webcam.onnx` | Apache-2.0 | Local file after fetch. |
@@ -74,4 +76,4 @@ The committed files are the Tract NNEF archives. `./fetch-assets.sh` still downl
 
 ## Never shipped
 
-Mezon-NS weights, `vonage_selfie_segmenter.tflite`, `woman_on_video_call.mp4`, and `wipe.webm` are not in this tree and are not in `FETCH.json`. `samples/playground/serve.py` refuses any path containing `mezon` and `weights/local-only/`.
+`vonage_selfie_segmenter.tflite`, `woman_on_video_call.mp4`, and `wipe.webm` are not in this tree and are not in `FETCH.json`.

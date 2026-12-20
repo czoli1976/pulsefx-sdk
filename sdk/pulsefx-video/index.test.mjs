@@ -8,12 +8,11 @@ test('the entry point exports the public API and nothing from PixelLab internals
     'formatR', 'rvmNetworkSize', 'cooperativeSupport', 'inspectorView', 'FrameRate']) assert.match(entry, new RegExp(`\\b${name}\\b`));
   assert.doesNotMatch(entry, /\.\/(compositor|worker|motion|gpu-client)\.js/);
 });
-test('index.d.ts types the preload, stall, harmonize, ingest and tract knobs, and does not publish setHold', () => {
+test('index.d.ts types the preload, stall, harmonize, ingest, tract knobs, and the live video methods', () => {
   const dts = readFileSync(new URL('./index.d.ts', import.meta.url), 'utf8');
-  for (const name of ['preloadVideoEffects', 'formatR', 'rvmNetworkSize', 'cooperativeSupport', 'inspectorView', 'class FrameRate', 'setHarmonize', 'recover(', 'stallTimeoutMs', 'tractKnobs', 'ingest?', 'ratio: number | null']) {
+  for (const name of ['preloadVideoEffects', 'formatR', 'rvmNetworkSize', 'cooperativeSupport', 'inspectorView', 'class FrameRate', 'setHarmonize', 'recover(', 'stallTimeoutMs', 'tractKnobs', 'ingest?', 'ratio: number | null', 'clearOverlay', 'setFaceModel', 'followAudioLevel', 'setPropLevel', 'warmProps', 'setHold']) {
     assert.ok(dts.includes(name), name);
   }
-  assert.doesNotMatch(dts, /setHold\s*\(/);
 });
 test('VERSION is 1.0.0-rc.1 and the version line names the tract build', async () => {
   const {VERSION, BUILD_COMMIT, versionLine} = await import('./version.mjs');

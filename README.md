@@ -1,54 +1,58 @@
-# PulseFX SDK
+<p align="center">
+  <img src="docs/media/hero.jpg" alt="PulseFX: browser video and audio effects running on Tract" width="100%">
+</p>
 
-Browser track-in / track-out video and audio effects. You pass a `MediaStreamTrack` and publish the track the SDK returns. `getUserMedia`, WebRTC, and the call SDK (Twilio, Vonage, LiveKit, or another) stay in your page.
+<h1 align="center">PulseFX SDK</h1>
 
-**Tract** ([sonos/tract](https://github.com/sonos/tract)) is the only inference runtime. ONNX files are a model format Tract loads. They are not a second engine. The voice gate is not in this release.
+<p align="center">
+  <strong>Browser video and audio effects, running on <a href="https://github.com/sonos/tract">Tract</a>.</strong><br>
+  One <code>MediaStream</code> in. One <code>MediaStream</code> out.<br>
+  Camera capture, WebRTC, and the call SDK stay on your page.
+</p>
 
-This repository is a **source release candidate**. It is not published to npm (`package.json` is `"private": true`, so `npm publish` is refused). Version **1.0.0-rc.1**. Stable 1.0.0 is not tagged. The planned public repository is [github.com/czoli1976/pulsefx-sdk](https://github.com/czoli1976/pulsefx-sdk). Publish steps are in [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md). Do not create that repository or tag from this branch until the owner says so.
+<p align="center">
+  <a href="https://github.com/sonos/tract"><img src="https://img.shields.io/badge/Tract-v0.23.12-e2a14a?style=for-the-badge&labelColor=101218" alt="Tract v0.23.12"></a>
+  <img src="https://img.shields.io/badge/runtime-Tract%20only-101218?style=for-the-badge&labelColor=101218" alt="Tract is the only inference runtime">
+  <img src="https://img.shields.io/badge/version-1.0.0--rc.1-3a2a10?style=for-the-badge&labelColor=101218" alt="1.0.0-rc.1">
+  <img src="https://img.shields.io/badge/licence-Apache--2.0-1a2c1c?style=for-the-badge&labelColor=101218" alt="Apache-2.0">
+</p>
 
-## What you need
+<p align="center">
+  <a href="#run-the-playground">Playground</a> ·
+  <a href="#props">Props</a> ·
+  <a href="#logo-overlay">Logo overlay</a> ·
+  <a href="#built-on-tract">Built on Tract</a> ·
+  <a href="docs/getting-started.md">Getting started</a> ·
+  <a href="docs/api-reference.md">API</a> ·
+  <a href="MODEL-LICENCES.md">Models</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-- Chrome or Edge with **WebGPU** (including in workers) for video. `shader-f16` is required for the Longpipe models and for fp16 RVM; without it, `rvm` resolves to `rvm-fp32`.
-- An `AudioContext` at **48000 Hz** and AudioWorklet for audio. The playground creates that context.
-- Camera and microphone need localhost or HTTPS.
-- Python 3 from the standard library, for `./run.sh`. Node.js 22 or newer for `./test.sh`. A Rust toolchain is only needed if you rebuild wasm.
+---
 
-Firefox and Safari are described in `sdk/COMPATIBILITY.md`. They have not been walked end to end for this release.
+**Tract is the inference runtime.** PulseFX does not ship a second engine. Video segmentation runs on Tract’s WebGPU path. Face tracking and noise suppression run on Tract wasm. The wasm build is pinned to official [Tract v0.23.12](https://github.com/sonos/tract/releases/tag/v0.23.12).
 
-## Install
+PulseFX is a bench for what Tract can run in the browser today: person matting, virtual backgrounds, head-locked props, and microphone denoise.
 
-```sh
-git clone https://github.com/czoli1976/pulsefx-sdk.git
-cd pulsefx-sdk
-./scripts/fetch-release-wasm.sh
-./fetch-assets.sh
-./run.sh
-```
+<p align="center">
+  <img src="docs/media/effects.jpg" alt="PulseFX background blur, virtual library background, and a head-locked party hat" width="100%">
+</p>
 
-Open http://localhost:8735/samples/playground/ . The clone URL is the planned public repository. It is not created yet. `fetch-release-wasm.sh` defaults to `https://github.com/czoli1976/pulsefx-sdk/releases/download/v1.0.0-rc.1`. Set `PULSEFX_RELEASE_BASE` to point somewhere else. Until that release exists, build the wasm with `scripts/build-wasm.sh`.
+## What it does
 
-`scripts/fetch-release-wasm.sh` downloads the wasm for a tag once that repository has a `v*` release. The large wasm files are not committed. `scripts/build-wasm.sh` produces them, then `scripts/write-build-records.mjs` writes `SHA256SUMS`, the manifest hashes, and `sdk/pulsefx-video/pkg/BUILD.json`. Read sizes and sha256 from `SHA256SUMS`. Do not copy them into this file by hand.
-
-| file | role |
+| | |
 | --- | --- |
-| `sdk/pulsefx-audio/pulsefx_audio.wasm` | Tract CPU runtime for audio, including pulsed DeepFilterNet3. Loads NNEF only. Release asset. |
-| `sdk/pulsefx-video/pulsefx_video_face.wasm` | Tract CPU runtime for face landmarks. Loads NNEF only. Release asset. |
-| `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm` | GPU person segmenter (`pulsefx_video.js` loads it). NNEF for fixed models; ONNX remains for RVM. Release asset. |
-| `build/pulsefx-full/pulsefx_full.wasm` | Segmenter plus the audio ABI, linked once. Release asset. The page still loads the three separate modules. |
+| **Video on Tract WebGPU** | Person segmentation and matting. Default model: RVM. Background blur, a flat colour, a still image, or a looping video. |
+| **Props on Tract wasm** | Head-locked stickers, sprite sheets, a flame, and small 3D meshes. Face tracking stays on Tract CPU wasm. See [Props](#props). |
+| **Logo overlay** | A logo drawn on the GPU as the last pass of every output frame. Anchor, size, opacity, and blend are live. See [Logo overlay](#logo-overlay). |
+| **Audio on Tract wasm** | Microphone noise suppression at 48 kHz. Default model: DeepFilterNet3. |
+| **One public entry** | `PulseFX.create(stream, options)` returns a processed stream. `fx.video` and `fx.audio` are the live sessions. |
 
-The segmenter and `pulsefx_full.wasm` are wasm-opt'd before wasm-bindgen: binaryen 108 run afterwards exports the funcref table as `__wbindgen_externrefs`, and the glue then throws in `table.set`.
+Video needs WebGPU, OffscreenCanvas in a worker, and `requestVideoFrameCallback`.
 
-### Which wasm
+## Use it from a page
 
-| module | what it is | when it loads |
-| --- | --- | --- |
-| `pulsefx_audio.wasm` | Tract CPU for noise suppression, including `fx_load_pulsed` | Audio effects |
-| `pulsefx_video_face.wasm` | Tract CPU for BlazeFace and the face landmarker | Video props |
-| `pulsefx_video_bg.wasm` | Tract wgpu person segmenter. The mask stays on the GPU. Loaded through `pulsefx_video.js`. | Every video session, including default RVM |
-
-The segmenter and the face engine are not one module. The segmenter is wasm-bindgen, links Tract with wgpu, and uses the `getrandom` `wasm_js` backend. The face and audio engines are a C ABI with a custom `getrandom` backend, and the audio build also links tract-pulse. Those feature sets and loaders conflict, and a single module would pull WebGPU glue into the face worker. `pulsefx-video` is the package name (`sdk/pulsefx-video`), not a merged binary.
-
-## Quick start in a page
+Serve this checkout, then:
 
 ```js
 import {PulseFX} from '/pulsefx/index.mjs';
@@ -56,54 +60,95 @@ import {PulseFX} from '/pulsefx/index.mjs';
 const stream = await navigator.mediaDevices.getUserMedia({video: true, audio: true});
 const fx = await PulseFX.create(stream, {background: 'blur', audio: 'denoise', model: 'rvm'});
 preview.srcObject = fx.stream;
+await fx.ready;
 ```
 
-`create` returns as soon as the output track exists. Until the segmenter has composited its first frame, that track shows the camera (`fx.status === 'passthrough'`). `await fx.ready` resolves when the effected picture is showing. If the segmenter fails to start, the camera stays on the track, `fx.status` is `'error'`, and `fx.ready` rejects. There is no WebGPU-free video path: `PulseFX.support()` still reports why video cannot start, and a video effect throws that string.
+`fx.setEnabled(false)` puts the original camera and microphone tracks back on `fx.stream`. `fx.setBackground('none')` clears the background.
 
-`getStats().video` keeps the existing counters and adds a 1 second window: `fps` (output frames), `modelFps`, `modelMs` (mean mask time), `compositeMsMean`, `inputFps` (camera `presentedFrames` over the window, or `track.getSettings().frameRate` when that delta is not available), plus `status` and `modelId`. Nothing in those figures switches a model.
+## Props
 
-The only opt-in is `cooperative: true` (workgroup cooperative matrices: WebGPU `subgroups` and `chromium-experimental-subgroup-matrix`). It stays off unless set. If the adapter cannot do it, the normal kernels run and create does not throw. `audio: 'denoise'` selects the default noise-suppression entry, DeepFilterNet3 (`dfn3-48k`). The voice gate is not in this release; passing `vad` throws.
+Head-locked props follow the face. Built-ins include stickers, 3D meshes, the clown look, and the Angine looks. The neon-abstract pack adds more stickers and meshes. A new prop is a folder with `props.json` (`fx-props/1`) loaded by `loadPropPack`. Details: [prop packs](site/docs/prop-packs.html) and [getting started](docs/getting-started.md).
 
-Models are the JSON files `sdk/fx-inference/models.json` and `sdk/pulsefx-audio/models.json`. There is no runtime add or remove. How to write a prop pack is in `sdk/pulsefx/LLM.md`.
+<p align="center">
+  <img src="docs/media/props.jpg" alt="PulseFX props gallery: party hat, star glasses, moustache, crown, glasses, neon visor, particle aura, wire icosphere, clown, and Angine white" width="100%">
+</p>
 
-Defaults for 1.0.0-rc.1: video model `rvm` (fp16), refine off, hold hidden for RVM, noise suppression `dfn3-48k` (DeepFilterNet3, 48 kHz). Light models use execution `auto`. Heavy models use `worker`. The voice gate is not selectable.
+```js
+import {loadPropPack} from '/pulsefx-video/index.mjs';
 
-`setLogLevel('warn')` is the playground default. The log panel still has an INFO control, and `?log=info` overrides the default. `setLogLevel('silent')` silences SDK logs. The audio worklet does not log on the per-quantum path.
+await fx.video.setProp('party-hat');
+await fx.video.setProp('crown');
 
-## Building from source
+const pack = await loadPropPack('/public/props/packs/neon-abstract/props.json');
+await fx.video.setProp(pack.spec('neon-grid-visor'));
+```
 
-`scripts/build-wasm.sh` clones [sonos/tract](https://github.com/sonos/tract) read-only into `third_party/tract` (or `$TRACT_DIR`) and checks out `$TRACT_BASE`.
+## Logo overlay
 
-The default base is `f370faa13ba10cf586b66b51e437ff72de4a8388` (12 Dec 2026). The script then applies `patches/tract-rebind-3831.patch` and commits it locally as `5e7bd47d95a8801ee8980b65453e83b9cc77a936` (f370faa plus the device-loss rebind from sonos/tract#3831). That commit is not on GitHub. The script does not push. crates.io 0.23.11 (published 2026-11-27) does not have Istft or OpState. The build needs rustc >= 1.91 and wasm-bindgen 0.2.130.
+The logo is a GPU pass after the background composite and the props, on every output frame. It stays on the same video session across `setModel`. `PulseFX.create` starts video when a background, prop, canvas, or face option is set. Then call the overlay on `fx.video`.
 
-Release profile for the CPU crates: `lto = true`, `codegen-units = 1`, `opt-level = 3`, `panic = "abort"`, `strip = true`, `+simd128`. `wasm-opt` 108 then runs `-O3` and `-Oz` with `--enable-simd --enable-bulk-memory --enable-multivalue --enable-nontrapping-float-to-int --enable-sign-ext --enable-reference-types --enable-mutable-globals --strip-debug --strip-producers`, and the smaller output is kept. Sizes for a build are the `bytes` fields in `sdk/pulsefx-video/pkg/BUILD.json`, written by `scripts/write-build-records.mjs`. Do not copy them into this file.
+```js
+await fx.video.setOverlay({
+  url: '/logo.png',
+  anchor: 'bottom-left',
+  offset: {x: 16, y: 16},
+  size: {heightPx: 48},
+  opacity: 1,
+  blend: 'alpha',
+});
 
-### SIMD
+await fx.video.setOverlay({opacity: 0.7, blend: 'soft-light'});
+await fx.video.setEnabled('overlay', false);
+await fx.video.clearOverlay();
+```
 
-Shipped wasm is SIMD128 only. A second audio build with `+relaxed-simd` was timed on GTCRN (`gtcrn_simple.onnx`, 8 warmup hops then 40 hops, Node on this machine, `performance.now`):
+| Option | Values |
+| --- | --- |
+| Source | `bitmap`, `url`, or `src`. The first call needs one of them. A later call can change placement only. |
+| `anchor` | `top-left`, `top-right`, `bottom-left`, `bottom-right`, `top`, `bottom`, `left`, `right`, `center`. Default `bottom-left`. |
+| `offset` | `{x, y}` in pixels, or fractions below 1. Default `{x: 16, y: 16}`. |
+| `size` | One of `{heightPx}`, `{widthPx}`, or `{width}` as a fraction of the frame. `width` may set `relativeTo`: `width`, `height`, or `shorter`. Default height 48 px. Aspect ratio is kept. |
+| `opacity` | `0` to `1`. Default `1`. |
+| `blend` | `alpha`, `multiply`, or `soft-light`. Default `alpha`. |
 
-| build | bytes | median ms | p95 ms |
-| --- | ---: | ---: | ---: |
-| simd128, cargo | 18640779 | 1.3 | 5.543 |
-| relaxed-simd, cargo | 18663426 | 1.247 | 1.367 |
-| simd128, wasm-opt -Oz (shipped) | 15794143 | 1.225 | 5.486 |
+The longer side of the decoded logo is capped at 2048 px. A failed load emits `overlayerror` and the video keeps running. `fx.video.getStats().overlay` reports whether the logo is on, its blend, and its drawn size.
 
-`wasm-opt` 108 cannot parse the relaxed module (`invalid code after SIMD prefix: 261`), including with `--enable-relaxed-simd` and `--all-features`. The relaxed median is not faster than the shipped simd128 module, so 1.0.0-rc.1 does not ship a relaxed-simd file. Node did validate the relaxed module (`WebAssembly.validate` returned true).
+## Built on Tract
 
-## Weights
+PulseFX is built on [Sonos Tract](https://github.com/sonos/tract), the Rust neural-network runtime.
 
-`./fetch-assets.sh` reads `FETCH.json` and checks size and sha256. The 256 px face landmarker is derived in that step from MediaPipe's face landmarker task, then `convert-models.sh` writes `face_landmarks.nnef.tgz` (the face wasm loads NNEF only). The playground lists only `audio-samples/noisy-speech-48k.wav` in `samples.json`, because that file is in the tree. Other mixes in `audio-samples/README.md` are local rebuilds and are not fetched.
+- **Tract is the only runtime.** There is no ONNX Runtime, TFLite, or second inference backend in this SDK.
+- **Video** uses Tract’s WebGPU segmenter (`tract-wgpu`) for the person mask, then the PulseFX compositor.
+- **Face and audio** use Tract wasm on the CPU.
+- **Weights** ship as Tract NNEF archives in `samples/playground/weights/`.
+- **Pin:** official Tract **v0.23.12**, commit `0a2327ccc9747ff19729e57322647a4ad85d3044`.
 
-## Licence
+Ckristian Zoli holds the copyright on this SDK and is a contributor to Tract. This page does not attribute particular Tract pull requests.
 
-Apache-2.0 (`LICENSE`). Third-party code: `NOTICE`. Models: `MODEL-LICENCES.md`.
+## Run the playground
 
-RVM weights are GPL-3.0 (disclosed). FastEnhancer weights: licence not stated; 48 kHz training data includes CC BY-NC (accepted 28 Nov 2026). DPDFNet training-data provenance has not been legally reviewed. The legacy `face_landmark_192.onnx` model card was not re-read.
+```sh
+./scripts/build-wasm.sh
+./run.sh
+```
 
-## Future releases
+Open [http://localhost:8735/samples/playground/](http://localhost:8735/samples/playground/) in Chrome or Edge with WebGPU.
 
-- **WebGL 2.** Live video is WebGPU. `sdk/demo` has a best-effort WebGL2 session that does not run the segmenter. See `ROADMAP.md`.
-- **Hand and palm props.** `sdk/public/props/packs/neon-abstract/palm/` is a proposal. The playground uses face anchors.
+<p align="center">
+  <img src="docs/media/playground.jpg" alt="PulseFX playground running RVM on Tract, with a party hat on the sample clip" width="100%">
+</p>
+
+The playground calls `PulseFX.create`. Converted Tract NNEF models are already in the tree. Wasm files are not stored in git. `scripts/build-wasm.sh` checks out Tract v0.23.12 and writes the release records.
+
+Until a public GitHub release exists, build the wasm locally. The planned repository is [github.com/czoli1976/pulsefx-sdk](https://github.com/czoli1976/pulsefx-sdk).
+
+## Models and licences
+
+Video models: [`sdk/fx-inference/models.json`](sdk/fx-inference/models.json). Audio models: [`sdk/pulsefx-audio/models.json`](sdk/pulsefx-audio/models.json).
+
+Those catalogues list every model in this release. The set is a showcase of the SDK, and of Tract inference on WebGPU and wasm. An application can edit either `models.json` and keep only the models it uses. Keep the wasm hashes, leave one video default, and pass `model` when the remaining video id is not `rvm`. Details: [model catalogue](site/docs/models.html#trim).
+
+SDK code is Apache-2.0 ([`LICENSE`](LICENSE)). Third-party notices: [`NOTICE`](NOTICE). Model licences: [`MODEL-LICENCES.md`](MODEL-LICENCES.md). **RVM weights are GPL-3.0.**
 
 ## Tests
 
@@ -111,6 +156,6 @@ RVM weights are GPL-3.0 (disclosed). FastEnhancer weights: licence not stated; 4
 ./test.sh
 ```
 
-## Hosted demo
+## Browsers
 
-`vercel.json` redirects `/` to `/samples/playground/` and maps the SDK URL prefixes into `sdk/`. COOP, COEP, and CORP are set. This release does not deploy.
+Chrome and Edge with WebGPU are the video path for this candidate. Firefox and Safari results are recorded in [`sdk/COMPATIBILITY.md`](sdk/COMPATIBILITY.md). WebGL 2 is not a live video path.

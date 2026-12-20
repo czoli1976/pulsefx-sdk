@@ -2,7 +2,7 @@
 // (sdk/pulsefx-audio/tract-pulse-wasm: the same C ABI plus fx_load_pulsed, which loads a whole-utterance ONNX graph as a per-frame (S = 1)
 // tract-pulse model whose state stays inside tract between runs). Same calls as fx-inference/tract-cpu.mjs, but it also accepts an already
 // compiled WebAssembly.Module and does not need TextEncoder/TextDecoder or fetch, so it runs inside an AudioWorkletGlobalScope too.
-// Both wasm builds (sonos/tract main b6734741f) also carry fx_load_istft (streaming Istft + overlap-add, sonos/tract#3576) and
+// Both wasm builds (Tract v0.23.12) also carry fx_load_istft (streaming Istft + overlap-add, sonos/tract#3576) and
 // session state snapshots (fx_state_export / fx_state_import / fx_spawn, sonos/tract#3584): see `istft()` and `saveState()` below.
 // Tract is the only runtime. A URL is loaded with pulsefx-core/load-wasm.mjs (Cache Storage + MIME-resilient streaming compile;
 // opts = its options, e.g. {sha256}); the worklet only ever passes a compiled Module, so it never calls the loader.

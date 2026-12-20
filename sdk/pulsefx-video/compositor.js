@@ -229,6 +229,8 @@ fn shaped(alpha: f32) -> f32 {
     bg = textureSampleLevel(blurTex, linearSampler, in.uv, 0.0).rgb;
   }
   if (params.mode == 2u) { return vec4f(vec3f(alpha), 1.0); }
+  // Mode 4 is the camera with no background replacement. Props and the logo still draw after this pass.
+  if (params.mode == 4u) { return vec4f(fg, 1.0); }
   let soft = alpha > 0.0 && alpha < 1.0;
   let coverage = select(alpha, clamp(alpha + ${FOREGROUND_BIAS}, 0.0, 1.0), soft);
   return vec4f(mix(bg, harmonized(fg), coverage), 1.0);
@@ -254,7 +256,7 @@ fn uncertainty_of(v: f32) -> f32 {
   return vec4f(blended, 0.0, 0.0, 1.0);
 }`;
 
-const MODES={colour:0,blur:1,mask:2,image:3};
+const MODES={colour:0,blur:1,mask:2,image:3,none:4};
 const LOW_SCALE=4;
 const HIGH_SCALE=8;
 // Medium strength from the replacement harmonization pass: chroma only.
@@ -359,6 +361,10 @@ export class Compositor {
 
   ringTexture(frameId) {
     return this.ring?.find(slot => slot.frameId === frameId)?.texture;
+  }
+
+  setNone() {
+    this.mode = 'none';
   }
 
   setColour(hex) {

@@ -77,9 +77,11 @@ test('meshModel: the crown and glasses sit on the head (glb metres -> canonical 
   assert.ok(base[1] < -8.26, `crown base above the forehead top (camera y up is negative), got ${base[1]}`);
 });
 
-test('parseGlb reads the fx-sdk placeholders (crown: 1 opaque part; glasses: frame + blended lens)', () => {
+test('parseGlb reads the fx-sdk placeholders (crown: gold band with ruby and sapphire; glasses: frame + blended lens)', () => {
   const crown = parseGlb(readFileSync(new URL('../public/props/crown.glb', import.meta.url)));
-  assert.equal(crown.parts.length, 1); assert.equal(crown.parts[0].vertices.length, 79 * 8); assert.equal(crown.parts[0].indices.length, 207);
+  assert.deepEqual(crown.parts.map(p => p.name), ['gold', 'ruby', 'sapphire']);
+  assert.ok(crown.parts.every(p => !p.blend && !p.occluder && p.indices.length > 0));
+  assert.ok(crown.parts[0].color[0] > 0.95 && crown.parts[0].color[1] > 0.75, 'crown gold stays bright');
   const g = parseGlb(readFileSync(new URL('../public/props/glasses.glb', import.meta.url)));
   assert.deepEqual(g.parts.map(p => [p.name, p.blend]), [['frame', false], ['lens', true]]);
   assert.throws(() => parseGlb(new Uint8Array(16)), /magic/);

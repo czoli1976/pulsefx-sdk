@@ -191,6 +191,32 @@ if "fn set_tract_knob" not in src:
         sys.exit("pixel-lab use_cooperative_matrices was not closed; knob export not applied")
     src = src[: end + 3] + knob + src[end + 3 :]
 
+compile = '''
+    /// Compiles this model's shaders concurrently and resolves when they are ready.
+    /// The run is not used: recurrent memory is restored afterwards.
+    pub async fn compile_pipelines(&self, canvas: web_sys::OffscreenCanvas) -> Result<(), JsValue> {
+        let recurrent = self.recurrent.borrow().clone();
+        let compiled = tract::wgpu::compile_pipelines(|| {
+            self.run(canvas).map_err(|error| {
+                anyhow::anyhow!("{}", error.as_string().unwrap_or_else(|| "shader compile failed".into()))
+            })
+        })
+        .await
+        .map_err(js_error);
+        *self.recurrent.borrow_mut() = recurrent;
+        compiled
+    }
+'''
+if "fn compile_pipelines" not in src:
+    marker = "    pub fn warm_up(&self, canvas: web_sys::OffscreenCanvas) -> Result<(), JsValue> {"
+    at = src.find(marker)
+    if at < 0:
+        sys.exit("pixel-lab warm_up was not found; compile_pipelines export not applied")
+    end = src.find("\n    }\n", at)
+    if end < 0:
+        sys.exit("pixel-lab warm_up was not closed; compile_pipelines export not applied")
+    src = src[: end + 7] + compile + src[end + 7 :]
+
 if "mod pulsefx_glue" not in src:
     src += f"""
 #[cfg(feature = "full")]

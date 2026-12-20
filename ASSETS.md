@@ -1,6 +1,6 @@
 # Assets
 
-ONNX sources are fetched and are not committed, except RVM fp16, which stays ONNX because Tract cannot dump it (`batch_size` will not unify with 1). The Tract NNEF archives `scripts/convert-models.sh` writes are committed. Background videos and audio samples that have no public file stay out of git.
+ONNX sources are fetched for regeneration and are not committed. The shipped models are the Tract NNEF archives `scripts/convert-models.sh` writes, and those archives are committed. A normal checkout already has them. Background videos and audio samples that have no public file stay out of git.
 
 ## How to fetch verified public files
 
@@ -95,7 +95,3 @@ The mixed 48 kHz clips and their sources (`samples/playground/audio-samples/*.wa
 ### Reference recordings
 
 `reference/faceprops-live/*.mp4`, `reference/faceprops-live/faceprops-live.gif`, and `reference/audioflame-live/*.mp4` are local recordings, not fetched. Contact-sheet PNGs and the unified-controls mockup stay in the tree.
-
-### Mezon-NS (never fetch, never commit)
-
-Mezon-NS weights are local-only. Do not commit, ship, serve, or add them to `FETCH.json`. If you have a licensed local copy for private testing, keep it outside the repo (for example `samples/playground/weights/local-only/`). The sample server already refuses any path containing `mezon` or `weights/local-only/`.

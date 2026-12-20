@@ -1,46 +1,46 @@
 {
   "version": "1.0.0-rc.1",
-  "tract": "0.23.12-pre",
-  "commit": "f370faa13ba10cf586b66b51e437ff72de4a8388",
+  "tract": "=0.23.12",
+  "commit": "0a2327ccc9747ff19729e57322647a4ad85d3044",
   "dirty": true,
   "note": "Checkout matches the pin, then scripts/patch-pixel-lab-nnef.py edits pixel-lab in the build tree. That patch is not committed upstream.",
   "rustc": "1.100.1 (20ddd0171 2026-11-25)",
   "wasmOpt": "108",
-  "builtAt": "2026-12-14T11:24:56.608Z",
+  "builtAt": "2026-12-19T21:44:20.372Z",
   "modules": {
     "pulsefx_audio.wasm": {
-      "bytes": 12814359,
-      "sha256": "52764476923ee13624aced5f44f28f48aa8ebe4783793f1f93dcf31ffa69ad29",
+      "bytes": 12894118,
+      "sha256": "9361f87b8a9b121056fce612a588ece9c273d350834a448a2d28acb443f0e068",
       "path": "sdk/pulsefx-audio/pulsefx_audio.wasm",
       "releaseAsset": true
     },
     "pulsefx_video_face.wasm": {
-      "bytes": 12813481,
-      "sha256": "01f723d64a13689a792e7c8fceb2a88ae0f109fef3fe9845073d8ca3d7bcb9b6",
+      "bytes": 12893242,
+      "sha256": "4ba8a703dde3cd6c8e8fc5a9f39570a1f13d2eefcf96bd24d2e117632691f694",
       "path": "sdk/pulsefx-video/pulsefx_video_face.wasm",
       "releaseAsset": true
     },
     "pulsefx_video_bg.wasm": {
-      "bytes": 16897484,
-      "sha256": "6f1ab9709059e0ad64203e9e838542a94476a19602144a324e7115ab033da4bd",
+      "bytes": 17080346,
+      "sha256": "aaa351c3b6c00be0e1e356952c6cda265432c892c633bf1469b6d0e3f8c1d6d1",
       "path": "sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm",
       "releaseAsset": true
     },
     "pulsefx_full.wasm": {
-      "bytes": 18534842,
-      "sha256": "601181238e4382b279e57aa1c4619f8bb23039def1abdf0e646fde737b3b0d46",
+      "bytes": 18715682,
+      "sha256": "a90f6d4d0c1ef76591ff49521fef7530352dccb4907bc319c7a8440918ffe57f",
       "path": "build/pulsefx-full/pulsefx_full.wasm",
       "releaseAsset": true
     },
     "pulsefx_video.js": {
-      "bytes": 62248,
-      "sha256": "d6f331bf590d0794c21232f00e815dd4d128acf0447727f19fe4bfd9f39b0f5c",
+      "bytes": 62918,
+      "sha256": "45e63c0c2182361810bc82b5e82472ca1b23dad312398d435adb568f0d6f26fe",
       "path": "sdk/pulsefx-video/pkg/pulsefx_video.js",
       "releaseAsset": true
     },
     "pulsefx_full.js": {
-      "bytes": 66197,
-      "sha256": "e6690f6244c3726967cbf72f13b4784f7c452a5cee4de4a7e0fbb724aacab196",
+      "bytes": 66867,
+      "sha256": "21283ea90e252e4a4cca00083881667ec51aaa288384a5b1a510fba38855c849",
       "path": "build/pulsefx-full/pulsefx_full.js",
       "releaseAsset": true
     }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="createAudioEffects, fourteen noise-suppression models, the VAD gate, execution modes and latency.">
+  <meta name="description" content="createAudioEffects, fourteen noise-suppression models, execution modes and latency.">
   <title>Audio API — PulseFX SDK (draft)</title>
   <link rel="icon" href="../favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../css/site.css">
@@ -30,7 +30,7 @@
     </nav>
   </header>
   <div class="docs-layout" id="content"><aside class="docs-side" aria-label="Docs"><h2>Documentation</h2><a href="/samples/models/">Models</a><a href="../docs/index.html">Docs home</a><a href="../docs/getting-started.html">Getting started</a><a href="../docs/video.html">Video API</a><a href="../docs/audio.html" aria-current="page">Audio API</a><a href="../docs/prop-packs.html">Prop packs</a><a href="../docs/models.html">Model catalogue</a><a href="../docs/hosting.html">Hosting and CDN</a><a href="../docs/browsers.html">Browser support</a></aside><div class="docs-body"><h1>Audio API</h1>
-<p class="lede"><code>createAudioEffects</code> in <code>pulsefx-audio/index.mjs</code> is track in, track out: 48&nbsp;kHz in and 48&nbsp;kHz out, noise suppression on Tract wasm. The voice gate is not in this release.</p>
+<p class="lede"><code>createAudioEffects</code> in <code>pulsefx-audio/index.mjs</code> is track in, track out: 48&nbsp;kHz in and 48&nbsp;kHz out, noise suppression on Tract wasm.</p>
 
 <h2>Create and process</h2>
 <pre><code>import {createAudioEffects} from '/pulsefx-audio/index.mjs';
@@ -41,7 +41,6 @@ const fx = await createAudioEffects({
   wasmUrl: '/pulsefx-audio/pulsefx_audio.wasm',
   weightsUrl: '/samples/playground/weights/audio/',
   model: 'dfn3-48k',                         // default: the manifest default (DeepFilterNet3)
-  vad: {mode: 'passthrough'},                // gate is off unless vad.enabled is true
   bufferMs: 5.33,                            // initial jitter buffer (one render quantum)
   adaptive: true,                            // grow on late frames, shrink slowly
   latency: 'model',                          // or 'constant' (pad every model to the slowest)
@@ -53,7 +52,7 @@ fx.set({attenLimDb: 12});
 fx.setBypass(true);
 fx.getStats().audio;                         // model / levels / latency / worklet
 </code></pre>
-<p><code>process()</code> may be called once per instance. The page owns <code>getUserMedia</code>. Chrome resamples the microphone into the 48&nbsp;kHz context. The voice gate is not in this release. Ids for <code>model</code> and <code>setModel</code> are on the <a href="/samples/models/">Models</a> page, which stores weights in the cache this worker reads.</p>
+<p><code>process()</code> may be called once per instance. The page owns <code>getUserMedia</code>. Chrome resamples the microphone into the 48&nbsp;kHz context. Ids for <code>model</code> and <code>setModel</code> are on the <a href="/samples/models/">Models</a> page, which stores weights in the cache this worker reads.</p>
 
 <h2>Models and controls</h2>
 <pre><code>fx.models({type: 'ns'});
@@ -62,22 +61,14 @@ fx.setControl('model.postFilterBeta', 0.02);               // a models.json cont
 fx.setExecution('auto');                     // 'worklet' | 'worker' | 'auto' | null
 fx.setExecutionOptions({lateFraction: 0.75, lateCount: 3});
 </code></pre>
-<p>Events: <code>speechstart</code>, <code>speechend</code>, <code>gatechange</code>, <code>vaderror</code>, <code>stats</code>, <code>modelchange</code>, <code>modelloading</code>, <code>modelloaded</code>, <code>vadchange</code>, <code>error</code>, <code>execution</code>, <code>modelparams</code>, <code>vadparams</code>.</p>
-<p>There are <strong>fourteen</strong> enabled noise-suppression models and four VAD entries. Ids, rates, licences and execution defaults are in the <a href="models.html">model catalogue</a>.</p>
-
-<h2>The gate never skips the NS model</h2>
-<p>With a suppression model selected, that model <strong>always runs</strong>. The VAD only gates its output:</p>
-<ul class="compact">
-  <li><code>mode</code> (what happens to non-speech): <code>passthrough</code> | <code>attenuate</code> | <code>suppress-always</code> (<code>VAD_MODES</code>). Passthrough is the denoised signal, not the raw input. Attenuate lowers the denoised signal by <code>attenuateDb</code>.</li>
-  <li><code>gateMode</code> (how speech is decided): <code>fixed</code> (default; enter at p&nbsp;≥&nbsp;0.5, hangover 200&nbsp;ms) or <code>adaptive</code> (the SDK’s own logic, designed after the go-mediatoolkit vad README, MIT; mapping numbers in <code>ADAPTIVE_DEFAULTS</code> are design choices, not measurements).</li>
-</ul>
-<p>The gate is open until the first decision and on any VAD error. With no NS model (VAD only), passthrough is the dry input. Pre-roll replay is only used to re-warm a model that was frozen in standby or while NS was off. <strong>Mezon-NS is never used, shipped or served.</strong></p>
+<p>Events: <code>stats</code>, <code>modelchange</code>, <code>modelloading</code>, <code>modelloaded</code>, <code>error</code>, <code>execution</code>, <code>modelparams</code>.</p>
+<p>There are <strong>fourteen</strong> enabled noise-suppression models. Ids, rates, licences and execution defaults are in the <a href="models.html">model catalogue</a>. That set is a showcase of Tract wasm inference. An application can edit <code>sdk/pulsefx-audio/models.json</code> and keep only the models it uses. See <a href="models.html#trim">use only the models you need</a>.</p>
 
 <h2>Threads and execution</h2>
 <p>The AudioWorklet moves 128-sample quanta to a worker over a MessagePort and plays the processed samples after an adaptive jitter buffer (starts one render quantum above the worker’s turnaround, grows on late frames, shrinks slowly; bounds are design settings). If the worker is late it plays the input delayed by the same total latency (fails open) and counts the underrun. A one-off model-load stall does not grow the buffer.</p>
 <ul class="compact">
   <li>Light models default to <code>auto</code>. Heavy models default to <code>worker</code>: <code>gtcrn-16k</code>, <code>dfn3-48k</code>, <code>dpdfnet8-16k</code>, <code>dpdfnet8-8k</code>, <code>dpdfnet2-48k-hr</code>, <code>dpdfnet8-48k-hr</code>.</li>
-  <li><code>worklet</code> / a successful <code>auto</code>: the compiled Tract module, weights and VAD run in the worklet; the jitter buffer slides to 0; the worker stays in standby. Fallback: a quantum whose processing exceeds 0.75&nbsp;×&nbsp;2.667&nbsp;ms three times within 375 quanta, or once 4&nbsp;×&nbsp;2.667&nbsp;ms, returns to the worker. 100&nbsp;ms grace while warming. These limits are design settings (<code>INLINE_DEFAULTS</code>).</li>
+  <li><code>worklet</code> / a successful <code>auto</code>: the compiled Tract module and weights run in the worklet; the jitter buffer slides to 0; the worker stays in standby. Fallback: a quantum whose processing exceeds 0.75&nbsp;×&nbsp;2.667&nbsp;ms three times within 375 quanta, or once 4&nbsp;×&nbsp;2.667&nbsp;ms, returns to the worker. 100&nbsp;ms grace while warming. These limits are design settings (<code>INLINE_DEFAULTS</code>).</li>
   <li><code>auto</code> picks the worklet when the model is not heavy and its measured p95 per hop on this device (worker bench at load) is &lt;&nbsp;0.5&nbsp;×&nbsp;2.667&nbsp;ms.</li>
 </ul>
 <div class="callout">
@@ -98,8 +89,8 @@ fx.setExecutionOptions({lateFraction: 0.75, lateCount: 3});
   </tbody>
 </table></div>
 <p>A model switch crossfades lanes of different latency. Optional “match A/V” delays only the audio, within BT.1359’s +45 / −125&nbsp;ms window.</p>
-<p>Output always stays 48&nbsp;kHz. 16&nbsp;kHz models and the VAD share one 193-tap Kaiser FIR 48↔16&nbsp;kHz stage, so content above 8&nbsp;kHz is removed. 8&nbsp;kHz models go 48→16→8 and back (the 16→8 stage low-passes at ≈3.7&nbsp;kHz), so content above 4&nbsp;kHz is removed. The decimator is skipped when nothing consumes 16&nbsp;kHz. “None” (<code>setModel(null)</code>) drops the leftover lane but <strong>keeps the previous model’s algorithmic delay</strong> so the audible delay and A/V offset do not jump; starting on None has 0 delay.</p>
-<p>CPU on the build box only (Node, identity model, 1&nbsp;s of audio): default path 2.439&nbsp;ms/s with the decimator skipped versus 5.957&nbsp;ms/s with the VAD on. Not a Mac measurement, not a browser measurement.</p>
+<p>Output always stays 48&nbsp;kHz. 16&nbsp;kHz models use one 193-tap Kaiser FIR 48↔16&nbsp;kHz stage, so content above 8&nbsp;kHz is removed. 8&nbsp;kHz models go 48→16→8 and back (the 16→8 stage low-passes at ≈3.7&nbsp;kHz), so content above 4&nbsp;kHz is removed. The decimator is skipped when nothing consumes 16&nbsp;kHz. “None” (<code>setModel(null)</code>) drops the leftover lane but <strong>keeps the previous model’s algorithmic delay</strong> so the audible delay and A/V offset do not jump; starting on None has 0 delay.</p>
+<p>CPU on the build box only (Node, identity model, 1&nbsp;s of audio): default path 2.439&nbsp;ms/s with the decimator skipped. Not a Mac measurement, not a browser measurement.</p>
 
 <h2>Not done</h2>
 <ul class="compact">
@@ -111,8 +102,8 @@ fx.setExecutionOptions({lateFraction: 0.75, lateCount: 3});
 </ul>
 </div></div>
   <footer class="site">
-    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
-    <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
+    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>docs/api-reference.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs and <code>docs/api-reference.md</code> wins.</p>
+    <p>PulseFX SDK 1.0.0-rc.1.</p>
   </footer>
   <script src="../js/site.js" defer></script>
 </body>

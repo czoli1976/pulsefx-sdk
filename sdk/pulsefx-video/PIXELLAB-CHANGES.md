@@ -21,6 +21,8 @@ and `pulsefx-video.test.mjs` fails when a working copy drifts from its recorded 
 | `pulsefx-video/compositor.js` | `setImage(bitmap, {video})`: ambient-colour readback only every 15th video frame |
 | `pulsefx-video/compositor.js` | `setBlur(level, strength)`: `'custom'` uses the High pipeline with sample spacing = strength/50 |
 | `pulsefx-video/compositor.js` | logo overlay: one extra final pass (`encodeOverlay`) after the composite, plus `setOverlay`/`clearOverlay`/`overlayState`; WebGPU only |
+| `pulsefx-video/compositor.js` | `setNone()` and composite mode 4 show the camera with no background replacement |
+| `pulsefx-video/worker.js` | `background` accepts `mode: 'none'` and restores it after a device-loss rebuild |
 | `pulsefx-video/worker.js` | props: `PATHS` gains `'prop-pass.mjs': '../pulsefx-compositor/prop-pass.mjs'` |
 | `pulsefx-video/worker.js` | props: new `props` command (ops `set`/`clear`/`enabled`/`state`, optional `canonical` mesh payload; creates `PropPass` lazily) and `propHead` command (`composer.props?.setHead`) |
 | `pulsefx-video/worker.js` | props: `present()` also posts `props: drawn.props` |
@@ -141,9 +143,9 @@ Taken from sonos/tract `examples/pixel-lab` on main (`0abea252`, `f196a39`) and 
 | `pulsefx-video/compositor.js` | refine, when on, uses an 11×11 bilateral neighbourhood; a soft alpha is biased by 0.035 toward the person |
 | `pulsefx-video/compositor.js` | a held mask is shaped with the smooth step from `mask-hold.mjs` (`held` uniform) instead of the hard 0.1/0.7 gate |
 | `pulsefx-video/worker.js` | `run_frame` reads the same crop when the segmenter exports it; otherwise the ImageBitmap path draws the canvas |
-| `pulsefx-video/worker.js` | `warm_up` runs once on a blank canvas after the model is prepared, when the export exists |
+| `pulsefx-video/worker.js` | `compile_pipelines` compiles the model's shaders concurrently after prepare, rebind, and a new RVM ratio; `warm_up` is the fallback |
 | `pulsefx-video/worker.js` | `set_tract_knob` applies the init knob map before `Segmenter.create`, when the export exists |
-| `pulsefx-video/worker.js` | device loss calls `segmenter.rebind` when that export exists, ignores a `destroyed` reason, and rebuilds the compositor and mask on the new device |
+| `pulsefx-video/worker.js` | device loss calls `segmenter.rebind` when that export exists, ignores a `destroyed` reason, pauses inference, rebuilds the compositor and mask, recompiles shaders, and the page restores the logo and props |
 
 ## Preload, release and stall pause across rebind (13 Dec 2026)
 
@@ -154,7 +156,11 @@ Taken from sonos/tract `examples/pixel-lab` on main (`0abea252`, `f196a39`) and 
 | `pulsefx-video/worker.js` | `prepare` downloads weights, builds the segmenter and runs `warm_up` for a width and height, with no canvas |
 | `pulsefx-video/worker.js` | `init` calls that path only when `segmenterCovers` is false, so a matching preload does not download or warm up again, then still records `sharedDevice`, `segWidth` and `outputCanvas` for a later rebind |
 | `pulsefx-video/worker.js` | `release` closes the kept VideoFrame (`keepLatest(null)`) before the page terminates the worker |
-| `pulsefx-video/worker.js` | `recoverDevice` posts `{device: 'lost'}` before rebind and `{device: 'rebound'}` after; a loss before the compositor exists is fatal |
+| `pulsefx-video/worker.js` | `recoverDevice` posts `{device: 'lost'}` before rebind and `{device: 'rebound'}` after; a loss before the compositor exists rebinds the segmenter and lets `init` build the compositor |
 | `pulsefx-video/worker.js` | `harmonize` writes `background.harmonize` so `restoreComposer` keeps it |
 | `pulsefx-video/gpu-client.js` | progress also forwards `{device}` messages |
 | `pulsefx-video/gpu-client.js` | `WORKER_BUST` = `20261213-rebind` |
+
+## Weather: mood cloud and seasonal particles (3 Dec 2026)
+
+No PixelLab-origin file changed. The cloud and the particles are fx-sdk code only (`pulsefx-compositor/weather.mjs`, `weather-pass.mjs`, `shaders/mood-cloud.wgsl`, `shaders/season.wgsl`, drawn from `prop-pass.mjs` `encode`, which the compositor already calls with the person mask). The configuration rides the existing `props` `set` message (`{weather}` and no id). Expression uses the face landmarker the props already run. They are not props and do not take a `MAX_PROPS` slot.

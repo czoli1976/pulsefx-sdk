@@ -2,7 +2,8 @@
 // negotiation stay page-side. The model list, per-model defaults and supported options come only from the SDK's models API
 // (fx-inference/models.json); this file names no model and has no model rules.
 // Keep ?stamp= in sync with index.html ?v= — Safari iOS caches module graphs aggressively.
-import {createVideoEffects, videoEffectsSupport, listModels, CAPTURES, createLogger, setLogLevel, getLogLevel, addLogSink, LOG_LEVELS, buildInfo, versionLine, OVERLAY_DEFAULTS, OVERLAY_ANCHORS, PROP_PRESETS, PROP_ANCHOR_LANDMARKS, CLOWN_PARTS, ANGINE_SETS, loadPropPack} from '/pulsefx-video/index.mjs?stamp=20261203-main3';
+import {PulseFX} from '/pulsefx/index.mjs?stamp=20261203-main3';
+import {videoEffectsSupport, listModels, CAPTURES, createLogger, setLogLevel, getLogLevel, addLogSink, LOG_LEVELS, buildInfo, versionLine, OVERLAY_DEFAULTS, OVERLAY_ANCHORS, PROP_PRESETS, PROP_ANCHOR_LANDMARKS, CLOWN_PARTS, ANGINE_SETS, loadPropPack} from '/pulsefx-video/index.mjs?stamp=20261203-main3';
 import {FrameRate} from '/pulsefx-core/frame-rate.mjs?stamp=20261203-main3';
 import {inspectorView} from '/pulsefx-core/inspector.mjs?stamp=20261203-main3';
 import {setModelState} from './model-state.js';
@@ -72,7 +73,7 @@ const unsupported = videoEffectsSupport();
 if (unsupported) log.error(unsupported);
 
 const cam = $('cam');
-let stream = null, fx = null, canvas = $('out');
+let stream = null, session = null, fx = null, canvas = $('out');
 let cameraTimes = [], outputTimes = [], latencies = [], compositeMs = [], gpuIntervals = [];
 const camRate = new FrameRate(), outRate = new FrameRate();
 let outputs = 0, maskCount = 0, camCb = null;
@@ -208,8 +209,6 @@ async function listSources(activeDeviceId) {
   try { devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput'); } catch {}
   devices.forEach((d, i) => sel.add(new Option(d.label || `Camera ${i + 1}`, `cam:${d.deviceId}`)));
   sel.add(new Option('Test clip (fx-sdk fixture, CC BY 4.0)', 'clip'));
-  sel.add(new Option('Sample video, pre-recorded call, 720p', 'sample720'));
-  sel.add(new Option('Sample video, pre-recorded call, 720p, hard case', 'sample720hard'));
   if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
   markMissingMedia();
   return devices;
@@ -217,7 +216,7 @@ async function listSources(activeDeviceId) {
 
 // ---------- camera start/stop + capture size: page-side ----------
 // Recorded sources played in place of the camera: value -> file and label (the Test clip is for automated tests).
-const RECORDED = {clip: {src: '/public/fixtures/clip.mp4', label: 'test clip (fixed size)', name: 'test clip'}, sample720: {src: '/public/samples/sample-call-720p.mp4', label: 'sample video 720p (fixed size)', name: 'sample video'}, sample720hard: {src: '/public/samples/sample-call-720p-hard.mp4', label: 'sample video 720p, hard case (fixed size)', name: 'sample video (hard case)'}};
+const RECORDED = {clip: {src: '/public/fixtures/clip.mp4', label: 'test clip (fixed size)', name: 'test clip'}};
 let gen = 0, running = false, starting = false;
 W.__fx.running = () => running;
 W.__fx.live = () => (fx ? {track: fx.track, modelId: fx.modelId, switching: fx.switching, info: fx.info, stats: fx.getStats()} : null);   // test hook (read-only)
@@ -237,11 +236,13 @@ function newCanvas() {
 function stop(message = 'Stopped.') {
   gen++; running = false; starting = false;
   if (camCb !== null) { cam.cancelVideoFrameCallback(camCb); camCb = null; }
-  fx?.stop(); fx = null;
+  session?.destroy(); session = null; fx = null;
   stream?.getTracks().forEach(t => t.stop()); stream = null;
   cam.pause(); cam.srcObject = null;
   if (cam.getAttribute('src')) { cam.removeAttribute('src'); cam.load(); }
   $('bypass').srcObject = null;
+  $('bypass').style.display = 'none';
+  canvas.style.display = '';
   cameraTimes = []; outputTimes = []; latencies = []; compositeMs = []; gpuIntervals = []; camRate.samples = []; outRate.samples = [];
   $('captureChip').textContent = ''; $('negotiated').textContent = 'Negotiated —';
   $('liveBadge').classList.add('off'); $('liveBadge').textContent = 'STOPPED';
@@ -293,9 +294,18 @@ $('harmonize').addEventListener('change', () => fx && guard(fx.setHarmonize($('h
 $('refine').addEventListener('change', () => { refineTouched = true; fx?.setOptions({refine: $('refine').checked}); });
 $('hold').addEventListener('change', () => fx && guard(fx.setHold($('hold').checked)));
 $('motion').addEventListener('change', () => fx?.setOptions({motion: $('motion').checked}));
+function showLivePicture() {
+  const effectsOff = !$('effects').checked;
+  // A model switch keeps the previous processed picture. Raw camera is only for the first load.
+  const switching = Boolean(fx?.switching);
+  const waiting = Boolean(fx) && fx.status !== 'ready' && !switching;
+  const raw = effectsOff || waiting || (!fx && Boolean($('bypass').srcObject));
+  canvas.style.display = raw ? 'none' : '';
+  $('bypass').style.display = raw ? '' : 'none';
+}
 $('effects').addEventListener('change', () => {
   const off = !$('effects').checked;
-  canvas.style.display = off ? 'none' : ''; $('bypass').style.display = off ? '' : 'none';
+  showLivePicture();
   log.info(`effects ${off ? 'off (page shows the raw track)' : 'on'}`);
 });
 
@@ -410,7 +420,11 @@ async function applyProps() {
   $('prPaintBlendRow').classList.toggle('disabled', !facePaintPick());
   $('prBehindRow').classList.toggle('disabled', !mesh);
   if (!fx) { syncAudioFlame(); return; }
-  if (!$('prOn').checked) { if (propLoaded) await fx.setEnabled('props', false); syncAudioFlame(); return; }
+  if (!$('prOn').checked) {
+    if (propLoaded) { await fx.clearProp(); propLoaded = null; }
+    if (!weatherOn()) await fx.setEnabled('props', false);
+    syncAudioFlame(); return;
+  }
   const id = $('prPick').value;
   if (id === 'clown') {
     if (propLoaded !== id) { await fx.clearProp(); propLoaded = null; }
@@ -485,6 +499,26 @@ $('prModel')?.addEventListener('change', () => guard(fx ? fx.setFaceModel($('prM
 if ($('prModel') && ['accurate', 'fast'].includes(params.get('landmarker'))) $('prModel').value = params.get('landmarker');
 if (params.get('faceDebug')) $('prDebug').checked = true;
 if (params.get('props')) { $('prOn').checked = true; if (PROP_PRESETS[params.get('props')] || params.get('props') === 'clown' || ANGINE_SETS[params.get('props')]) $('prPick').value = params.get('props'); }
+
+// ---------- weather: mood cloud and seasonal particles (not props) ----------
+const weatherOn = () => $('wxCloud').checked || $('wxSeason').value !== 'off';
+function weatherSpec() {
+  return {cloud: $('wxCloud').checked, season: $('wxSeason').value, density: Number($('wxDensity').value) / 100, preview: $('wxPreview').value};
+}
+async function applyWeather() {
+  const spec = weatherSpec();
+  $('wxDensityVal').textContent = spec.density.toFixed(2);
+  if (!fx) return;
+  await fx.setWeather(spec);
+  if (!weatherOn() && !$('prOn').checked) await fx.setEnabled('props', false);
+}
+for (const id of ['wxCloud', 'wxPreview', 'wxSeason']) $(id).addEventListener('change', () => guard(applyWeather()));
+$('wxDensity').addEventListener('input', () => guard(applyWeather()));
+if (params.get('wxCloud') === '1') $('wxCloud').checked = true;
+if (['off', 'auto', 'snow', 'autumn-leaves', 'cherry-blossom', 'summer'].includes(params.get('wxSeason'))) $('wxSeason').value = params.get('wxSeason');
+if (['live', 'idle', 'rain', 'rainbow'].includes(params.get('wxPreview'))) $('wxPreview').value = params.get('wxPreview');
+if (params.get('wxDensity') !== null && Number(params.get('wxDensity')) >= 0 && Number(params.get('wxDensity')) <= 100) $('wxDensity').value = params.get('wxDensity');
+$('wxDensityVal').textContent = (Number($('wxDensity').value) / 100).toFixed(2);
 // Clown batch: ?clown=makeup,nose,hair picks the parts (default all three); ?behind=0 turns Behind the person off.
 if (params.get('clown') !== null) { const want = params.get('clown').split(','); for (const [part, el] of [['makeup', 'clMakeup'], ['nose', 'clNose'], ['hair', 'clHair']]) $(el).checked = want.includes(part); }
 if (params.get('sway') === '0') $('clSway').checked = false;
@@ -496,11 +530,14 @@ async function start() {
   if (running || starting) return;
   starting = true; const g = ++gen;
   $('startStop').disabled = true; setLoadControlsDisabled(true);
+  $('startStop').textContent = 'Starting…';
   const value = $('source').value;
   const cap = CAPTURES.find(c => c.id === capId) || CAPTURES[3], cw = cap.width, ch = cap.height;
   try {
     const recorded = RECORDED[value];
-    log.info(recorded ? `Opening the ${recorded.name}…` : 'Asking for the camera…');
+    const opening = recorded ? `Opening the ${recorded.name}…` : 'Asking for the camera…';
+    $('negotiated').textContent = opening;
+    log.info(opening);
     let capturedW = 0, capturedH = 0, label = '', settings = {}, track;
     if (recorded) {
       cam.srcObject = null; cam.loop = true;
@@ -532,18 +569,31 @@ async function start() {
     const m = entryOf($('model').value);
     const out = newCanvas();
     $('bypass').srcObject = new MediaStream([track]); $('bypass').play().catch(() => {});
+    showLivePicture();
     const b = background();
     log.info(`loading ${m.name}…`);
     overlayLoaded = null; propLoaded = null;
-    fx = await createVideoEffects({
+    const backgroundOption = b.mode === 'blur' ? {blur: b.blur === 'custom' ? {strength: b.strength} : b.blur}
+      : b.mode === 'colour' ? {colour: b.colour}
+      : 'blur';
+    session = await PulseFX.create(stream, {
+      model: m.id,
+      background: backgroundOption,
+      cooperative: $('coop').checked,
+      canvas: out,
+      logLevel: getLogLevel(),
       face: {urls: {wasmUrl: '/pulsefx-video/pulsefx_video_face.wasm'}, landmarker: $('prModel')?.value},
-      track, model: m.id, shaderF16, background: b.mode === 'blur' || b.mode === 'colour' ? b : {mode: 'blur', blur: 'high'}, canvas: out, logLevel: getLogLevel(),
-      refine: refineTouched ? $('refine').checked : undefined, hold: $('hold').checked, view: view() === 'mask' ? 'mask' : 'composited', motion: $('motion').checked, harmonize: $('harmonize').checked,
-      f16: $('f16').checked, sharedDevice: $('shared').checked, cooperative: $('coop').checked,
+      refine: refineTouched ? $('refine').checked : undefined,
+      hold: $('hold').checked,
+      view: view() === 'mask' ? 'mask' : 'composited',
+      motion: $('motion').checked,
+      harmonize: $('harmonize').checked,
+      f16: $('f16').checked,
+      sharedDevice: $('shared').checked,
       onEvent: ev => {
         if (g !== gen) return;
         if (ev.type === 'state') modelState(ev.state, ev.fraction);
-        else if (ev.type === 'status') log.info(ev.status);
+        else if (ev.type === 'status') { log.info(ev.status); showLivePicture(); }
         else if (ev.type === 'fatal') { log.error(ev.message); stop(ev.message); }
         else if (ev.type === 'overlayerror') { $('ovNote').textContent = ev.message; }
         else if (ev.type === 'facedebug') { dbgFace = ev.face ? {...ev.face, cropRect: ev.face.crop} : null; drawFaceDebug(); }
@@ -559,11 +609,15 @@ async function start() {
         }
       },
     });
-    if (g !== gen) { fx?.stop(); return; }
+    fx = session.video;
+    pageLink.pulse = session;
+    showLivePicture();
+    if (g !== gen) { session?.destroy(); session = null; fx = null; return; }
     if (b.mode === 'image' || b.mode === 'video') await applyBackground();
     if ($('ovOn').checked) await applyOverlay().catch(() => {});
     fx.warmProps().catch(() => {});   // load-time pass: shaders + prop pipelines compile now, not on the first prop pick
     if ($('prOn').checked) await applyProps().catch(() => {});
+    if (weatherOn()) await applyWeather().catch(() => {});
     if ($('prDebug').checked) fx.setFaceDebug(true);
     W.__fx.fx = {track: fx.track.readyState, size: {width: fx.info.width, height: fx.info.height}, ops: fx.info.ops, f16: fx.info.f16, shared: fx.info.sharedDevice, cooperative: fx.info.cooperative, model: fx.modelId};
     cameraTimes = []; outputTimes = []; running = true;
@@ -577,6 +631,8 @@ async function start() {
     const reasons = {NotAllowedError: 'Camera access was denied. Allow it in the site settings, then retry.', NotFoundError: 'No camera found.', NotReadableError: 'The camera is busy in another application.', OverconstrainedError: 'This camera cannot capture at that size. Pick another one.'};
     const msg = reasons[error.name] || `Error: ${error.message || error}`;
     log.error(msg); stop(msg);
+    // stop() resets the idle labels. Keep the failure next to the button: the log stays closed by default.
+    $('negotiated').textContent = msg;
   } finally { starting = false; }
 }
 $('startStop').onclick = () => (running ? stop('Stopped by user.') : start());
@@ -638,7 +694,8 @@ setInterval(() => {
   $('pInf').innerHTML = `<b>mask</b>${v.inference.value}`;
   const pr = s?.props, fc = pr?.face;
   const ms = v => (v == null ? '—' : `${v.toFixed(1)} ms`);
-  $('prStats').textContent = pr && (pr.count || fc) ? `props: ${pr.enabled ? 'on' : 'off'} · ${pr.count} set · ${pr.drawCalls ?? 0} draws · encode ${ms(pr.encodeMs)}${pr.sways?.length ? ` · sway ${pr.sways.map(s => `${s.deg.toFixed(1)}°`).join(', ')}` : ''}${pr.flame ? ` · flame: ${pr.flame.render === 'shader' ? 'WGSL shader' : pr.flame.render === 'sheet' ? `sprite sheet fallback (${pr.flame.error})` : 'shader building, sheet meanwhile'}${pr.flame.quadPx ? ` ${pr.flame.quadPx}` : ''}${pr.flame.audio ? ` · audio level ${(pr.flame.level ?? 0).toFixed(2)}` : ''}` : ''}${pr.audio?.following ? ` · audio ${pr.audio.db ?? '—'} dBFS → ${pr.audio.level.toFixed(2)} (${pr.audio.sends} sent)` : ''} · face ${fc ? (fc.error ? `error: ${fc.error}` : `${fc.tracked ? 'tracked' : 'not found'} · ${pr.faceLandmarker ?? '?'} landmarker, ${fc.moving ? 'moving' : 'still'}, every ${fc.every ?? '?'} frame(s) · run ${ms(fc.lastMs)} (landmarker ${ms(fc.landmarkerMs)}, detector ${ms(fc.detectorMs)}, pose ${ms(fc.poseMs)}) · ${fc.runs} runs, skipped ${fc.skippedRate} by rate / ${fc.skippedBusy} busy`) : 'loading'}` : 'props: —';
+  const wx = pr?.weather;
+  $('prStats').textContent = pr && (pr.count || fc || wx) ? `props: ${pr.enabled ? 'on' : 'off'} · ${pr.count} set · ${pr.drawCalls ?? 0} draws · encode ${ms(pr.encodeMs)}${pr.sways?.length ? ` · sway ${pr.sways.map(s => `${s.deg.toFixed(1)}°`).join(', ')}` : ''}${pr.flame ? ` · flame: ${pr.flame.render === 'shader' ? 'WGSL shader' : pr.flame.render === 'sheet' ? `sprite sheet fallback (${pr.flame.error})` : 'shader building, sheet meanwhile'}${pr.flame.quadPx ? ` ${pr.flame.quadPx}` : ''}${pr.flame.audio ? ` · audio level ${(pr.flame.level ?? 0).toFixed(2)}` : ''}` : ''}${wx ? ` · weather ${wx.mood ?? wx.preview ?? '—'} / ${wx.season ?? 'off'}${wx.particles != null ? ` · ${wx.particles} particles` : ''}${wx.seasonDrawn === false ? ' · no mask yet' : ''}` : ''}${pr.audio?.following ? ` · audio ${pr.audio.db ?? '—'} dBFS → ${pr.audio.level.toFixed(2)} (${pr.audio.sends} sent)` : ''} · face ${fc ? (fc.error ? `error: ${fc.error}` : `${fc.tracked ? 'tracked' : 'not found'} · ${pr.faceLandmarker ?? '?'} landmarker, ${fc.moving ? 'moving' : 'still'}, every ${fc.every ?? '?'} frame(s) · run ${ms(fc.lastMs)} (landmarker ${ms(fc.landmarkerMs)}, detector ${ms(fc.detectorMs)}, pose ${ms(fc.poseMs)}) · ${fc.runs} runs, skipped ${fc.skippedRate} by rate / ${fc.skippedBusy} busy`) : 'loading'}` : 'props: —';
   W.__fx.stats = {props: pr, camFps, outFps, inference: v.inference.value, composite: v.composite.value, budget: v.budget.text, sent: s?.sent, drops: s?.drops, masks: maskCount, outputs, gpuBusy: busy, overlay: s?.overlay, backgroundFrames: s?.backgroundFrames, backgroundDrops: s?.backgroundDrops};
 }, 500);
 

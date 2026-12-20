@@ -2,7 +2,7 @@
 
 Draft for PulseFX **1.0.0-rc.1**. The snippets call `PulseFX.create` as implemented in `sdk/pulsefx/index.mjs`. Types, stats, and errors are in [api-reference.md](api-reference.md).
 
-PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can run on the web today. Tract is the runtime. CPU wasm is pinned at `f370faa13ba10cf586b66b51e437ff72de4a8388`. The GPU segmenter is local commit `5e7bd47d95a8801ee8980b65453e83b9cc77a936` (`NOTICE`). You can try several models for noise suppression, background blur, and background replacement on a camera `MediaStream`. Ckristian Zoli holds the copyright on this SDK (`NOTICE`) and is a contributor to Tract. This page does not attribute particular Tract pull requests.
+PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can run on the web today. Tract is the runtime. The wasm build is official Tract [v0.23.12](https://github.com/sonos/tract/releases/tag/v0.23.12), commit `0a2327ccc9747ff19729e57322647a4ad85d3044`. You can try several models for noise suppression, background blur, and background replacement on a camera `MediaStream`. Ckristian Zoli holds the copyright on this SDK (`NOTICE`) and is a contributor to Tract. This page does not attribute particular Tract pull requests.
 
 `package.json` is `"private": true` and `"version": "1.0.0-rc.1"`. There is no npm install. Stable 1.0.0 is not tagged.
 
@@ -17,15 +17,13 @@ PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can ru
 
 `PulseFX.support()` returns `''` when video can start, or one sentence when it cannot. Audio denoise does not need WebGPU.
 
-What has actually been run is the headless section of `sdk/COMPATIBILITY.md` (13 Dec 2026). Real-GPU runs and Safari are still pending. See [Browser](api-reference.md#browser).
+Video needs WebGPU in Chrome or Edge. Browser requirements are listed in [Browser](api-reference.md#browser).
 
-## Fetch the weights
+## Models
 
-```sh
-./fetch-assets.sh
-```
+The converted Tract NNEF archives are already in `samples/playground/weights/`. A normal checkout does not download ONNX and does not convert models. `./fetch-assets.sh` regenerates those archives from the upstream ONNX sources when you need to rebuild them. The local server answers 404 for `weights/local-only/`.
 
-That script reads `FETCH.json`, checks size and sha256, then runs `scripts/convert-models.sh`. The local server answers 404 for `weights/local-only/`.
+The catalogues `sdk/fx-inference/models.json` and `sdk/pulsefx-audio/models.json` list every model this release ships. That set is a showcase of the SDK, and of Tract inference on WebGPU and wasm. An application can edit those files and keep only the models it uses. The modules import the JSON, so a reload picks up the edit. Keep the wasm hash fields. Video needs exactly one `"default": true`. `PulseFX.create` asks for `rvm` when `model` is omitted, so keep `rvm` and `rvm-fp32` when callers omit `model`, or pass the remaining id. `audio: 'denoise'` loads the noise-suppression entry marked default. Face archives for props live under `samples/playground/weights/face/` and are outside these two files. The playground keeps the full catalogues. See [the model catalogue](../site/docs/models.html#trim).
 
 ## Fetch or build the wasm
 
@@ -43,10 +41,10 @@ The script clones Tract read-only and checks out `$TRACT_REF`. It does not push.
 
 | File | Bytes | sha256 |
 | --- | --- | --- |
-| `sdk/pulsefx-audio/pulsefx_audio.wasm` | 12816882 | `568e622b565bd611cb86b401e40d2d19d424e220af1645df562ed60831e0762d` |
-| `sdk/pulsefx-video/pulsefx_video_face.wasm` | 12816006 | `e5bb7fdc349efa79ec321db29ea421ebd8d29f36f9f0140dd5df7f48cfd9a1b9` |
-| `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm` | 16762890 | `150ff91a043e2f24b5a11bca59c5571e1c3ef285b6205a1c49f6340262817d73` |
-| `build/pulsefx-full/pulsefx_full.wasm` | 18404557 | `4ccf04e12a940784224276243a68b9372ba01e7cf21e20166b04baaef7db7b04` |
+| `sdk/pulsefx-audio/pulsefx_audio.wasm` | 12894118 | `9361f87b8a9b121056fce612a588ece9c273d350834a448a2d28acb443f0e068` |
+| `sdk/pulsefx-video/pulsefx_video_face.wasm` | 12893242 | `4ba8a703dde3cd6c8e8fc5a9f39570a1f13d2eefcf96bd24d2e117632691f694` |
+| `sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm` | 17080346 | `aaa351c3b6c00be0e1e356952c6cda265432c892c633bf1469b6d0e3f8c1d6d1` |
+| `build/pulsefx-full/pulsefx_full.wasm` | 18715682 | `a90f6d4d0c1ef76591ff49521fef7530352dccb4907bc319c7a8440918ffe57f` |
 
 Those figures are the rc.1 records. The page loads the first three. `pulsefx_full.wasm` is a release asset and is not what the sample page loads.
 
@@ -64,7 +62,7 @@ The server maps `/pulsefx/` into `sdk/pulsefx/`. A page has to be loaded from th
 
 ## Playground
 
-The page on this tree is `samples/playground/index.html`. Its title is "PulseFX — Playground". It calls `createVideoEffects` and `createAudioEffects` (`samples/playground/js/app.js`). It does not call `PulseFX.create`.
+The page on this tree is `samples/playground/index.html`. Its title is "PulseFX — Playground". It calls `PulseFX.create`. Overlay, props, model switch, and stats go through `fx.video`. Audio controls go through `fx.audio`.
 
 **TODO:** a shell titled Mission control, with an "I am a nerd" switch, is not in this tree. The notes below are the controls that are.
 
@@ -81,14 +79,14 @@ The bar above the picture is COMPOSITED, SIDE BY SIDE, and MASK (ALPHA) (`#viewS
 
 ### Pickers
 
-- Source: a `<select id="source">` of cameras, plus the test clip and the two sample videos. Resolution chips apply on the next Start.
-- Segmentation: `<select id="model">`. While the camera is running, a change calls `fx.setModel(id)` on the video-effects object. The new model loads beside the current one and swaps after its first composited frame. The latest call wins. An earlier call rejects with `AbortError`. The output canvas stays the same element. `PulseFX.setModel` calls that same method; this page does not go through `PulseFX`.
+- Source: a `<select id="source">` of cameras, plus the test clip. Resolution chips apply on the next Start.
+- Segmentation: `<select id="model">`. While the camera is running, a change calls `fx.setModel(id)`. The previous model's picture stays visible while the new model loads, then the picture switches on the new model's first composited frame. The latest call wins. An earlier call rejects with `AbortError`. The output canvas stays the same element.
 - Background: Blur (Low, High, Custom), Solid colour (`<input type="color" id="colour" value="#447a76">`), or Media (still images and two sample videos).
 - Props and the audio panel have their own selects. Audio `setModel` is the audio engine, not `PulseFX.setModel`.
 
 ### Warm-up
 
-Until the segmenter has drawn a masked frame, the video session's `status` is `'passthrough'` and it copies the camera onto the output canvas (`drawCamera` in `sdk/pulsefx-video/video-effects.mjs`). `status` becomes `'ready'` on that first composite. The worker also calls `segmenter.warm_up` on a blank canvas after prepare, when the export exists, so shader compile can start before a camera frame. That call returns before the compile finishes.
+Until the segmenter has drawn a masked frame, the video session's `status` is `'passthrough'` and the live camera passes through unprocessed on the output canvas and `fx.stream`. `status` becomes `'ready'` on that first composite. The worker calls `segmenter.compile_pipelines` on a blank canvas after prepare, so the browser compiles the model's shaders concurrently and the call resolves when they are ready.
 
 The raw-source tile is not shown during that wait unless the view is SIDE BY SIDE.
 
@@ -154,7 +152,7 @@ await fx.setBackground({video: bg});
 </script>
 ```
 
-`setBackground` waits until `readyState >= 2`, with a 15000 ms timeout. `setBackground('none')` and `setBackground(null)` return without changing the picture.
+`setBackground` waits until `readyState >= 2`, with a 15000 ms timeout. `setBackground('none')` and `setBackground(null)` clear the background. If no prop is active, the original camera track returns to `fx.stream`.
 
 ## Denoise, props, stats, teardown
 
@@ -176,7 +174,7 @@ await fx.setAudio({model: 'gtcrn-16k'});
 await fx.setProp('party-hat');
 ```
 
-That starts the video session if blur had not, and it loads `pulsefx_video_face.wasm`. The default face pair is BlazeFace short-range and the 192 landmarker (`fast`, 468 points). The 256 landmarker (`accurate`) is not a `PulseFX.create` option. `motion` is not either: `createVideoEffects` and `setOptions` take it, default `false`. See [Face models](api-reference.md#face-models).
+That starts the video session if blur had not, and it loads `pulsefx_video_face.wasm`. The default face pair is BlazeFace short-range and the 192 landmarker (`fast`, 468 points). `PulseFX.create` accepts `face: {landmarker: 'accurate'}` for the 256 landmarker, and `motion: true` to move the mask with the camera. When those fields are omitted, the landmarker stays `fast` and motion stays off. `fx.video.setFaceModel` and `fx.video.setOptions({motion})` change them after start. See [Face models](api-reference.md#face-models).
 
 ```js
 import {loadPropPack} from '/pulsefx-compositor/prop-pack.mjs';
@@ -208,4 +206,4 @@ stream.getTracks().forEach(track => track.stop());
 
 ## Coming later
 
-The voice gate is not in this candidate. WebGL 2 for live video is listed in `ROADMAP.md`. Safari, and a real-GPU run of this page, are still pending (`sdk/COMPATIBILITY.md`).
+WebGL 2 is not a live video path.

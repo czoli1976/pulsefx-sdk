@@ -8,7 +8,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export PATH="${HOME}/.cargo/bin:/usr/local/cargo/bin:${PATH:-}"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
 CRATE="$ROOT/build/rust/nnef-export"
-# Dependencies of tract f370faa need rustc >= 1.95. 1.100.1 is the toolchain that built the release wasm.
+# Tract v0.23.12 needs rustc >= 1.91. 1.100.1 is the toolchain that built the release wasm.
 if rustup run 1.100.1 rustc --version >/dev/null 2>&1; then
   ( cd "$CRATE" && rustup run 1.100.1 cargo build --release )
 else

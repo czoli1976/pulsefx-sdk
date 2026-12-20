@@ -57,7 +57,7 @@ export const BUILTIN_PROPS = Object.freeze({
   'party-hat': Object.freeze({type: 'sticker', src: 'public/props/stickers/party-hat.png', anchor: 'forehead', offset: Object.freeze({x: 0, y: -0.55}), scale: 0.75, label: 'Party hat (2D sticker)'}),
   'star-glasses': Object.freeze({type: 'sticker', src: 'public/props/stickers/star-glasses.png', anchor: 'eyes', offset: Object.freeze({x: 0, y: -0.01}), scale: 1.0, label: 'Star glasses (2D sticker)'}),
   moustache: Object.freeze({type: 'sticker', src: 'public/props/stickers/moustache.png', anchor: 'lip', offset: Object.freeze({x: 0, y: 0.01}), scale: 0.42, label: 'Moustache (2D sticker)'}),
-  crown: Object.freeze({type: 'mesh', src: 'public/props/crown.glb', anchor: 'forehead', offset: Object.freeze({x: 0, y: 0.3, z: -7.5}), scale: 1.3, tilt: -0.1, label: 'Crown (3D, crown.glb)'}),
+  crown: Object.freeze({type: 'mesh', src: 'public/props/crown.glb', anchor: 'forehead', offset: Object.freeze({x: 0, y: 0.3, z: -7.5}), scale: 1.3, tilt: -0.1, specular: 0.9, label: 'Crown (3D, crown.glb)'}),
   glasses: Object.freeze({type: 'mesh', src: 'public/props/glasses.glb', anchor: 'eyes', offset: Object.freeze({x: 0, y: 0.1, z: 2.4}), scale: 1.0, tilt: 0, label: 'Glasses (3D, glasses.glb)'}),
   // Clown batch (1 Dec 2026), assets from public/props/clown/src/make_clown_assets.py (original, CC0):
   //  * clown-face: one UV texture (white base, red smile, blue eye diamonds, magenta cheeks) on the canonical mesh UVs, drawn on

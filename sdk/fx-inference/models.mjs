@@ -1,10 +1,9 @@
 // From sonos/tract examples/pixel-lab (MIT OR Apache-2.0). Behavior kept.
-// The segmenters the page offers. MediaPipe comes from Hugging Face at a pinned
-// revision. RVM is a committed Tract NNEF archive. prepare-models.py writes the webcam MODNet, the PP-HumanSegV2 person channel, the five
-// Longpipe landscape mattes and the fp16 RVM into dist/models. Longpipe keeps an f32 camera and an
+// The segmenters the page offers. Every shipped weight is a committed Tract NNEF
+// archive under samples/playground/weights/, served as /pulsefx-video/models/.
+// ONNX and TFLite URLs in models.json are provenance only. Longpipe keeps an f32 camera and an
 // f32 mask; `f16Body` runs the network in f16. The fp16 RVM file is the official graph with two
-// Casts, so the camera and the matte are float32 and the recurrent state stays float16. The
-// PP-HumanSegV2 slice is not published upstream, so it is fetched from tract-test-assets.
+// Casts, so the camera and the matte are float32 and the recurrent state stays float16.
 // `mean` and `std` map RGB in [0, 1] to what each model was trained on.
 //
 // RVM's downsample ratio follows the camera, using the project's rule of one: the long side of

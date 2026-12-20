@@ -9,6 +9,11 @@ export class Segmenter {
     free(): void;
     [Symbol.dispose](): void;
     /**
+     * Compiles this model's shaders concurrently and resolves when they are ready.
+     * The run is not used: recurrent memory is restored afterwards.
+     */
+    compile_pipelines(canvas: OffscreenCanvas): Promise<void>;
+    /**
      * Prepare a single-input RGB NCHW ONNX segmenter at `width` x `height`.
      * Each input channel is fed as `(value - mean) / std` from RGB in [0, 1];
      * `mean` and `std` hold one value per channel.
@@ -87,6 +92,7 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_segmenter_free: (a: number, b: number) => void;
+    readonly segmenter_compile_pipelines: (a: number, b: any) => any;
     readonly segmenter_create: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
     readonly segmenter_create_rvm: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly segmenter_device: (a: number) => [number, number, number];
@@ -100,11 +106,11 @@ export interface InitOutput {
     readonly segmenter_warm_up: (a: number, b: any) => [number, number];
     readonly set_tract_knob: (a: number, b: number, c: number, d: number) => [number, number];
     readonly use_cooperative_matrices: () => [number, number];
-    readonly __wasm_bindgen_func_elem_7326: (a: number, b: number, c: any) => [number, number];
-    readonly __wasm_bindgen_func_elem_7326_17: (a: number, b: number, c: any) => [number, number];
-    readonly __wasm_bindgen_func_elem_7466: (a: number, b: number, c: any) => [number, number];
-    readonly __wasm_bindgen_func_elem_7467: (a: number, b: number, c: any, d: any) => void;
-    readonly __wasm_bindgen_func_elem_7327: (a: number, b: number, c: any) => void;
+    readonly __wasm_bindgen_func_elem_7438: (a: number, b: number, c: any) => [number, number];
+    readonly __wasm_bindgen_func_elem_7438_18: (a: number, b: number, c: any) => [number, number];
+    readonly __wasm_bindgen_func_elem_7578: (a: number, b: number, c: any) => [number, number];
+    readonly __wasm_bindgen_func_elem_7579: (a: number, b: number, c: any, d: any) => void;
+    readonly __wasm_bindgen_func_elem_7439: (a: number, b: number, c: any) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number, b: number, c: number) => void;

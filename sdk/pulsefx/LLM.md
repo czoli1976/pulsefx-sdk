@@ -34,8 +34,10 @@ Defaults when a field is omitted: no background change, no denoise, no prop, vid
 
 Do not add or remove a model at runtime. There is no `addModel`.
 
-- Video: `sdk/fx-inference/models.json`. `model` is an `id` or a family (`rvm`, `lp`, `mediapipe`). Exactly one entry has `"default": true` (`rvm`).
-- Audio suppression: `sdk/pulsefx-audio/models.json`, entries with `"type": "ns"`. `audio: 'denoise'` uses the entry with `"default": true` (`dfn3-48k`, DeepFilterNet3). `audio: {model: '<id>'}` must be one of those ids. `audio: false` does not load `pulsefx_audio.wasm`. There is no voice-activity entry in this release.
+The shipped catalogues list every model in this release. That set is a showcase of the SDK and of Tract inference on WebGPU and wasm. An application can edit the JSON and keep only the models it uses.
+
+- Video: `sdk/fx-inference/models.json`. `model` is an `id` or a family (`rvm`, `lp`, `mediapipe`). Exactly one entry has `"default": true` (`rvm`). `PulseFX.create` asks for `rvm` when `model` is omitted. Keep the `wasm` hashes.
+- Audio suppression: `sdk/pulsefx-audio/models.json`, entries with `"type": "ns"`. `audio: 'denoise'` uses the entry with `"default": true` (`dfn3-48k`, DeepFilterNet3). `audio: {model: '<id>'}` must be one of those ids. `audio: false` does not load `pulsefx_audio.wasm`. There is no voice-activity entry in this release. Keep `wasmSha256`.
 
 A video-only stream does not load `pulsefx_audio.wasm`. An audio-only stream does not load the video wasm. WebGPU is required only when a video effect starts (`PulseFX.support()` returns the reason, and `create` throws that string).
 
@@ -80,3 +82,7 @@ await fx.setProp(pack.spec('halo'));
 ```
 
 `pack.spec(id)` is the object `setProp` expects. Copy it if you change `scale`; the next `spec()` call is a fresh copy.
+
+## Weather
+
+`fx.setWeather({cloud, season, density, preview})` draws a mood cloud and seasonal particles. It is not a prop and it is not a model. `season` is `off`, `snow`, `autumn-leaves`, `cherry-blossom`, `summer` or `auto` (the local month: June–August are summer). `preview` is `live`, `idle`, `rain` or `rainbow`. Expression uses the face landmarker already running. Do not add a detector for it.

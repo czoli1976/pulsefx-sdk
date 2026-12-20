@@ -30,25 +30,37 @@
     </nav>
   </header>
   <div class="docs-layout" id="content"><aside class="docs-side" aria-label="Docs"><h2>Documentation</h2><a href="/samples/models/">Models</a><a href="../docs/index.html">Docs home</a><a href="../docs/getting-started.html">Getting started</a><a href="../docs/video.html">Video API</a><a href="../docs/audio.html">Audio API</a><a href="../docs/prop-packs.html">Prop packs</a><a href="../docs/models.html" aria-current="page">Model catalogue</a><a href="../docs/hosting.html">Hosting and CDN</a><a href="../docs/browsers.html">Browser support</a></aside><div class="docs-body"><h1>Model catalogue</h1>
-<p class="lede">Ids, sources and licences as recorded in <code>sdk/fx-inference/models.json</code>, <code>sdk/pulsefx-audio/models.json</code> and <code>HANDOFF.md</code>. <code>performance</code> fields on video models are <code>null</code> until measured on named hardware; no estimates are stored there.</p>
+<p class="lede">Ids, sources and licences as recorded in <code>sdk/fx-inference/models.json</code> and <code>sdk/pulsefx-audio/models.json</code>. <code>performance</code> fields on video models are <code>null</code> until measured on named hardware; no estimates are stored there.</p>
+
+<h2 id="trim">Use only the models you need</h2>
+<p>The catalogues on this page list every model this release ships. That set is a showcase of the PulseFX SDK, and of the <a href="https://github.com/sonos/tract">Tract</a> inference engine on WebGPU and on wasm. A page that uses the SDK can edit the JSON catalogues and keep only the models that page wants.</p>
+<p>Video models are the <code>models</code> array in <code>sdk/fx-inference/models.json</code>. Audio models are the <code>type: "ns"</code> entries in <code>sdk/pulsefx-audio/models.json</code>. The modules import those files, so a reload picks up the edit. The catalogue is the registry: a model is added or removed by editing the JSON.</p>
+<ul class="compact">
+  <li>Remove the entries you will not offer. A host can also leave the unused <code>.nnef.tgz</code> archives off the deploy. The SDK fetches a weight when that model is selected.</li>
+  <li>Keep the wasm hash fields: <code>wasm</code> in the video catalogue, and <code>wasmSha256</code> in the audio catalogue. The loader refuses a wasm file whose hash does not match.</li>
+  <li>Video: leave exactly one entry with <code>"default": true</code>. <code>PulseFX.create</code> asks for <code>rvm</code> when <code>model</code> is omitted, so keep <code>rvm</code> and <code>rvm-fp32</code> when callers omit <code>model</code>. <code>rvm-fp32</code> is the graph used when the adapter has no <code>shader-f16</code>. To ship one other video model, pass its id, for example <code>model: 'modnet'</code>, and mark that entry as the default.</li>
+  <li>Audio: <code>audio: 'denoise'</code> loads the noise-suppression entry marked <code>"default": true</code>. If DeepFilterNet3 is removed, mark the remaining model as the default, or pass <code>audio: {model: '…'}</code>.</li>
+  <li>Face tracking for props uses the archives under <code>samples/playground/weights/face/</code>. Those files sit outside the two catalogues.</li>
+</ul>
+<p>The playground and this checkout keep the full catalogues.</p>
 
 <h2>Video segmentation</h2>
-<p>Default: <code>rvm</code> (RVM MobileNetV3 fp16). Selection rules are on the <a href="video.html">video API</a> page. Local files are served as <code>/pulsefx-video/models/…</code> from <code>samples/playground/weights/</code>. Entries with a full <code>https://</code> URL are fetched from Hugging Face on first use and cached in the Cache API <code>pixel-lab-models</code>. SHA-256 is verified after every download and on every cache hit, except the two MediaPipe entries, which have no hash in the manifest.</p>
+<p>Default: <code>rvm</code> (RVM MobileNetV3 fp16). Selection rules are on the <a href="video.html">video API</a> page. Every shipped video model is a committed Tract NNEF archive, served as <code>/pulsefx-video/models/…</code> from <code>samples/playground/weights/</code> and cached in the Cache API <code>pixel-lab-models</code>. SHA-256 is verified after every download and on every cache hit. ONNX and TFLite URLs are provenance only.</p>
 <div class="table-wrap"><table>
   <thead><tr><th>id</th><th>Input</th><th>Precision</th><th>Licence</th><th>Notes</th></tr></thead>
   <tbody>
-    <tr><td><code>mediapipe</code>, <code>mediapipe-landscape</code></td><td>256×256, 256×144</td><td>fp32 + f16 option</td><td>Apache-2.0</td><td>Hugging Face <code>onnx-community</code>, fetched at runtime; no sha256 in the manifest.</td></tr>
+    <tr><td><code>mediapipe</code>, <code>mediapipe-landscape</code></td><td>256×256, 256×144</td><td>fp32 + f16 option</td><td>Apache-2.0</td><td>Converted from Hugging Face <code>onnx-community</code>. Local NNEF archives with sha256 in the manifest.</td></tr>
     <tr><td><code>pp-humanseg-v2</code></td><td>256×144</td><td>fp32</td><td>Apache-2.0</td><td>PaddleSeg, local file.</td></tr>
     <tr><td><code>modnet</code></td><td>512×288</td><td>fp32 + f16 option</td><td>Apache-2.0</td><td>yakhyo/modnet <code>modnet_webcam.onnx</code>, local.</td></tr>
     <tr><td><code>lp-xs</code> … <code>lp-xl</code></td><td>384×240 up to 1280×768</td><td>f16 body (needs <code>shader-f16</code>)</td><td>MIT</td><td>Longpipe, local. Five sizes: xs, small, medium, large, xl.</td></tr>
     <tr><td><code>rvm</code> (default)</td><td>follows the camera</td><td>fp16</td><td><span class="badge gpl">GPL-3.0</span></td><td>RobustVideoMatting v1.0.0, local. Refine starts off; hold unsupported.</td></tr>
-    <tr><td><code>rvm-fp32</code></td><td>follows the camera</td><td>fp32</td><td><span class="badge gpl">GPL-3.0</span></td><td>Same model; used when <code>shader-f16</code> is missing. Pinned Hugging Face copy (the release host lacks CORS).</td></tr>
+    <tr><td><code>rvm-fp32</code></td><td>follows the camera</td><td>fp32</td><td><span class="badge gpl">GPL-3.0</span></td><td>Same model; used when <code>shader-f16</code> is missing. Local NNEF archive.</td></tr>
   </tbody>
 </table></div>
-<p>Face-tracking assets (only loaded when props are on): <code>blaze_face_short_range.onnx</code>, <code>face_landmark_192.onnx</code> (fast, default), <code>face_landmarks.onnx</code> (accurate), <code>canonical_face_model.obj</code> — Google MediaPipe, Apache-2.0. Provenance is in <code>samples/playground/weights/face/PROVENANCE.md</code>.</p>
+<p>Face-tracking assets (only loaded when props are on): <code>blaze_face_short_range.nnef.tgz</code>, <code>face_landmark_192.nnef.tgz</code> (fast, default), <code>face_landmarks.nnef.tgz</code> (accurate), <code>canonical_face_model.obj</code> — Google MediaPipe, Apache-2.0. Provenance is in <code>samples/playground/weights/face/PROVENANCE.md</code>.</p>
 
 <h2>Audio: noise-suppression models</h2>
-<p>One list, <code>models.json</code> schema 2, each entry <code>type: 'ns' | 'vad'</code>. An entry with <code>enabled: false</code> is listed with its <code>reason</code> and cannot be selected. Lazy models are fetched on first use. Licence text below is the <code>license</code> field from the manifest, shortened.</p>
+<p>One list, <code>models.json</code> schema 2. Selectable entries are noise-suppression models. An entry with <code>enabled: false</code> is listed with its <code>reason</code> and cannot be selected. Lazy models are fetched on first use. Licence text below is the <code>license</code> field from the manifest, shortened.</p>
 <div class="table-wrap"><table>
   <thead><tr><th>id</th><th>Type</th><th>Rate</th><th>Execution default</th><th>Licence</th></tr></thead>
   <tbody>
@@ -64,7 +76,6 @@
     <tr><td><code>dfn3-48k</code> (default)</td><td>ns</td><td>48&nbsp;kHz</td><td>worker (heavy)</td><td>MIT OR Apache-2.0 (Rikorose/DeepFilterNet). Three graphs on pulsed Tract (<code>pulsefx_audio.wasm</code>).</td></tr>
   </tbody>
 </table></div>
-<p><strong>Mezon-NS weights are never shipped, committed or served.</strong> The local server returns 404 for any path containing <code>mezon</code> and for <code>weights/local-only/</code>.</p>
 <p>Hop sizes, parity figures, and per-model latency are in <code>sdk/pulsefx-audio/README.md</code> and on the <a href="audio.html">audio API</a> page. Third-party notices: <code>sdk/pulsefx-audio/NOTICE-THIRD-PARTY.md</code>.</p>
 
 <h2>DPDFNet hop timings (Node, not a browser)</h2>
@@ -82,19 +93,19 @@
     <tr><td><code>dpdfnet8-48khz-hr</code></td><td>48&nbsp;kHz</td><td>high-end, tight margin</td><td>9.01–9.70 (90–97%); p95 over budget on the test box</td></tr>
   </tbody>
 </table></div>
-<p class="faint">Manifest ids on the page add a rate suffix, for example <code>dpdfnet2-16k</code> and <code>dpdfnet8-48k-hr</code>. The 8&nbsp;kHz and 48&nbsp;kHz graphs fail on tract-wgpu and are forced to wasm. DeepFilterNet3 (<code>dfn3-48k</code>) is the default noise-suppression model. The voice gate is not in this release.</p>
+<p class="faint">Manifest ids on the page add a rate suffix, for example <code>dpdfnet2-16k</code> and <code>dpdfnet8-48k-hr</code>. The 8&nbsp;kHz and 48&nbsp;kHz graphs fail on tract-wgpu and are forced to wasm. DeepFilterNet3 (<code>dfn3-48k</code>) is the default noise-suppression model.</p>
 
 <h2>Wasm binaries (SHA-256 prefixes)</h2>
 <p>After any wasm rebuild, put the new SHA-256 in the manifests. <code>load-wasm.mjs</code> refuses a file whose hash does not match, and the hash is also the cache key.</p>
 <ul class="compact">
-  <li>Video <code>pulsefx_video_bg.wasm</code> — 6e5bfbd0…15f1 (16236830 bytes, wasm-opt -Oz)</li>
-  <li><code>pulsefx_video_face.wasm</code> — 955ac0d2…fec7 (15788348 bytes, wasm-opt -Oz)</li>
-  <li><code>pulsefx_audio.wasm</code> — 6ef54cc3…cdf9 (15794143 bytes, wasm-opt -Oz)</li>
+  <li>Video <code>pulsefx_video_bg.wasm</code> — aaa351c3…d6d1 (17080346 bytes)</li>
+  <li><code>pulsefx_video_face.wasm</code> — 4ba8a703…91f694 (12893242 bytes)</li>
+  <li><code>pulsefx_audio.wasm</code> — 9361f87b…f0e068 (12894118 bytes)</li>
 </ul>
 </div></div>
   <footer class="site">
-    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>HANDOFF.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs, <code>HANDOFF.md</code> and <code>CHANGES-BATCH.md</code> wins.</p>
-    <p>Performance figures, when shown, are copied from those files and labelled with how they were measured. No estimates are invented. Draft dated 29 November 2026 (Europe/London).</p>
+    <p>PulseFX SDK documentation. Sources: <code>sdk/README.md</code>, <code>sdk/pulsefx-video/README.md</code>, <code>sdk/pulsefx-audio/README.md</code>, <code>docs/api-reference.md</code>, <code>sdk/COMPATIBILITY.md</code>, <code>sdk/fx-inference/MANIFEST.md</code>, <code>sdk/public/props/packs/neon-abstract/README.md</code>. Where those disagree, the newest of the video/audio READMEs and <code>docs/api-reference.md</code> wins.</p>
+    <p>PulseFX SDK 1.0.0-rc.1.</p>
   </footer>
   <script src="../js/site.js" defer></script>
 </body>

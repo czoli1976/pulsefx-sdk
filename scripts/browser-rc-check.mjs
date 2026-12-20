@@ -55,7 +55,7 @@ const logs = [];
 page.on('console', m => logs.push(`[${m.type()}] ${m.text()}`));
 page.on('pageerror', e => logs.push(`[pageerror] ${e.message}`));
 
-const url = `http://127.0.0.1:${port}/samples/playground/?source=sample720&autostart=0&props=party-hat`;
+const url = `http://127.0.0.1:${port}/samples/playground/?autostart=0&props=party-hat`;
 const result = {browser: which, url, startedAt: new Date().toISOString()};
 try {
   await page.goto(url, {waitUntil: 'domcontentloaded', timeout: 60000});

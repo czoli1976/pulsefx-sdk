@@ -32,6 +32,8 @@ test('every model is pinned and has a 16-pixel-aligned size', () => {
     ['lp-xl', 1280, 768, true, 27027088, '1fca932b385b251d128789f9bfadc5a068b8fabf58c269db17793f7a816f1c65'],
   ]);
   assert.equal(MODELS.filter(m => m.f16Body === true).length, 5);
+  assert.equal(modelUrl(model('mediapipe')), 'models/mediapipe_selfie_256.nnef.tgz');
+  assert.equal(modelUrl(model('mediapipe-landscape')), 'models/mediapipe_selfie_landscape.nnef.tgz');
   assert.equal(modelUrl(model('modnet')), 'models/modnet_webcam.nnef.tgz');
   assert.equal(model('modnet').bytes, 23959034);
   assert.equal(model('modnet').sha256, '2ac9551a9dffd2440fedbe91be6379dcb562c5ed5be40e73d9ca6c4d7b6ed6c6');

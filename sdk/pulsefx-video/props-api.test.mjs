@@ -8,7 +8,7 @@ const fakeSize = {w: 1280, h: 720};
 const doc = {
   hidden: false, addEventListener() {}, removeEventListener() {},
   createElement(tag) {
-    if (tag === 'video') return {muted: false, srcObject: null, videoWidth: fakeSize.w, videoHeight: fakeSize.h, play: async () => {}, requestVideoFrameCallback: fn => { fakeSize.cb = fn; return 7; }, cancelVideoFrameCallback() {}};
+    if (tag === 'video') return {muted: false, playsInline: false, autoplay: false, srcObject: null, style: {}, videoWidth: fakeSize.w, videoHeight: fakeSize.h, play: async () => {}, requestVideoFrameCallback: fn => { fakeSize.cb = fn; return 7; }, cancelVideoFrameCallback() {}, setAttribute() {}, remove() {}};
     return {width: 0, height: 0, transferControlToOffscreen: () => ({}), getContext: () => ({drawImage() {}}), captureStream: () => ({getVideoTracks: () => [{kind: 'video', stop() {}}]})};
   },
 };
@@ -118,7 +118,7 @@ test('mesh props fetch the .glb once; bad options reject, log, emit properror an
   const gpu = FakeWorker.gpus.at(-1);
   await fx.setProp({id: 'crown'});
   const m = gpu.log.filter(x => x.type === 'props' && x.payload.op === 'set').at(-1);
-  assert.ok(m.payload.prop.glb instanceof ArrayBuffer && m.payload.prop.glb.byteLength === 4364); assert.equal(m.payload.prop.type, 'mesh');
+  assert.ok(m.payload.prop.glb instanceof ArrayBuffer && m.payload.prop.glb.byteLength === glbBytes.byteLength); assert.equal(m.payload.prop.type, 'mesh');
   await assert.rejects(fx.setProp({id: 'crown', anchor: 'ear'}), RangeError);
   await assert.rejects(fx.setProp({id: 'party-hat', occludeByMask: 'behind'}), /3D \(mesh\) props only/);
   await assert.rejects(fx.setProp({id: 'custom-sticker'}), /needs bitmap, url or src/);
