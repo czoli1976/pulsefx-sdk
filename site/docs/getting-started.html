@@ -53,7 +53,7 @@ fx.setBackground({colour: '#447a76'});
 await fx.video.setModel('modnet');
 fx.getStats();
 fx.destroy();</code></pre>
-<p>Video requires WebGPU, including in workers, plus <code>OffscreenCanvas</code> and <code>requestVideoFrameCallback</code>. <code>PulseFX.support()</code> returns the reason when those are missing. The default model is RVM (GPL-3.0). Until the first masked frame, <code>fx.status</code> is <code>'passthrough'</code> and the live camera is on <code>fx.stream</code>. See the <a href="video.html">video API</a> and the <a href="models.html">catalogue</a>.</p>
+<p>Video requires WebGPU, including in workers, plus <code>OffscreenCanvas</code> and <code>requestVideoFrameCallback</code>. <code>PulseFX.support()</code> returns the reason when those are missing. The default model is RVM (GPL-3.0). Until the first masked frame, <code>fx.status</code> is <code>'passthrough'</code> and the live camera is on <code>fx.stream</code>. Colour correction is <code>harmonize</code>: <code>PulseFX.create(stream, {background: {colour: '#447a76'}, harmonize: true})</code>, or <code>fx.video.setHarmonize(true)</code> after the video session starts. It applies to a colour or image background. See the <a href="video.html">video API</a> and the <a href="models.html">catalogue</a>.</p>
 <p>The shipped catalogues list every model in this release, as a showcase of the SDK and of Tract on WebGPU and wasm. An application can edit <code>sdk/fx-inference/models.json</code> and <code>sdk/pulsefx-audio/models.json</code> and keep only the models it uses. The rules for defaults and wasm hashes are on the <a href="models.html#trim">model catalogue</a>.</p>
 
 <h2>3. Audio: microphone in, processed track out</h2>

@@ -30,9 +30,9 @@
 
 ---
 
-**Tract is the inference runtime.** PulseFX does not ship a second engine. Video segmentation runs on Tract’s WebGPU path. Face tracking and noise suppression run on Tract wasm. The wasm build is pinned to official [Tract v0.23.12](https://github.com/sonos/tract/releases/tag/v0.23.12).
+**Tract is the inference runtime.** PulseFX does not ship a second engine. Video segmentation runs on Tract’s WebGPU path. Face tracking runs on Tract wasm. Noise suppression runs on WASM. The wasm build is pinned to official [Tract v0.23.12](https://github.com/sonos/tract/releases/tag/v0.23.12).
 
-PulseFX is a bench for what Tract can run in the browser today: person matting, virtual backgrounds, head-locked props, and microphone denoise.
+PulseFX is a bench for what Tract can run in the browser today: person matting, virtual backgrounds, colour correction, head-locked props, and microphone denoise. Video frames go through an advanced WebGPU compositor.
 
 <p align="center">
   <img src="docs/media/effects.jpg" alt="PulseFX background blur, virtual library background, and a head-locked party hat" width="100%">
@@ -42,7 +42,7 @@ PulseFX is a bench for what Tract can run in the browser today: person matting, 
 
 | | |
 | --- | --- |
-| **Video on Tract WebGPU** | Person segmentation and matting. Default model: RVM. Background blur, a flat colour, a still image, or a looping video. |
+| **Video on Tract WebGPU** | Person segmentation and matting. Default model: RVM. An advanced WebGPU compositor draws blur, a flat colour, a still image, or a looping video behind the person. Colour correction shifts the person's colours toward a colour or image background. |
 | **Props on Tract wasm** | Head-locked stickers, sprite sheets, a flame, and small 3D meshes. Face tracking stays on Tract CPU wasm. See [Props](#props). |
 | **Logo overlay** | A logo drawn on the GPU as the last pass of every output frame. Anchor, size, opacity, and blend are live. See [Logo overlay](#logo-overlay). |
 | **Audio on Tract wasm** | Microphone noise suppression at 48 kHz. Default model: DeepFilterNet3. |
@@ -87,6 +87,10 @@ await fx.video.setProp(pack.spec('neon-grid-visor'));
 
 The logo is a GPU pass after the background composite and the props, on every output frame. It stays on the same video session across `setModel`. `PulseFX.create` starts video when a background, prop, canvas, or face option is set. Then call the overlay on `fx.video`.
 
+<p align="center">
+  <img src="docs/media/overlay.jpg" alt="PulseFX logo overlay on the bottom-left of a composited frame" width="100%">
+</p>
+
 ```js
 await fx.video.setOverlay({
   url: '/logo.png',
@@ -118,7 +122,7 @@ The longer side of the decoded logo is capped at 2048 px. A failed load emits `o
 PulseFX is built on [Sonos Tract](https://github.com/sonos/tract), the Rust neural-network runtime.
 
 - **Tract is the only runtime.** There is no ONNX Runtime, TFLite, or second inference backend in this SDK.
-- **Video** uses Tract’s WebGPU segmenter (`tract-wgpu`) for the person mask, then the PulseFX compositor.
+- **Video** uses Tract’s WebGPU segmenter (`tract-wgpu`) for the person mask, then the advanced PulseFX WebGPU compositor, including colour correction.
 - **Face and audio** use Tract wasm on the CPU.
 - **Weights** ship as Tract NNEF archives in `samples/playground/weights/`.
 - **Pin:** official Tract **v0.23.12**, commit `0a2327ccc9747ff19729e57322647a4ad85d3044`.
@@ -140,7 +144,7 @@ Open [http://localhost:8735/samples/playground/](http://localhost:8735/samples/p
 
 The playground calls `PulseFX.create`. Converted Tract NNEF models are already in the tree. Wasm files are not stored in git. `scripts/build-wasm.sh` checks out Tract v0.23.12 and writes the release records.
 
-Until a public GitHub release exists, build the wasm locally. The planned repository is [github.com/czoli1976/pulsefx-sdk](https://github.com/czoli1976/pulsefx-sdk).
+The public repository is [github.com/czoli1976/pulsefx-sdk](https://github.com/czoli1976/pulsefx-sdk). The `v1.0.0-rc.1` wasm assets are not published yet, so build the wasm locally.
 
 ## Models and licences
 

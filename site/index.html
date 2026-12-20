@@ -43,7 +43,7 @@
 </section>
 
 <div class="callout">
-  <p><strong>Built on Tract.</strong> Video segmentation runs on Tract’s WebGPU path. Face tracking and noise suppression run on Tract wasm. Weights ship as Tract NNEF archives. The wasm build is pinned to official Tract v0.23.12. There is no second inference engine.</p>
+  <p><strong>Built on Tract.</strong> Video segmentation runs on Tract’s WebGPU path. Face tracking runs on Tract wasm. Noise suppression runs on WASM. Weights ship as Tract NNEF archives. The wasm build is pinned to official Tract v0.23.12. There is no second inference engine.</p>
 </div>
 
 <p class="figure"><img src="media/effects.jpg" alt="Background blur, virtual background, and a head-locked party hat" width="1280" height="272" style="width:100%;height:auto;border-radius:8px;border:1px solid var(--line)"></p>
@@ -52,7 +52,7 @@
   <article class="card">
     <div class="label">Video · Tract WebGPU</div>
     <h2>Background, blur, matting</h2>
-    <p>Person segmentation and matting on WebGPU through tract-wgpu (the PulseFX compositor's <code>Segmenter</code>). Blur, colour, still image or a looping video behind the person. Live <code>setModel</code> keeps the same output track. Default model: RVM (GPL-3.0).</p>
+    <p>Person segmentation and matting on WebGPU through tract-wgpu, then an advanced WebGPU compositor. Blur, colour, still image or a looping video behind the person. Colour correction shifts the person's colours toward a colour or image background. Live <code>setModel</code> keeps the same output track. Default model: RVM (GPL-3.0).</p>
   </article>
   <article class="card">
     <div class="label">Props · Tract wasm</div>
