@@ -2,7 +2,7 @@
 
 Draft for PulseFX **1.0.0-rc.1**. The snippets call `PulseFX.create` as implemented in `sdk/pulsefx/index.mjs`. Types, stats, and errors are in [api-reference.md](api-reference.md).
 
-PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can run on the web today. Tract is the runtime. The wasm build is official Tract [v0.23.12](https://github.com/sonos/tract/releases/tag/v0.23.12), commit `0a2327ccc9747ff19729e57322647a4ad85d3044`. You can try several models for noise suppression, background blur, and background replacement on a camera `MediaStream`. Ckristian Zoli holds the copyright on this SDK (`NOTICE`) and is a contributor to Tract. This page does not attribute particular Tract pull requests.
+PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can run on the web today. Tract is the runtime. The wasm build is official Tract [v0.23.12](https://github.com/sonos/tract/releases/tag/v0.23.12), commit `0a2327ccc9747ff19729e57322647a4ad85d3044`. You can try several models for noise suppression, background blur, and background replacement on a camera `MediaStream`. [Ckristian Zoli](https://www.linkedin.com/in/ckristianzoli) holds the copyright on this SDK (`NOTICE`) and is a contributor to Tract. This page does not attribute particular Tract pull requests.
 
 `package.json` is `"private": true` and `"version": "1.0.0-rc.1"`. There is no npm install. Stable 1.0.0 is not tagged.
 

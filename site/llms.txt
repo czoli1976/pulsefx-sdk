@@ -1,65 +1,45 @@
 # PulseFX SDK 1.0.0-rc.1
 
-> Release candidate. Not stable 1.0.0. The public repository is
-> https://github.com/czoli1976/pulsefx-sdk (tag v1.0.0-rc.1).
-> The Origin source repository stays ckristian-zoli/fx-sdk-playground.
+Browser video and audio effects. Tract is the only inference runtime.
+One MediaStream in, one processed MediaStream out. The page keeps getUserMedia and the call SDK.
 
-Browser track-in / track-out effects. Tract is the only inference runtime.
-Video background, blur and matting on WebGPU, head-locked props, and microphone
-noise suppression. You pass a MediaStream and publish the stream the SDK returns.
-getUserMedia and the call SDK stay in the page.
+Read sdk/pulsefx/LLM.md first. Then open only the file for the task.
+Do not invent models, detectors, prop ids, or APIs.
 
-Code licence: Apache-2.0, the same licence family as Tract. Model licences are
-in MODEL-LICENCES.md. RVM weights are GPL-3.0.
+## LLM files
 
-## Install
+- sdk/pulsefx/LLM.md — start here: what the SDK is, how to run it, first calls, hard rules
+- sdk/pulsefx/LLM-api.md — handle, video, audio, overlay, colour correction, stats, teardown
+- sdk/pulsefx/LLM-models.md — video ids, noise-suppression ids, face landmarkers, catalogues
+- sdk/pulsefx/LLM-props.md — built-in props, fx-props/1 packs, weather
 
-```sh
-git clone https://github.com/czoli1976/pulsefx-sdk.git
-cd pulsefx-sdk
-git checkout v1.0.0-rc.1
-./scripts/fetch-release-wasm.sh
-./run.sh
-```
-
-The converted Tract NNEF archives are already in `samples/playground/weights/`.
-`./fetch-assets.sh` regenerates those archives from ONNX sources.
-
-`fetch-release-wasm.sh` defaults to
-`https://github.com/czoli1976/pulsefx-sdk/releases/download/v1.0.0-rc.1`.
-Override with `PULSEFX_RELEASE_BASE`. Until that release exists, build wasm with
-`scripts/build-wasm.sh` (rustc >= 1.91, wasm-opt 108, wasm-bindgen 0.2.130).
-
-Open http://localhost:8735/samples/playground/ .
-
-## API
+## Start
 
 ```js
 import {PulseFX} from '/pulsefx/index.mjs';
 const fx = await PulseFX.create(stream, {background: 'blur', audio: 'denoise', model: 'rvm'});
 preview.srcObject = fx.stream;
+await fx.ready;
 ```
 
-`audio: 'denoise'` selects DeepFilterNet3 at 48 kHz (`dfn3-48k`). Do not pass `vad`.
+Audio only, no WebGPU: `PulseFX.create(stream, {audio: {model: 'dfn3-48k'}})`.
 
-Video entry, when you need the full option set: `createVideoEffects` from `/pulsefx-video/index.mjs`.
-Types: `sdk/pulsefx/index.d.ts` and `sdk/pulsefx-video/index.d.ts`.
+Serve the checkout with `./run.sh` on port 8735. The import does not resolve from file://.
+Wasm is not in git. The v1.0.0-rc.1 wasm assets are not published yet. Build with `./scripts/build-wasm.sh`.
 
-Defaults: video model `rvm` (fp16), refine off, hold unsupported for RVM.
-Noise suppression `dfn3-48k`. Light models use execution `auto`. Heavy models use `worker`.
+## Hard rules
 
-The catalogues `sdk/fx-inference/models.json` and `sdk/pulsefx-audio/models.json`
-list every model in this release. That set is a showcase of the SDK and of Tract
-inference on WebGPU and wasm. An application can edit those files and keep only
-the models it uses. Video needs exactly one `"default": true`. `PulseFX.create`
-asks for `rvm` when `model` is omitted. Keep the wasm hash fields.
+- There is no voice gate. Do not pass `vad`.
+- There is no `addModel`. Models come from JSON only.
+- Default video model: `rvm`. Default noise suppression: `dfn3-48k`.
+- Overlay, colour correction (`harmonize`), and face model switch are on `fx.video`.
+- `fx.destroy()` does not stop the caller's camera or microphone tracks.
+- Video needs WebGPU. Audio-only does not. WebGL 2 is not the live video path.
 
-npm packages `pulsefx`, `pulsefx-core`, `pulsefx-audio`, `pulsefx-video`, `pulsefx-compositor`,
-and `fx-inference` are prepared at 1.0.0-rc.1 and left private. Publishing under the `next`
-dist-tag is future work. See RELEASE-CHECKLIST.md.
+## Docs site
 
-## Docs
-
-- Getting started, video API, audio API, prop packs, models, hosting, browsers: `site/docs/`
-- Model licences: `MODEL-LICENCES.md`
-- Publish steps: `RELEASE-CHECKLIST.md`
+- site/docs/getting-started.html
+- site/docs/video.html
+- site/docs/audio.html
+- site/docs/prop-packs.html
+- site/docs/models.html
