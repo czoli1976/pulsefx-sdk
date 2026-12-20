@@ -21,6 +21,8 @@ const state = {
   lastStats: '',
   micGen: 0,
   session: null,
+  modelChange: null,
+  recordStarting: false,
 };
 
 const captureWorklet = `
@@ -167,34 +169,6 @@ async function holdDelay(fx) {
 
 function latencySamples(fx, sampleRate) {
   return fx.audio?.latencySamples ?? Math.round((fx.getStats().audio?.latency?.totalMs ?? 40) * sampleRate / 1000);
-}
-
-function waitForModel(fx, id) {
-  const audio = fx.audio;
-  if (!audio) return Promise.reject(new Error('audio session is not running'));
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      cleanup();
-      reject(new Error(`model ${id} did not become active`));
-    }, 20000);
-    const onModel = event => {
-      if (event.detail?.id === id) {
-        cleanup();
-        resolve(event.detail);
-      }
-    };
-    const onError = event => {
-      cleanup();
-      reject(new Error(event.detail?.message || `model ${id} failed to load`));
-    };
-    function cleanup() {
-      clearTimeout(timer);
-      audio.removeEventListener('modelchange', onModel);
-      audio.removeEventListener('error', onError);
-    }
-    audio.addEventListener('modelchange', onModel);
-    audio.addEventListener('error', onError);
-  });
 }
 
 function renderStats() {
@@ -418,6 +392,7 @@ async function startMic() {
     await stopMic();
     const ctx = await audioContext();
     await ensureCapture(ctx);
+    if (gen !== state.micGen || state.mode !== 'mic') return;
     stream = await navigator.mediaDevices.getUserMedia({
       audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1},
       video: false,
@@ -459,6 +434,7 @@ async function startMic() {
     setStatus(`microphone live\nmodel ${state.mic.fx.getStats().audio?.model?.id || selectedModel()}\nvideo null`);
   } catch (error) {
     await releaseMicStartup(stream, fx);
+    if (gen !== state.micGen || state.mode !== 'mic') return;
     await stopMic();
     setStatus(error.message || String(error), true);
   } finally {
@@ -482,23 +458,35 @@ async function stopMic() {
 }
 
 async function startRecord() {
-  if (!state.mic || state.recorder) return;
+  if (!state.mic || state.recorder || state.recordStarting) return;
+  const mic = state.mic;
   const ctx = state.ctx;
+  state.recordStarting = true;
+  $('micRecord').disabled = true;
   $('model').disabled = true;
   try {
-    await holdDelay(state.mic.fx);
+    if (state.modelChange) await state.modelChange;
+    if (state.mic !== mic) return;
+    await holdDelay(mic.fx);
+    if (state.mic !== mic) return;
     state.recorder = {
-      original: captureTrack(ctx, state.mic.stream.getAudioTracks()[0]),
-      cleaned: captureTrack(ctx, state.mic.fx.stream.getAudioTracks()[0]),
-      latency: latencySamples(state.mic.fx, ctx.sampleRate),
+      original: captureTrack(ctx, mic.stream.getAudioTracks()[0]),
+      cleaned: captureTrack(ctx, mic.fx.stream.getAudioTracks()[0]),
+      latency: latencySamples(mic.fx, ctx.sampleRate),
       stopping: false,
       finalizing: null,
     };
+    $('micRecord').disabled = false;
     $('micRecord').textContent = 'Stop recording';
     setStatus('recording microphone…');
   } catch (error) {
-    $('model').disabled = state.busy || !!state.recorder;
-    setStatus(error.message || String(error), true);
+    if (state.mic === mic) setStatus(error.message || String(error), true);
+  } finally {
+    state.recordStarting = false;
+    if (!state.recorder) {
+      $('micRecord').disabled = !state.mic;
+      $('model').disabled = state.busy || !state.mic;
+    }
   }
 }
 
@@ -553,23 +541,31 @@ $('playClean').addEventListener('click', () => { if (state.cleaned) playPcm(stat
 $('stopPlay').addEventListener('click', stopPlayback);
 $('model').addEventListener('change', async () => {
   if (!state.mic) return;
-  if (state.recorder) {
+  if (state.recorder || state.recordStarting) {
     $('model').value = state.mic.fx.getStats().audio?.model?.id || selectedModel();
     setStatus('finish the recording before changing the model', true);
     return;
   }
+  const mic = state.mic;
   const id = selectedModel();
-  try {
-    const confirmed = waitForModel(state.mic.fx, id);
-    await state.mic.fx.setAudio({model: id});
-    await confirmed;
-    await holdDelay(state.mic.fx);
-    setScopeDelay(state.mic.fx);
+  const pending = (async () => {
+    await mic.fx.setAudio({model: id});
+    if (state.mic !== mic) return;
+    await holdDelay(mic.fx);
+    if (state.mic !== mic) return;
+    setScopeDelay(mic.fx);
     setStatus(`microphone live\nmodel ${id}\nvideo null`);
+  })();
+  state.modelChange = pending;
+  try {
+    await pending;
   } catch (error) {
-    const active = state.mic.fx.getStats().audio?.model?.id;
+    if (state.mic !== mic) return;
+    const active = mic.fx.getStats().audio?.model?.id;
     if (active) $('model').value = active;
     setStatus(error.message || String(error), true);
+  } finally {
+    if (state.modelChange === pending) state.modelChange = null;
   }
 });
 fillModels();
