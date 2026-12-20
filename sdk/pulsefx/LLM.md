@@ -19,7 +19,7 @@ The short index is `llms.txt`.
 
 ## Run it
 
-Wasm is not stored in git. The `v1.0.0-rc.1` wasm assets are not published yet, so build locally:
+Wasm is not stored in git. The `v1.0.0-rc.1` wasm assets are on the GitHub release. Fetch them with `./scripts/fetch-release-wasm.sh`, or build locally:
 
 ```sh
 ./scripts/build-wasm.sh

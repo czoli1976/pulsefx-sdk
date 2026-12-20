@@ -36,7 +36,7 @@ The three page modules are separate. `pulsefx_full.wasm` is an extra release ass
 
 The converted Tract NNEF archives are committed in `samples/playground/weights/`. A normal checkout does not download ONNX and does not convert models. `./fetch-assets.sh` regenerates those archives from the upstream ONNX sources.
 
-The sample page is `samples/playground/`. `./run.sh` serves it at http://localhost:8735/samples/playground/ . It calls `PulseFX.create`. Wasm is produced by `scripts/build-wasm.sh` or, once the public release exists, `scripts/fetch-release-wasm.sh`. The wasm bytes are not stored in git.
+The sample page is `samples/playground/`. `./run.sh` serves it at http://localhost:8735/samples/playground/ . It calls `PulseFX.create`. Wasm is produced by `scripts/build-wasm.sh` or `scripts/fetch-release-wasm.sh`. The wasm bytes are not stored in git.
 
 ## Defaults
 
@@ -82,18 +82,17 @@ From `SHA256SUMS` and `sdk/pulsefx-video/pkg/BUILD.json`.
 | `pulsefx_video_bg.wasm` | 17080346 | `aaa351c3b6c00be0e1e356952c6cda265432c892c633bf1469b6d0e3f8c1d6d1` | Tract wgpu person segmenter |
 | `pulsefx_full.wasm` | 18715682 | `a90f6d4d0c1ef76591ff49521fef7530352dccb4907bc319c7a8440918ffe57f` | Segmenter plus the audio ABI. Release asset. The page loads the three modules above |
 
-Download URL, **available once published**:
+Download URL:
 
 `https://github.com/czoli1976/pulsefx-sdk/releases/download/v1.0.0-rc.1`
 
-`scripts/fetch-release-wasm.sh` uses that URL when `PULSEFX_RELEASE_BASE` is unset. The script says the public repository may not exist yet.
+`scripts/fetch-release-wasm.sh` uses that URL when `PULSEFX_RELEASE_BASE` is unset and checks `SHA256SUMS`.
 
 ## Coming later
 
-- The voice gate. `vad` throws. It is not part of 1.0.0-rc.1.
 - WebGL 2 for the video path (`ROADMAP.md`).
 
 ## TODOs
 
 1. The sample page is not the Mission control HUD. There is no "I am a nerd" switch on this tree (`docs/getting-started.md`).
-2. The `v1.0.0-rc.1` release is published from the tag. Until that release exists, the download URL is unavailable and wasm is built locally.
+2. The `v1.0.0-rc.1` release is published from the tag. `./scripts/fetch-release-wasm.sh` downloads it and checks `SHA256SUMS`.
