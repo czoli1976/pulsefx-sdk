@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PulseFX — audio only</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <p><a href="/samples/playground/">Playground</a></p>
+    <h1>Audio only</h1>
+    <p>Clean a noisy file, or watch the microphone cleanup live. The page calls <code>PulseFX.create</code> with <code>audio: 'denoise'</code> and no video option, so it does not start WebGPU.</p>
+
+    <div class="tabs" role="tablist">
+      <button type="button" data-mode="sample" class="on">Sample files</button>
+      <button type="button" data-mode="upload">Upload</button>
+      <button type="button" data-mode="mic">Microphone</button>
+    </div>
+
+    <section id="samplePanel">
+      <label>Noisy sample
+        <select id="sample">
+          <option value="clips/noisy-speech.wav">Noisy speech</option>
+          <option value="clips/noisy-speech-heavy.wav">Noisy speech, heavier noise</option>
+          <option value="clips/noisy-speech-hum.wav">Noisy speech with hum</option>
+        </select>
+      </label>
+      <button id="processSample" type="button">Clean sample</button>
+    </section>
+
+    <section id="uploadPanel" hidden>
+      <label>Audio file <input id="file" type="file" accept="audio/*"></label>
+      <button id="processUpload" type="button" disabled>Clean upload</button>
+    </section>
+
+    <section id="micPanel" hidden>
+      <button id="micStart" type="button">Start microphone</button>
+      <button id="micRecord" type="button" disabled>Record</button>
+      <button id="micStop" type="button" disabled>Stop</button>
+      <label><input id="listen" type="checkbox"> Play cleaned microphone</label>
+    </section>
+
+    <div class=" transport" id="transport" hidden>
+      <button id="playOriginal" type="button">Play original</button>
+      <button id="playClean" type="button">Play cleaned</button>
+      <button id="stopPlay" type="button">Stop playback</button>
+      <a id="download" hidden download="pulsefx-cleaned.wav">Download cleaned WAV</a>
+    </div>
+
+    <div class="graphs">
+      <figure>
+        <figcaption>Original</figcaption>
+        <canvas id="histOriginal" width="640" height="180"></canvas>
+      </figure>
+      <figure>
+        <figcaption>Cleaned</figcaption>
+        <canvas id="histClean" width="640" height="180"></canvas>
+      </figure>
+    </div>
+    <p class="note">The graphs are frequency histograms: average energy in log-spaced bands from 50 Hz to 16 kHz. File cleanup runs in real time, then the cleaned recording is aligned to the model latency.</p>
+    <pre id="status">Choose a sample, upload a file, or start the microphone.</pre>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
