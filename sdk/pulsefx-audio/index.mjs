@@ -78,7 +78,12 @@ export async function createAudioEffects(o = {}) {
   worker.onerror = e => { emit('error', {message: e.message}); ready.rej(new Error(e.message || 'pulsefx-audio worker failed')); };
   worker.postMessage({type: 'init', port: chan.port2, wasmUrl: String(new URL(o.wasmUrl, location.href)), weightsUrl: String(new URL(o.weightsUrl, location.href)),
     manifest, model, vadEngine, vad: {...(o.vad || {})}, settings, latencyMode: o.latency || 'model'}, [chan.port2]);
-  info = await readyP;
+  try {
+    info = await readyP;
+  } catch (error) {
+    worker.terminate();
+    throw error;
+  }
 
   api = {
     audioContext: ctx, events, manifest, info,
