@@ -14,7 +14,7 @@ Nothing in this file creates a repository, tag, or release. The owner does that.
 2. The committed Tract NNEF archives in `samples/playground/weights/`. A normal checkout does not run `./fetch-assets.sh`. That script regenerates the archives from ONNX sources.
 3. `./run.sh`, then http://localhost:8735/samples/playground/ .
 
-Until the GitHub release exists, build the wasm instead of fetching it:
+The `v1.0.0-rc.1` release is published. `./scripts/fetch-release-wasm.sh` downloads it. You can also build the wasm:
 
 ```sh
 # rustc >= 1.91 (the rc.1 build used 1.100.1), wasm-opt 108, wasm-bindgen 0.2.130
