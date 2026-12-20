@@ -2,7 +2,7 @@
 
 ## 1.0.0-rc.1
 
-Release candidate. Not a stable 1.0.0 tag. The public GitHub repository is planned as `github.com/czoli1976/pulsefx-sdk`, tag `v1.0.0-rc.1`. This candidate is not published from this branch.
+Release candidate. Not a stable 1.0.0 tag. The public repository is `github.com/czoli1976/pulsefx-sdk`, tag `v1.0.0-rc.1`. The wasm release assets are published on that tag.
 
 - Browser video on Tract: person segmentation and matting (default `rvm`, fp16), background blur, colour, still image or looping video, head-locked props, and a logo overlay. `rvm-fp32` stays available. RVM refine starts off. Hold is unsupported for RVM.
 - Browser audio on Tract: noise suppression. DeepFilterNet3 (`dfn3-48k`) is the default, plus FastEnhancer Tiny and Base, GTCRN, DTLN, DPDFNet, and UL-UNAS. The voice gate is not selectable. Light models default to execution `auto`. Heavy models default to `worker`.
