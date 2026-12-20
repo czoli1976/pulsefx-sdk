@@ -19,6 +19,8 @@ const state = {
   busy: false,
   statsTimer: null,
   lastStats: '',
+  micGen: 0,
+  session: null,
 };
 
 const captureWorklet = `
@@ -57,12 +59,17 @@ function setBusy(on) {
   $('processUpload').disabled = on || !state.upload;
   $('file').disabled = on;
   $('sample').disabled = on;
+  $('micStart').disabled = on;
+  $('model').disabled = on || !!state.recorder;
 }
 
 async function setMode(mode) {
-  if (mode !== 'mic' && state.mic) {
-    await stopMic();
-    setStatus('microphone stopped');
+  if (mode !== 'mic') {
+    state.micGen++;
+    if (state.mic || state.session === 'mic') {
+      await stopMic();
+      setStatus('microphone stopped');
+    }
   }
   state.mode = mode;
   for (const button of document.querySelectorAll('.tabs button')) {
@@ -122,6 +129,11 @@ function stopScope() {
   state.scope?.detach();
 }
 
+function setScopeDelay(fx) {
+  const delay = latencySamples(fx, state.ctx.sampleRate) / state.ctx.sampleRate;
+  if (state.scope?.delay) state.scope.delay.delayTime.setTargetAtTime(delay, state.ctx.currentTime, 0.05);
+}
+
 function fmt(value, digits = 1) {
   return Number.isFinite(value) ? value.toFixed(digits) : '—';
 }
@@ -135,12 +147,54 @@ function activeFx() {
   return state.mic?.fx || state.fx;
 }
 
-function holdDelay(fx) {
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function holdDelay(fx) {
+  fx?.audio?.setExecution?.('worker');
   fx?.audio?.setAdaptiveBuffer?.(false);
+  const started = performance.now();
+  while (performance.now() - started < 1500) {
+    if (fx.getStats().audio?.execution?.effective === 'worker') break;
+    await sleep(40);
+  }
+  if (fx.getStats().audio?.execution?.effective !== 'worker') {
+    throw new Error('audio execution did not stay on the worker');
+  }
+  await sleep(200);
 }
 
 function latencySamples(fx, sampleRate) {
   return fx.audio?.latencySamples ?? Math.round((fx.getStats().audio?.latency?.totalMs ?? 40) * sampleRate / 1000);
+}
+
+function waitForModel(fx, id) {
+  const audio = fx.audio;
+  if (!audio) return Promise.reject(new Error('audio session is not running'));
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error(`model ${id} did not become active`));
+    }, 20000);
+    const onModel = event => {
+      if (event.detail?.id === id) {
+        cleanup();
+        resolve(event.detail);
+      }
+    };
+    const onError = event => {
+      cleanup();
+      reject(new Error(event.detail?.message || `model ${id} failed to load`));
+    };
+    function cleanup() {
+      clearTimeout(timer);
+      audio.removeEventListener('modelchange', onModel);
+      audio.removeEventListener('error', onError);
+    }
+    audio.addEventListener('modelchange', onModel);
+    audio.addEventListener('error', onError);
+  });
 }
 
 function renderStats() {
@@ -158,7 +212,7 @@ function renderStats() {
   const load = model.frameMs && hop ? 100 * model.frameMs.median / hop : null;
   const heap = performance.memory?.usedJSHeapSize;
   const lines = [
-    `model   ${stats.audioModel ?? model.id ?? '—'} · ${model.rate ? model.rate / 1000 + ' kHz' : '—'} · hop ${fmt(hop)} ms · ${audio.execution?.effective ?? '—'}`,
+    `model   ${model.id ?? stats.audioModel ?? '—'} · ${model.rate ? model.rate / 1000 + ' kHz' : '—'} · hop ${fmt(hop)} ms · ${audio.execution?.effective ?? '—'}`,
     `clock   ${fmt(state.ctx?.currentTime, 2)} s`,
     `latency ${fmt(latency.totalMs)} ms  (model ${fmt(latency.algorithmicMs)} + buffer ${fmt(latency.bufferMs)}${latency.buffer?.adaptive ? ', adaptive' : ', fixed'})`,
     `cpu     frame ${trio(model.frameMs)} ms · tract ${trio(model.inferenceMs)} ms · ${fmt(load)}% of hop`,
@@ -220,6 +274,9 @@ function captureTrack(ctx, track) {
   node.connect(mute);
   mute.connect(ctx.destination);
   return {
+    samples() {
+      return chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    },
     stop() {
       node.port.onmessage = null;
       source.disconnect(); node.disconnect(); mute.disconnect();
@@ -230,6 +287,12 @@ function captureTrack(ctx, track) {
       return pcm;
     },
   };
+}
+
+async function waitForSamples(capture, need, timeoutMs) {
+  const started = performance.now();
+  while (capture.samples() < need && performance.now() - started < timeoutMs) await sleep(20);
+  await sleep(30);
 }
 
 function stopPlayback() {
@@ -273,10 +336,11 @@ async function cleanBuffer(buffer) {
   let capture = null;
   let cleanedNode = null;
   let pull = null;
+  state.session = 'file';
   try {
     fx = await PulseFX.create(dest.stream, {audio: {model: selectedModel()}, audioContext: ctx});
     if (fx.video) throw new Error('audio-only create started a video session');
-    holdDelay(fx);
+    await holdDelay(fx);
     startStats(fx);
     capture = captureTrack(ctx, fx.stream.getAudioTracks()[0]);
     const latency = latencySamples(fx, buffer.sampleRate);
@@ -288,9 +352,9 @@ async function cleanBuffer(buffer) {
     startScope(ctx, source, cleanedNode, latency / buffer.sampleRate);
     const ended = new Promise(resolve => { source.onended = resolve; });
     source.start();
-    setStatus(`Cleaning ${ (pcm.length / buffer.sampleRate).toFixed(1) } s with ${fx.getStats().audioModel}…`);
+    setStatus(`Cleaning ${ (pcm.length / buffer.sampleRate).toFixed(1) } s with ${fx.getStats().audio?.model?.id || selectedModel()}…`);
     await ended;
-    await new Promise(resolve => setTimeout(resolve, Math.ceil(latency / buffer.sampleRate * 1000) + 250));
+    await waitForSamples(capture, latency + pcm.length, Math.ceil(latency / buffer.sampleRate * 1000) + 1000);
     const recorded = capture.stop();
     capture = null;
     stopScope();
@@ -298,7 +362,7 @@ async function cleanBuffer(buffer) {
     pull.disconnect();
     cleanedNode = null;
     pull = null;
-    const model = fx.getStats().audioModel;
+    const model = fx.getStats().audio?.model?.id || selectedModel();
     renderStats();
     stopStats();
     await fx.destroy();
@@ -309,13 +373,16 @@ async function cleanBuffer(buffer) {
     return {original: pcm, cleaned, sampleRate: buffer.sampleRate, model, latencyMs: latency / buffer.sampleRate * 1000};
   } finally {
     try { capture?.stop(); } catch {}
-    stopScope();
+    if (state.session === 'file') {
+      stopScope();
+      stopStats();
+      state.session = null;
+    }
     try { cleanedNode?.disconnect(); } catch {}
     try { pull?.disconnect(); } catch {}
     if (fx) {
       try { await fx.destroy(); } catch {}
     }
-    stopStats();
   }
 }
 
@@ -336,8 +403,15 @@ async function runProcess(load) {
   }
 }
 
+async function releaseMicStartup(stream, fx) {
+  stream?.getTracks().forEach(track => track.stop());
+  try { await fx?.destroy(); } catch {}
+}
+
 async function startMic() {
+  if (state.busy) return;
   $('micStart').disabled = true;
+  const gen = ++state.micGen;
   let stream = null;
   let fx = null;
   try {
@@ -348,9 +422,21 @@ async function startMic() {
       audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1},
       video: false,
     });
+    if (gen !== state.micGen || state.mode !== 'mic') {
+      await releaseMicStartup(stream, null);
+      return;
+    }
     fx = await PulseFX.create(stream, {audio: {model: selectedModel()}, audioContext: ctx});
     if (fx.video) throw new Error('audio-only create started a video session');
-    holdDelay(fx);
+    if (gen !== state.micGen || state.mode !== 'mic') {
+      await releaseMicStartup(stream, fx);
+      return;
+    }
+    await holdDelay(fx);
+    if (gen !== state.micGen || state.mode !== 'mic') {
+      await releaseMicStartup(stream, fx);
+      return;
+    }
     const input = ctx.createMediaStreamSource(stream);
     const output = ctx.createMediaStreamSource(fx.stream);
     const listen = ctx.createGain();
@@ -364,19 +450,19 @@ async function startMic() {
     const latency = latencySamples(fx, ctx.sampleRate);
     startScope(ctx, input, output, latency / ctx.sampleRate);
     state.mic = {stream, fx, input, output, listen, pull};
+    state.session = 'mic';
     stream = null;
     fx = null;
     startStats(state.mic.fx);
     $('micRecord').disabled = false;
     $('micStop').disabled = false;
-    setStatus(`microphone live\nmodel ${state.mic.fx.getStats().audioModel}\nvideo null`);
+    setStatus(`microphone live\nmodel ${state.mic.fx.getStats().audio?.model?.id || selectedModel()}\nvideo null`);
   } catch (error) {
-    stream?.getTracks().forEach(track => track.stop());
-    try { await fx?.destroy(); } catch {}
+    await releaseMicStartup(stream, fx);
     await stopMic();
     setStatus(error.message || String(error), true);
   } finally {
-    $('micStart').disabled = false;
+    $('micStart').disabled = state.busy;
   }
 }
 
@@ -384,47 +470,60 @@ async function stopMic() {
   if (state.recorder) await stopRecord();
   if (!state.mic) return;
   stopScope();
+  stopStats();
   state.mic.stream.getTracks().forEach(track => track.stop());
   await state.mic.fx.destroy();
   state.mic = null;
-  stopStats();
+  if (state.session === 'mic') state.session = null;
   $('micRecord').disabled = true;
   $('micStop').disabled = true;
   $('micRecord').textContent = 'Record';
+  $('model').disabled = state.busy;
 }
 
 async function startRecord() {
   if (!state.mic || state.recorder) return;
   const ctx = state.ctx;
-  holdDelay(state.mic.fx);
-  state.recorder = {
-    original: captureTrack(ctx, state.mic.stream.getAudioTracks()[0]),
-    cleaned: captureTrack(ctx, state.mic.fx.stream.getAudioTracks()[0]),
-    latency: latencySamples(state.mic.fx, ctx.sampleRate),
-    stopping: false,
-  };
-  $('micRecord').textContent = 'Stop recording';
-  setStatus('recording microphone…');
+  $('model').disabled = true;
+  try {
+    await holdDelay(state.mic.fx);
+    state.recorder = {
+      original: captureTrack(ctx, state.mic.stream.getAudioTracks()[0]),
+      cleaned: captureTrack(ctx, state.mic.fx.stream.getAudioTracks()[0]),
+      latency: latencySamples(state.mic.fx, ctx.sampleRate),
+      stopping: false,
+      finalizing: null,
+    };
+    $('micRecord').textContent = 'Stop recording';
+    setStatus('recording microphone…');
+  } catch (error) {
+    $('model').disabled = state.busy || !!state.recorder;
+    setStatus(error.message || String(error), true);
+  }
 }
 
 async function stopRecord() {
-  if (!state.recorder || state.recorder.stopping) return;
+  if (!state.recorder) return;
+  if (state.recorder.finalizing) return state.recorder.finalizing;
   const recorder = state.recorder;
   recorder.stopping = true;
-  $('micRecord').disabled = true;
-  const original = recorder.original.stop();
-  const latency = recorder.latency;
-  const waitMs = Math.ceil(latency / state.ctx.sampleRate * 1000) + 40;
-  await new Promise(resolve => setTimeout(resolve, waitMs));
-  const cleaned = recorder.cleaned.stop();
-  state.recorder = null;
-  $('micRecord').textContent = 'Record';
-  $('micRecord').disabled = !state.mic;
-  const start = Math.min(cleaned.length, Math.max(0, latency));
-  const aligned = cleaned.slice(start, start + original.length);
-  const length = Math.min(original.length, aligned.length);
-  showResult(original.slice(0, length), aligned.slice(0, length), state.ctx.sampleRate);
-  setStatus(`recorded ${ (length / state.ctx.sampleRate).toFixed(1) } s`);
+  recorder.finalizing = (async () => {
+    $('micRecord').disabled = true;
+    const original = recorder.original.stop();
+    const latency = recorder.latency;
+    await waitForSamples(recorder.cleaned, original.length + latency, Math.ceil(latency / state.ctx.sampleRate * 1000) + 1000);
+    const cleaned = recorder.cleaned.stop();
+    state.recorder = null;
+    $('micRecord').textContent = 'Record';
+    $('micRecord').disabled = !state.mic;
+    $('model').disabled = state.busy;
+    const start = Math.min(cleaned.length, Math.max(0, latency));
+    const aligned = cleaned.slice(start, start + original.length);
+    const length = Math.min(original.length, aligned.length);
+    showResult(original.slice(0, length), aligned.slice(0, length), state.ctx.sampleRate);
+    setStatus(`recorded ${ (length / state.ctx.sampleRate).toFixed(1) } s`);
+  })();
+  return recorder.finalizing;
 }
 
 for (const button of document.querySelectorAll('[data-mode]')) {
@@ -446,7 +545,7 @@ $('processUpload').addEventListener('click', () => {
   return runProcess(async () => ({bytes: await file.arrayBuffer(), label: file.name}));
 });
 $('micStart').addEventListener('click', startMic);
-$('micStop').addEventListener('click', async () => { await stopMic(); setStatus('microphone stopped'); });
+$('micStop').addEventListener('click', async () => { state.micGen++; await stopMic(); setStatus('microphone stopped'); });
 $('micRecord').addEventListener('click', () => { if (state.recorder) stopRecord(); else startRecord(); });
 $('listen').addEventListener('change', () => { if (state.mic) state.mic.listen.gain.value = $('listen').checked ? 1 : 0; });
 $('playOriginal').addEventListener('click', () => { if (state.original) playPcm(state.original, state.ctx.sampleRate); });
@@ -454,11 +553,22 @@ $('playClean').addEventListener('click', () => { if (state.cleaned) playPcm(stat
 $('stopPlay').addEventListener('click', stopPlayback);
 $('model').addEventListener('change', async () => {
   if (!state.mic) return;
+  if (state.recorder) {
+    $('model').value = state.mic.fx.getStats().audio?.model?.id || selectedModel();
+    setStatus('finish the recording before changing the model', true);
+    return;
+  }
+  const id = selectedModel();
   try {
-    await state.mic.fx.setAudio({model: selectedModel()});
-    holdDelay(state.mic.fx);
-    setStatus(`microphone live\nmodel ${state.mic.fx.getStats().audioModel}\nvideo null`);
+    const confirmed = waitForModel(state.mic.fx, id);
+    await state.mic.fx.setAudio({model: id});
+    await confirmed;
+    await holdDelay(state.mic.fx);
+    setScopeDelay(state.mic.fx);
+    setStatus(`microphone live\nmodel ${id}\nvideo null`);
   } catch (error) {
+    const active = state.mic.fx.getStats().audio?.model?.id;
+    if (active) $('model').value = active;
     setStatus(error.message || String(error), true);
   }
 });
