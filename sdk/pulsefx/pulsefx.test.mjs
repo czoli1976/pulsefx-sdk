@@ -82,6 +82,10 @@ test('passthrough does not require WebGPU; a video effect does', async () => {
   await fx.destroy();
   await assert.rejects(create(stream, {background: 'blur'}), /WebGPU/);
   assert.ok(support());
+  const idle = await create(stream, {});
+  await assert.rejects(idle.setAudioModel('dfn3-48k'), /running audio session/);
+  await assert.rejects(idle.replaceAudioInput({kind: 'audio'}), /running audio session/);
+  await idle.destroy();
 });
 
 test('PulseFX exports catalogue, overlay and audio helpers the playground needs', () => {

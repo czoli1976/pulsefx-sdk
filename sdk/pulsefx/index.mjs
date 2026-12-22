@@ -175,7 +175,7 @@ export async function create(stream, options = {}) {
   }
   const plan = resolvePlan(options);
   const inputVideo = stream.getVideoTracks()[0] ?? null;
-  const inputAudio = stream.getAudioTracks()[0] ?? null;
+  let inputAudio = stream.getAudioTracks()[0] ?? null;
   if (plan.video && !inputVideo) throw new Error('background and props need a video track');
   if (plan.audio.enabled && !inputAudio) throw new Error('audio denoise needs an audio track');
   if (plan.video) {
@@ -314,9 +314,11 @@ export async function create(stream, options = {}) {
     async setAudioModel(id) {
       if (!audioFx) throw new Error('setAudioModel needs a running audio session');
       const next = id || null;
+      if (next) audioFx.setEnabled(true);
       await audioFx.setModel(next);
       plan.audio = next ? {enabled: true, model: next} : {enabled: false, model: null};
       if (!next && inputAudio) audioTrack = replaceTrack(out, audioTrack, inputAudio);
+      else if (next && audioFx._track) audioTrack = replaceTrack(out, audioTrack, audioFx._track);
     },
     async setProp(next) {
       const prop = resolveProp(next);
@@ -420,6 +422,7 @@ export async function create(stream, options = {}) {
     async replaceAudioInput(track) {
       if (!audioFx) throw new Error('replaceAudioInput needs a running audio session');
       const processed = await audioFx.replaceInput(track);
+      inputAudio = track;
       audioTrack = replaceTrack(out, audioTrack, processed);
       return processed;
     },

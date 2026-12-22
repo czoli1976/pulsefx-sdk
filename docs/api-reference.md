@@ -175,7 +175,7 @@ Built-in ids are the keys of `BUILTIN_PROPS` in `sdk/pulsefx-compositor/props.mj
 
 `stream` is the `MediaStream` to preview or publish. `ready` resolves on the first masked composite, or rejects if the segmenter fails to start. The output track keeps the camera in that failure, and `status` becomes `'error'`.
 
-`status` is `'passthrough'` from session start until that first composite, then `'ready'`. During `'passthrough'`, `stream` shows the live camera unprocessed. It is `null` when no video session exists. The handle has no event target.
+`status` is `'passthrough'` from session start until that first composite, then `'ready'`. During `'passthrough'`, `stream` shows the live camera unprocessed. It is `null` when no video session exists. `addEventListener` and `removeEventListener` receive audio events after denoise has started.
 
 The handle is the public control surface. Overlay, props, colour correction, face model, and audio controls are methods on that handle: `setOverlay`, `clearOverlay`, `setPassEnabled`, `setHarmonize`, `setHold`, `setOptions`, `setFaceModel`, `setFaceDebug`, `warmProps`, `followAudioLevel`, `setAudioExecution`, `setAudioModelParams`, `setAudioControl`, `setAudioAdaptiveBuffer`, `setAudioBypass`, `setAudioAttenuation`, `setAudioExtraDelayMs`, `setAudioModel`, and `replaceAudioInput`. `setHarmonize(true)` turns colour correction on for a colour or image background. `fx.video` and `fx.audio` remain the live session objects for callers that already hold them.
 

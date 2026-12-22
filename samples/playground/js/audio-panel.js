@@ -527,7 +527,15 @@ async function init() {
   $('fxaStart').onclick = () => (S.running ? stop() : start());
   $('fxaAB').onclick = () => setAB(S.ab === 'A' ? 'B' : 'A');
   document.addEventListener('keydown', e => { if (e.key === 'b' && S.session?.audioInfo && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) setAB(S.ab === 'A' ? 'B' : 'A'); });
-  $('fxaNs').onchange = e => { S.session?.setAudio(e.target.checked ? {model: $('fxaModel').value || 'dfn3-48k'} : false); modelInfo(); };
+  $('fxaNs').onchange = e => {
+    if (e.target.checked) {
+      if (!$('fxaModel').value) $('fxaModel').value = 'dfn3-48k';
+      applyModelPick($('fxaModel').value);
+      return;
+    }
+    S.session?.setAudio(false);
+    modelInfo();
+  };
   $('fxaModel').onchange = e => applyModelPick(e.target.value);
   $('fxaClip').onchange = async () => { sampleInfo(); if (S.running) { await stop(); await start(); } };
   $('fxaLim').oninput = e => { const v = +e.target.value; $('fxaLimVal').textContent = v >= 100 ? 'none' : v + ' dB'; S.session?.setAudioAttenuation(v); };
