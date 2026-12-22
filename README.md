@@ -136,7 +136,7 @@ PulseFX is built on [Sonos Tract](https://github.com/sonos/tract), the Rust neur
 ./run.sh
 ```
 
-Open [http://localhost:8735/samples/playground/](http://localhost:8735/samples/playground/) in Chrome or Edge with WebGPU.
+Open [http://localhost:8735/samples/playground/](http://localhost:8735/samples/playground/) in a browser with WebGPU. On this Mac, Chrome, Firefox, and Safari ran that page.
 
 <p align="center">
   <img src="docs/media/playground.jpg" alt="PulseFX playground running RVM on Tract, with a party hat on the sample clip" width="100%">
@@ -162,4 +162,4 @@ SDK code is Apache-2.0 ([`LICENSE`](LICENSE)). Third-party notices: [`NOTICE`](N
 
 ## Browsers
 
-Chrome and Edge with WebGPU are the video path for this candidate. Firefox and Safari results are recorded in [`sdk/COMPATIBILITY.md`](sdk/COMPATIBILITY.md). WebGL 2 is not a live video path.
+Video needs WebGPU, including in workers. On this Mac, Chrome, Firefox, and Safari ran the playground. The recorded results are in [`sdk/COMPATIBILITY.md`](sdk/COMPATIBILITY.md). Edge was not re-run in the 22 Dec 2026 walk. WebGL 2 is not a live video path.

@@ -12,12 +12,12 @@ PulseFX is a bench for what [Sonos Tract](https://github.com/sonos/tract) can ru
 - Python 3 from the standard library, for `./run.sh`.
 - Node.js 22 or newer, for `./test.sh`.
 - A Rust toolchain only if you rebuild wasm with `scripts/build-wasm.sh`.
-- Chrome or Edge with WebGPU, including in workers, for any video effect. WebGL 2 is not a video path in this candidate.
+- A browser with WebGPU, including in workers, for any video effect. WebGL 2 is not a video path in this candidate. On this Mac, Chrome, Firefox, and Safari ran the playground.
 - Camera and microphone permission. Capture needs localhost or HTTPS.
 
 `PulseFX.support()` returns `''` when video can start, or one sentence when it cannot. Audio denoise does not need WebGPU.
 
-Video needs WebGPU in Chrome or Edge. Browser requirements are listed in [Browser](api-reference.md#browser).
+Video needs WebGPU. Browser requirements and the Mac records are listed in [Browser](api-reference.md#browser).
 
 ## Models
 

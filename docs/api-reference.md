@@ -287,7 +287,7 @@ Audio ns ids: `fastenhancer-t-48k`, `fastenhancer-b-48k`, `gtcrn-16k`, `dtln-16k
 
 A video effect throws that string. Audio-only and passthrough calls do not. WebGL 2 is not a video path for `PulseFX.create`.
 
-Use Chrome or Edge with WebGPU for video. Firefox and Safari need WebGPU in workers, `requestVideoFrameCallback`, and OffscreenCanvas.
+Video needs WebGPU in workers, `requestVideoFrameCallback`, and OffscreenCanvas. On this Mac, Chrome, Firefox, and Safari ran the playground. The records are in [`sdk/COMPATIBILITY.md`](../sdk/COMPATIBILITY.md).
 
 ## Coming later
 
