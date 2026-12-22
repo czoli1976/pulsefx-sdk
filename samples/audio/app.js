@@ -171,43 +171,6 @@ function latencySamples(fx, sampleRate) {
   return fx.audio?.latencySamples ?? Math.round((fx.getStats().audio?.latency?.totalMs ?? 40) * sampleRate / 1000);
 }
 
-function activeModelId(fx) {
-  return fx.audio?.info?.model || fx.getStats().audio?.model?.id || null;
-}
-
-function waitForModel(fx, id) {
-  if (activeModelId(fx) === id) return Promise.resolve();
-  const audio = fx.audio;
-  if (!audio) return Promise.reject(new Error('audio session is not running'));
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      cleanup();
-      reject(new Error(`model ${id} did not become active`));
-    }, 20000);
-    const onModel = event => {
-      if (event.detail?.id === id || activeModelId(fx) === id) {
-        cleanup();
-        resolve();
-      }
-    };
-    const onError = event => {
-      cleanup();
-      reject(new Error(event.detail?.message || `model ${id} failed to load`));
-    };
-    function cleanup() {
-      clearTimeout(timer);
-      audio.removeEventListener('modelchange', onModel);
-      audio.removeEventListener('error', onError);
-    }
-    audio.addEventListener('modelchange', onModel);
-    audio.addEventListener('error', onError);
-    if (activeModelId(fx) === id) {
-      cleanup();
-      resolve();
-    }
-  });
-}
-
 function renderStats() {
   const fx = activeFx();
   if (!fx) {
@@ -586,9 +549,7 @@ $('model').addEventListener('change', async () => {
   const mic = state.mic;
   const id = selectedModel();
   const pending = (async () => {
-    const confirmed = waitForModel(mic.fx, id);
     await mic.fx.setAudio({model: id});
-    await confirmed;
     if (state.mic !== mic) return;
     await holdDelay(mic.fx);
     if (state.mic !== mic) return;
