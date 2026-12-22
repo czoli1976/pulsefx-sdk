@@ -99,6 +99,34 @@ Safari 27.3 opened the playground. The tab title was `PulseFX — Playground`. T
 
 After the walk, the page was reopened at `?autostart=0` so the camera stopped.
 
+## Mac run, 22 Dec 2026
+
+Same Mac, same Tract v0.23.12 wasm, `main` at `4eb793e`. These walks used the playground on `PulseFX.create` and the MacBook Air Camera. Wasm hashes matched `SHA256SUMS`.
+
+### Chrome
+
+Headed Chrome 159.0.8154.113, `--enable-unsafe-webgpu`. The adapter was Apple Metal 3, and `shader-f16` was present. `navigator.gpu` was true.
+
+- Video: Start reached `ready` on `rvm`. Capture negotiated 1280 × 720 at 30 fps. The ready sample had `sent` 11 and `outputFrames` 13. One live frame budget read 19.5 / 32.8 ms. A later live sample showed FPS 30.0, mask 22.6 ms, and composite 1.1 ms.
+- Audio: DeepFilterNet3 ran `active dfn3-48k` at 48 kHz with a 10 ms hop, on the worker. Frame time was 0.97 / 1.39 / 10.42 ms. After Stop, the controls read Start audio and Start camera.
+
+### Firefox
+
+Firefox 162.0.1 from `~/Applications/Firefox.app`, headed WebDriver, real camera. `navigator.gpu` was true, and the adapter reported `shader-f16`.
+
+- Video: Start reached `ready` on `rvm`. Capture negotiated 1280 × 720 at 30 fps. The ready sample had `sent` 14 and `outputFrames` 15. One live sample showed FPS 32.9, mask 25.9 ms, composite 3.2 ms, and a frame budget of 29.1 / 33.3 ms.
+- Audio: DeepFilterNet3 ran `active dfn3-48k` at 48 kHz with a 10 ms hop, on the worker. Frame time was 1.14 / 2.70 / 2.70 ms. After Stop, audio and camera were idle.
+
+### Safari
+
+Safari 27.3 opened the playground. The tab title was `PulseFX — Playground`. The page showed Tract v0.23.12 and the `GPU WebGPU` badge.
+
+- Video: `samples/playground/` autostarted the MacBook Air Camera. The page reached LIVE on RVM MobileNetV3 fp16. Capture negotiated 1280 × 720 at 30 fps. One live sample showed FPS 30.2, frame 4.0 ms, mask 23.5 ms, `sent` 223, `outputs` 224, and 208 tract-wgpu ops. `f16` was false.
+- Face: the fast 192 landmarker reported `face tracked`. The party hat and the mood cloud both drew on the tracked head.
+- Audio: Start audio ran the sample clip. DeepFilterNet3 became `active dfn3-48k`, the model line said Live, and execution was `requested worker · running in worker`. The model loaded in 135.7 ms. The header read `audio dfn3-48k` while video stayed LIVE.
+
+After the walk, the page was reopened at `?autostart=0` so the camera stopped.
+
 ## 1.0.0-rc.1 headless run
 
 Run on this Linux machine on 13 Dec 2026 with the wasm from `scripts/build-wasm.sh` (rustc 1.100.1, wasm-opt 108, wasm-bindgen 0.2.130). The page was `samples/playground/?source=sample720`. NNEF archives were not in the tree (`scripts/convert-models.sh` was not run). Repeat with `node scripts/browser-rc-check.mjs chrome` or `firefox`.

@@ -62,7 +62,7 @@ The sample page is `samples/playground/`. `./run.sh` serves it at http://localho
 
 Video requires WebGPU, `OffscreenCanvas` in a worker, and `requestVideoFrameCallback`. WebGL 2 is not a supported video path.
 
-Use Chrome or Edge with WebGPU.
+Video needs WebGPU. On this Mac, Chrome, Firefox, and Safari ran the playground. The records are in `sdk/COMPATIBILITY.md`.
 
 ## Licences
 
