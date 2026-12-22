@@ -1,11 +1,8 @@
-// PulseFX SDK test page: a thin consumer of pulsefx-video (track in / track out). Camera capture, start/stop and capture-size
+// PulseFX SDK test page: a thin consumer of the PulseFX handle (stream in / stream out). Camera capture, start/stop and capture-size
 // negotiation stay page-side. The model list, per-model defaults and supported options come only from the SDK's models API
 // (fx-inference/models.json); this file names no model and has no model rules.
 // Keep ?stamp= in sync with index.html ?v= — Safari iOS caches module graphs aggressively.
-import {PulseFX} from '/pulsefx/index.mjs?stamp=20261203-main3';
-import {videoEffectsSupport, listModels, CAPTURES, createLogger, setLogLevel, getLogLevel, addLogSink, LOG_LEVELS, buildInfo, versionLine, OVERLAY_DEFAULTS, OVERLAY_ANCHORS, PROP_PRESETS, PROP_ANCHOR_LANDMARKS, CLOWN_PARTS, ANGINE_SETS, loadPropPack} from '/pulsefx-video/index.mjs?stamp=20261203-main3';
-import {FrameRate} from '/pulsefx-core/frame-rate.mjs?stamp=20261203-main3';
-import {inspectorView} from '/pulsefx-core/inspector.mjs?stamp=20261203-main3';
+import {PulseFX, createLogger, setLogLevel, getLogLevel, addLogSink, LOG_LEVELS, FrameRate, inspectorView, listModels, CAPTURES, buildInfo, versionLine, OVERLAY_DEFAULTS, OVERLAY_ANCHORS, PROP_PRESETS, PROP_ANCHOR_LANDMARKS, CLOWN_PARTS, ANGINE_SETS, loadPropPack} from '/pulsefx/index.mjs?stamp=20261222-surface';
 import {setModelState} from './model-state.js';
 import {pageLink, exposeTestHooks} from './page-bridge.mjs';
 
@@ -69,7 +66,7 @@ setLevel(getLogLevel());
 
 buildInfo().then(b => { $('ver').textContent = versionLine(b).replace(/^PulseFX SDK /, ''); log.info(versionLine(b)); W.__fx.build = b; });
 log.info(`crossOriginIsolated=${self.crossOriginIsolated}`);
-const unsupported = videoEffectsSupport();
+const unsupported = PulseFX.support();
 if (unsupported) log.error(unsupported);
 
 const cam = $('cam');
@@ -85,7 +82,7 @@ const f16Probe = navigator.gpu?.requestAdapter().then(a => { shaderF16 = a ? a.f
 let catalogue = null;
 const entryOf = id => catalogue?.models.find(m => m.id === id);
 function showModels(w, h) {
-  catalogue = fx ? fx.models() : listModels({width: w, height: h, shaderF16});
+  catalogue = fx?.models() || listModels({width: w, height: h, shaderF16});
   const fits = catalogue.models.filter(m => m.fits);
   const previous = $('model').value || params.get('model');
   $('model').replaceChildren(...fits.map(m => {
@@ -186,17 +183,17 @@ modelState('idle');
 async function switchModel(id) {
   const name = entryOf(id)?.name ?? id;
   $('model').classList.add('switching');
-  log.info(`switching model → ${name} (fx.setModel; ${fx.info.modelName} keeps running, output track unchanged)…`);
+  log.info(`switching model → ${name} (session.setModel; the current model keeps running, output track unchanged)…`);
   try {
-    const info = await fx.setModel(id);
-    if (fx.modelId !== info.modelId) return;
+    await session.setModel(id);
+    if (session.getStats().model !== id) return;
     maskCount = 0; outputs = 0; latencies.length = 0; compositeMs.length = 0; outputTimes = []; outRate.samples = []; gpuIntervals = [];
-    W.__fx.fx = {...W.__fx.fx, model: fx.modelId, ops: info.ops, f16: info.f16, shared: info.sharedDevice};
+    W.__fx.fx = {...W.__fx.fx, model: session.getStats().model};
   } catch (error) {
     if (error.name === 'AbortError') return;   // a newer pick superseded this one
-    if (fx) { $('model').value = fx.modelId; showModelOptions(); }   // the SDK logged the warning; the old model keeps running
+    if (session) { $('model').value = session.getStats().model || $('model').value; showModelOptions(); }   // the SDK logged the warning; the old model keeps running
   } finally {
-    if (!fx?.switching) { $('model').classList.remove('switching'); showModelOptions(); }
+    if (!session?.switching) { $('model').classList.remove('switching'); showModelOptions(); }
   }
 }
 const c0 = CAPTURES.find(c => c.id === capId) || CAPTURES[3];
@@ -219,8 +216,8 @@ async function listSources(activeDeviceId) {
 const RECORDED = {clip: {src: '/public/fixtures/clip.mp4', label: 'test clip (fixed size)', name: 'test clip'}};
 let gen = 0, running = false, starting = false;
 W.__fx.running = () => running;
-W.__fx.live = () => (fx ? {track: fx.track, modelId: fx.modelId, switching: fx.switching, info: fx.info, stats: fx.getStats()} : null);   // test hook (read-only)
-pageLink.videoLive = () => (fx ? {stats: fx.getStats()} : null);
+W.__fx.live = () => (fx ? {track: fx.stream.getVideoTracks()[0], modelId: fx.modelId, switching: fx.switching, info: fx.info, stats: fx.getStats().video} : null);   // test hook (read-only)
+pageLink.videoLive = () => (fx ? {stats: fx.getStats().video} : null);
 W.__fx.fxHandle = () => fx;   // test hook
 const LOCKED = ['f16', 'shared', 'coop', 'source'];   // the model picker stays live: fx.setModel switches without a restart
 function setLoadControlsDisabled(off) {
@@ -269,10 +266,10 @@ async function applyBackground() {
   $('mediaBox').classList.toggle('hide', chip !== 'media'); $('harmRow').classList.toggle('hide', b.mode === 'blur');
   $('strengthRow').hidden = !(b.mode === 'blur' && b.blur === 'custom'); $('strengthVal').textContent = $('blurStrength').value;
   if (b.mode !== 'video') bgVideo.pause();
-  if (!fx) return;
+  if (!session) return;
   if (b.mode === 'image') {
     const bitmap = await createImageBitmap(await (await fetch(`/samples/playground/backgrounds/${b.image}.jpg`)).blob());
-    await fx.setBackground({mode: 'image', bitmap}); bitmap.close();
+    await session.setBackground({image: bitmap}); bitmap.close();
   } else if (b.mode === 'video') {
     const src = `/samples/playground/backgrounds/video/${b.file}`;
     if (!bgVideo.src.endsWith(src)) {
@@ -280,8 +277,10 @@ async function applyBackground() {
       await new Promise((res, rej) => { bgVideo.addEventListener('loadeddata', res, {once: true}); bgVideo.addEventListener('error', () => rej(new Error(`${b.file} did not load`)), {once: true}); });
     }
     await bgVideo.play();
-    await fx.setBackground({mode: 'video', video: bgVideo});
-  } else await fx.setBackground({mode: b.mode, blur: b.blur, strength: b.strength, colour: b.colour});
+    await session.setBackground({video: bgVideo});
+  } else if (b.mode === 'blur') await session.setBackground({blur: b.blur === 'custom' ? {strength: b.strength} : b.blur});
+  else if (b.mode === 'colour') await session.setBackground({colour: b.colour});
+  else await session.setBackground(b.mode === 'none' ? 'none' : {blur: b.blur, strength: b.strength, colour: b.colour});
   W.__fx.background = b;
 }
 const guard = p => p.catch(e => log.error(`error: ${e.message}`));
@@ -343,7 +342,7 @@ async function applyOverlay({reload = false} = {}) {
   $('ovBody').classList.toggle('disabled', !$('ovOn').checked);
   if (!fx) return;
   const on = $('ovOn').checked;
-  if (!on) { if (overlayLoaded) await fx.setEnabled('overlay', false); return; }
+  if (!on) { if (overlayLoaded) await fx.setPassEnabled('overlay', false); return; }
   const want = $('ovLogo').value;
   if (overlayLoaded !== want || reload) { await fx.setOverlay({...(await logoSource()), ...overlayOpts(), enabled: true}); overlayLoaded = want; }
   else await fx.setOverlay({...overlayOpts(), enabled: true});
@@ -422,7 +421,7 @@ async function applyProps() {
   if (!fx) { syncAudioFlame(); return; }
   if (!$('prOn').checked) {
     if (propLoaded) { await fx.clearProp(); propLoaded = null; }
-    if (!weatherOn()) await fx.setEnabled('props', false);
+    if (!weatherOn()) await fx.setPassEnabled('props', false);
     syncAudioFlame(); return;
   }
   const id = $('prPick').value;
@@ -436,8 +435,8 @@ async function applyProps() {
     propLoaded = id;
   } else if (propLoaded !== id) { await fx.clearProp(); propLoaded = null; await fx.setProp(propOpts(id)); propLoaded = id; }
   else await fx.setProp(propOpts(id));
-  await fx.setEnabled('props', true);
-  W.__fx.props = fx.props;
+  await fx.setPassEnabled('props', true);
+  W.__fx.props = fx.getStats().video?.props;
   syncAudioFlame();
 }
 // Audio flame batch: "Flame follows audio level" feeds the processed pulsefx-audio output track (pageLink.audio)
@@ -508,9 +507,9 @@ function weatherSpec() {
 async function applyWeather() {
   const spec = weatherSpec();
   $('wxDensityVal').textContent = spec.density.toFixed(2);
-  if (!fx) return;
-  await fx.setWeather(spec);
-  if (!weatherOn() && !$('prOn').checked) await fx.setEnabled('props', false);
+  if (!session) return;
+  await session.setWeather(spec);
+  if (!weatherOn() && !$('prOn').checked) await fx.setPassEnabled('props', false);
 }
 for (const id of ['wxCloud', 'wxPreview', 'wxSeason']) $(id).addEventListener('change', () => guard(applyWeather()));
 $('wxDensity').addEventListener('input', () => guard(applyWeather()));
@@ -582,7 +581,7 @@ async function start() {
       cooperative: $('coop').checked,
       canvas: out,
       logLevel: getLogLevel(),
-      face: {urls: {wasmUrl: '/pulsefx-video/pulsefx_video_face.wasm'}, landmarker: $('prModel')?.value},
+      face: {landmarker: $('prModel')?.value},
       refine: refineTouched ? $('refine').checked : undefined,
       hold: $('hold').checked,
       view: view() === 'mask' ? 'mask' : 'composited',
@@ -609,7 +608,7 @@ async function start() {
         }
       },
     });
-    fx = session.video;
+    fx = session;
     pageLink.pulse = session;
     showLivePicture();
     if (g !== gen) { session?.destroy(); session = null; fx = null; return; }
@@ -619,7 +618,7 @@ async function start() {
     if ($('prOn').checked) await applyProps().catch(() => {});
     if (weatherOn()) await applyWeather().catch(() => {});
     if ($('prDebug').checked) fx.setFaceDebug(true);
-    W.__fx.fx = {track: fx.track.readyState, size: {width: fx.info.width, height: fx.info.height}, ops: fx.info.ops, f16: fx.info.f16, shared: fx.info.sharedDevice, cooperative: fx.info.cooperative, model: fx.modelId};
+    W.__fx.fx = {track: fx.stream.getVideoTracks()[0].readyState, size: {width: fx.info.width, height: fx.info.height}, ops: fx.info.ops, f16: fx.info.f16, shared: fx.info.sharedDevice, cooperative: fx.info.cooperative, model: fx.modelId};
     cameraTimes = []; outputTimes = []; running = true;
     $('liveBadge').classList.remove('off'); $('liveBadge').textContent = 'LIVE';
     $('startStop').textContent = 'Stop camera'; $('startStop').classList.add('on'); $('startStop').disabled = false;
@@ -675,7 +674,7 @@ setInterval(() => {
   const v = inspectorView({
     cameraFps: camFps, cameraTimes, captureWidth: cam.videoWidth, captureHeight: cam.videoHeight,
     latencies, tensor: input ? (input === 'camera' ? 'camera' : `${input.width}×${input.height}`) : '', compositeMs, bytes: 0,
-    outputFps: outFps, outputTimes, sent: fx?.getStats().sent || 0, drops: fx?.getStats().drops || 0,
+    outputFps: outFps, outputTimes, sent: session?.getStats().video?.sent || 0, drops: session?.getStats().video?.drops || 0,
   });
   $('vIngest').textContent = v.ingest.value; $('dIngest').textContent = v.ingest.detail; pts('sIngest', v.ingest.points);
   $('vInf').textContent = v.inference.value; $('dInf').textContent = v.inference.detail; pts('sInf', v.inference.points);
@@ -686,7 +685,7 @@ setInterval(() => {
   const busy = running ? gpuBusy(performance.now()) : null;
   $('gpuBusyText').textContent = busy == null ? '—' : `${Math.round(busy * 100)}%`;
   $('gpuBusyBar').firstElementChild.style.width = `${((busy ?? 0) * 100).toFixed(0)}%`;
-  const s = fx?.getStats();
+  const s = session?.getStats().video;
   $('presenterLine').textContent = s ? `pulsefx-video: sent ${s.sent} · drops ${s.drops} · gpu frames ${s.gpuFrames} · masks ${maskCount} · outputs ${outputs}${s.backgroundFrames ? ` · video bg frames ${s.backgroundFrames} (skipped ${s.backgroundDrops})` : ''}` : 'pulsefx-video: —';
   $('planLine').textContent = fx ? `gpu: ${fx.info.ops} tract-wgpu ops · shared device ${fx.info.sharedDevice} · cooperative ${fx.info.cooperative} · f16 ${fx.info.f16}${s?.overlay?.enabled ? ` · overlay ${s.overlay.width}×${s.overlay.height} ${s.overlay.blend}` : ''}` : 'gpu: —';
   $('pFps').innerHTML = `<b>FPS</b>${outFps == null ? '—' : outFps.toFixed(1)}`;

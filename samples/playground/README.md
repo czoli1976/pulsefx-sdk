@@ -1,6 +1,6 @@
 # PulseFX Playground
 
-The sample page for PulseFX SDK. It captures a camera or plays a clip, runs `PulseFX.create`, and shows model state, a log, and audio meters. Video controls use `fx.video`. Audio controls use `fx.audio`.
+The sample page for PulseFX SDK. It captures a camera or plays a clip, runs `PulseFX.create`, and shows model state, a log, and audio meters. Video and audio controls use the PulseFX handle.
 
 From the repository root:
 

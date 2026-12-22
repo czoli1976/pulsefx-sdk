@@ -13,7 +13,7 @@ const logs = []; page.on('console', m => logs.push(`[${m.type()}] ${m.text()}`))
 await page.goto(`http://127.0.0.1:${port}/samples/playground/`, {waitUntil: 'networkidle2'});
 await page.waitForSelector('#fxaStart');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const stats = () => page.evaluate(() => { const S = window.__fxAudio; const a = S.fx?.getStats().audio; return a && {model: a.model, vad: {...a.vad, history: undefined, shadow: undefined}, latency: a.latency, levels: a.levels, worklet: {...a.worklet, buffer: undefined}, execution: a.execution, missingWet: a.missingWet, settings: a.settings, execInfo: document.getElementById('fxaExecInfo').textContent, statsText: document.getElementById('fxaStats').textContent}; });
+const stats = () => page.evaluate(() => { const S = window.__fxAudio; const a = S.session?.getStats().audio; return a && {model: a.model, vad: {...a.vad, history: undefined, shadow: undefined}, latency: a.latency, levels: a.levels, worklet: {...a.worklet, buffer: undefined}, execution: a.execution, missingWet: a.missingWet, settings: a.settings, execInfo: document.getElementById('fxaExecInfo').textContent, statsText: document.getElementById('fxaStats').textContent}; });
 const result = {steps: []};
 const step = async (name, ms) => { await sleep(ms); const s = await stats(); result.steps.push({name, ...s}); return s; };
 const slider = (id, v) => page.$eval('#' + id, (e, v) => { e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); }, v);
@@ -22,7 +22,7 @@ const ui = () => page.evaluate(() => ({vadCtl: [...document.querySelectorAll('#f
   modelCtl: [...document.querySelectorAll('#fxaModelCtl [data-path]')].map(r => ({path: r.dataset.path, val: r.querySelector('.fxa-val').textContent})), limDisabled: document.getElementById('fxaLim').disabled,
   picker: [...document.getElementById('fxaModel').options].map(o => ({id: o.value, disabled: o.disabled, text: o.textContent}))}));
 await page.$eval('#fxaStart', e => e.click());
-await page.waitForFunction(() => window.__fxAudio.fx && window.__fxAudio.outTrack, {timeout: 60000});
+await page.waitForFunction(() => window.__fxAudio.session && window.__fxAudio.outTrack, {timeout: 60000});
 const s0 = await step('default model, models.json execution, 10 s', 10000);
 result.ui0 = await ui();
 // DeepFilterNet3 is the default (heavy, worker). The worklet and auto checks use FastEnhancer Tiny, which stays selectable.
@@ -32,8 +32,8 @@ const sFe = await step('fastenhancer-t-48k models.json execution, 8 s', 8000);
 // --- execution: force the worklet, then force a fallback, then the worker
 await page.select('#fxaExec', 'worklet'); const sW = await step('execution worklet 8 s', 8000);
 const sW2 = await step('execution worklet +4 s', 4000);
-await page.evaluate(() => window.__fxAudio.fx.setExecutionOptions({lateFraction: 0, lateCount: 1})); const sF = await step('forced late quanta 5 s', 5000);
-await page.evaluate(() => window.__fxAudio.fx.setExecutionOptions({lateFraction: 0.75, lateCount: 3})); 
+await page.evaluate(() => window.__fxAudio.session.audio.setExecutionOptions({lateFraction: 0, lateCount: 1})); const sF = await step('forced late quanta 5 s', 5000);
+await page.evaluate(() => window.__fxAudio.session.audio.setExecutionOptions({lateFraction: 0.75, lateCount: 3}));
 await page.select('#fxaExec', 'worklet'); await page.select('#fxaExec', 'worker'); const sK = await step('execution worker 6 s', 6000);
 await page.select('#fxaExec', 'auto'); const sA = await step('execution auto 6 s', 6000);
 await page.select('#fxaExec', '');

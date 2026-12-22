@@ -20,7 +20,7 @@ Video, on the Tract wgpu person segmenter (`pulsefx_video_bg.wasm`), through the
 - Refine starts off for RVM (`features.maskRefinement` is `"off"`). `PulseFX.create` accepts `refine`. `refine: true` turns it on. Other models start with refine on.
 - Downsample ratio R is `'auto'`: `Math.min(512 / Math.max(width, height), 1)`. There is no public argument to pin R.
 - Head-locked props load `pulsefx_video_face.wasm`. The detector is BlazeFace short-range. The default landmarker is `fast` (192 px input, 468 points, `face_landmark_192.nnef.tgz`). `accurate` is the 256 px landmarker (478 points, `face_landmarks.nnef.tgz`). `PulseFX.create` accepts `face`. When `face` is omitted, a prop uses `fast`. The 256 model's 10 iris points are not painted. See [Face models](api-reference.md#face-models).
-- `PulseFX.create` accepts `motion`. When it is omitted, motion stays off. `createVideoEffects` and `fx.video.setOptions` also take it.
+- `PulseFX.create` accepts `motion`. When it is omitted, motion stays off. `createVideoEffects` and `fx.setOptions` also take it.
 - `ingest`: `'auto'` (default), `'videoframe'`, or `'canvas'`. `getStats().video.ingest` reports `{requested, effective, reason}`. `sdk/pulsefx/index.d.ts` names that object on the video stats.
 - `tractKnobs`: declared `TRACT_*` overrides. `TRACT_DISABLE_WGPU_SUBGROUPS` (default `false`) replaces `TRACT_WGPU_SUBGROUPS`, which is no longer declared.
 - After prepare, the worker calls `segmenter.compile_pipelines` on a blank canvas when that export exists, and otherwise `warm_up`. The same compile runs again after a device rebind and after a new RVM ratio. `PulseFX.create` has no warmup option.
@@ -36,7 +36,7 @@ The three page modules are separate. `pulsefx_full.wasm` is an extra release ass
 
 The converted Tract NNEF archives are committed in `samples/playground/weights/`. A normal checkout does not download ONNX and does not convert models. `./fetch-assets.sh` regenerates those archives from the upstream ONNX sources.
 
-The sample page is `samples/playground/`. `./run.sh` serves it at http://localhost:8735/samples/playground/ . It calls `PulseFX.create`. Wasm is produced by `scripts/build-wasm.sh` or `scripts/fetch-release-wasm.sh`. The wasm bytes are not stored in git.
+The sample page is `samples/playground/`. `./run.sh` serves it at http://localhost:8735/samples/playground/ . It calls `PulseFX.create` and uses the PulseFX handle for logging, stats, overlay, props, and audio controls. Wasm is produced by `scripts/build-wasm.sh` or `scripts/fetch-release-wasm.sh`. The wasm bytes are not stored in git.
 
 ## Defaults
 

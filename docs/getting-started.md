@@ -64,7 +64,7 @@ The server maps `/pulsefx/` into `sdk/pulsefx/`. A page has to be loaded from th
 
 ## Playground
 
-The page on this tree is `samples/playground/index.html`. Its title is "PulseFX — Playground". It calls `PulseFX.create`. Overlay, props, model switch, and stats go through `fx.video`. Audio controls go through `fx.audio`.
+The page on this tree is `samples/playground/index.html`. Its title is "PulseFX — Playground". It calls `PulseFX.create` and uses only the PulseFX module: logging, stats, overlay, props, model switch, and audio controls all go through that handle.
 
 **TODO:** a shell titled Mission control, with an "I am a nerd" switch, is not in this tree. The notes below are the controls that are.
 
@@ -156,7 +156,7 @@ await fx.setBackground({video: bg});
 
 `setBackground` waits until `readyState >= 2`, with a 15000 ms timeout. `setBackground('none')` and `setBackground(null)` clear the background. If no prop is active, the original camera track returns to `fx.stream`.
 
-Colour correction is `harmonize`. `PulseFX.create(stream, {background: {colour: '#1d3b34'}, harmonize: true})` starts it. After the video session is running, `fx.video.setHarmonize(true)` turns it on. It applies to a colour or image background and shifts the person's colours toward that background.
+Colour correction is `harmonize`. `PulseFX.create(stream, {background: {colour: '#1d3b34'}, harmonize: true})` starts it. After the video session is running, `fx.setHarmonize(true)` turns it on. It applies to a colour or image background and shifts the person's colours toward that background.
 
 ## Denoise, props, stats, teardown
 
@@ -178,10 +178,10 @@ await fx.setAudio({model: 'gtcrn-16k'});
 await fx.setProp('party-hat');
 ```
 
-That starts the video session if blur had not, and it loads `pulsefx_video_face.wasm`. The default face pair is BlazeFace short-range and the 192 landmarker (`fast`, 468 points). `PulseFX.create` accepts `face: {landmarker: 'accurate'}` for the 256 landmarker, and `motion: true` to move the mask with the camera. When those fields are omitted, the landmarker stays `fast` and motion stays off. `fx.video.setFaceModel` and `fx.video.setOptions({motion})` change them after start. See [Face models](api-reference.md#face-models).
+That starts the video session if blur had not, and it loads `pulsefx_video_face.wasm`. The default face pair is BlazeFace short-range and the 192 landmarker (`fast`, 468 points). `PulseFX.create` accepts `face: {landmarker: 'accurate'}` for the 256 landmarker, and `motion: true` to move the mask with the camera. When those fields are omitted, the landmarker stays `fast` and motion stays off. `fx.setFaceModel` and `fx.setOptions({motion})` change them after start. See [Face models](api-reference.md#face-models).
 
 ```js
-import {loadPropPack} from '/pulsefx-compositor/prop-pack.mjs';
+import {loadPropPack} from '/pulsefx/index.mjs';
 const pack = await loadPropPack('/public/props/packs/neon-abstract/props.json');
 await fx.setProp(pack.spec('tract-logo'));
 ```

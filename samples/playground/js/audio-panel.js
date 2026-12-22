@@ -1,18 +1,14 @@
 // pulsefx-audio test-page panel (page-side). Builds the Audio section in the side panel, the live before/after scope and
 // the Audio budget readout. Owns the source (sample clip or getUserMedia) and the monitor; pulsefx-audio gets a track in
 // and gives a track out. Self-contained: no edits to app.js; index.html only hosts #fxAudioSection and loads this file.
-import {PulseFX} from '/pulsefx/index.mjs';
-import {loadAudioManifest, listAudioModels} from '/pulsefx-audio/index.mjs';
-import {createLogger} from '/pulsefx-core/logger.mjs';
+import {PulseFX, createLogger, loadAudioManifest, listAudioModels, AV_WINDOW, avSkew, matchExtraDelay, minLatencySamples} from '/pulsefx/index.mjs';
 import {AudioScope} from './audio-scope.js';
-import {AV_WINDOW, avSkew, matchExtraDelay} from '/pulsefx-core/av-sync.mjs';
-import {minLatencySamples} from '/pulsefx-audio/pipeline.mjs';
 import {setModelState} from './model-state.js';
 import {pageLink, exposeTestHooks} from './page-bridge.mjs';
 
 const $ = id => document.getElementById(id);
 const log = createLogger('pulsefx-audio');
-const WASM = '/pulsefx-audio/pulsefx_audio.wasm', WEIGHTS = '/samples/playground/weights/audio/', SAMPLES = '/samples/playground/audio-samples/';
+const WEIGHTS = '/samples/playground/weights/audio/', SAMPLES = '/samples/playground/audio-samples/';
 const css = `
 #fxAudioSection .fxa-ctl label.row select { width:58%; }
 #fxAudioSection .fxa-ctl input[type=range] { width:46%; }
@@ -75,7 +71,7 @@ const sm = s => (s ? `${fmt(s.median)} / ${fmt(s.p95)} / ${fmt(s.max)}` : '—')
 // pulsefx-video (basis 'captureTime' when the browser gives a capture timestamp, else 'frame-callback' = estimate). Neither includes
 // the camera/mic hardware, the output device or the display.
 function avNow() {
-  const a = S.fx?.getStats().audio; if (!a) return null;
+  const a = S.session?.getStats().audio; if (!a) return null;
   const lat = a.latency, audioMs = lat.totalMs, audioBaseMs = lat.totalMs - (lat.extraMs || 0);
   const vs = pageLink.videoLive?.()?.stats?.delay;
   const videoMs = vs && vs.n > 0 && vs.mean != null ? vs.mean : null;
@@ -96,12 +92,12 @@ function avText(av, a) {
   lines.push(`       excludes camera/mic hardware, output device, display · browser reports outputLatency ${out != null ? fmt(out * 1000, 0) + ' ms' : 'n/a'}, baseLatency ${base != null ? fmt(base * 1000, 1) + ' ms' : 'n/a'}`);
   return {text: lines.join('\n'), cls};
 }
-function matchStep() {      // every 500 ms: keep the gap inside the window by delaying the audio only (pulsefx-core/av-sync.mjs matchExtraDelay)
-  const fx = S.fx; if (!fx) return;
-  if (!$('fxaMatch').checked) { if (fx.extraDelayMs) fx.setExtraDelayMs(0); return; }
+function matchStep() {      // every 500 ms: keep the gap inside the window by delaying the audio only (PulseFX A/V match)
+  const fx = S.session; if (!fx?.audioInfo) return;
+  if (!$('fxaMatch').checked) { if (fx.audioExtraDelayMs) fx.setAudioExtraDelayMs(0); return; }
   const av = avNow(); if (!av) return;
-  const r = matchExtraDelay({audioBaseMs: av.audioBaseMs, videoMs: av.videoMs, currentExtraMs: fx.extraDelayMs});
-  if (r.changed) { fx.setExtraDelayMs(r.extraMs); log.info(`A/V match -> extra audio delay ${r.extraMs.toFixed(0)} ms (${r.reason})`); }
+  const r = matchExtraDelay({audioBaseMs: av.audioBaseMs, videoMs: av.videoMs, currentExtraMs: fx.audioExtraDelayMs});
+  if (r.changed) { fx.setAudioExtraDelayMs(r.extraMs); log.info(`A/V match -> extra audio delay ${r.extraMs.toFixed(0)} ms (${r.reason})`); }
 }
 let lastScopeDelay = 0;
 // ---- manifest-driven controls (models.json `controls`, resolved by listAudioModels) ----
@@ -117,7 +113,7 @@ function renderControls(host, entry, values = {}, title = '') {
     const v = values[c.path] ?? CTL[c.path] ?? c.default ?? c.min;
     return `<label class="row" data-path="${c.path}" ${c.showIf ? `data-show='${JSON.stringify(c.showIf)}'` : ''} title="${(c.note || c.path).replace(/"/g, '&quot;')} · ${c.path} (models.json controls.${c.group})">${c.label} <input type="range" id="${ctlId(c.path)}" min="${c.min}" max="${c.max}" step="${c.step}" value="${v}"><span class="fxa-val" id="${ctlId(c.path)}Val">${fmtCtl(c, v)}</span></label>`;
   }).join('');
-  for (const c of cs) $(ctlId(c.path)).oninput = e => { const v = +e.target.value; $(ctlId(c.path) + 'Val').textContent = fmtCtl(c, v); CTL[c.path] = v; S.fx?.setControl(c.path, v); };
+  for (const c of cs) $(ctlId(c.path)).oninput = e => { const v = +e.target.value; $(ctlId(c.path) + 'Val').textContent = fmtCtl(c, v); CTL[c.path] = v; S.session?.setAudioControl(c.path, v); };
   applyShowIf();
 }
 function applyShowIf() { for (const r of document.querySelectorAll('#fxAudioSection [data-show]')) { const cond = JSON.parse(r.dataset.show); r.hidden = !Object.entries(cond).every(([k, v]) => k === 'vad.mode' ? $('fxaMode').value === v : true); } }
@@ -130,20 +126,21 @@ function modelControls(params) {
 }
 function applyStoredControls() {                // after start: the detector / model values the user set before
   const det = {}, mod = {}; for (const [p, v] of Object.entries(CTL)) { const [t, ...k] = p.split('.'); if (t === 'detector') det[k.join('.')] = v; else if (t === 'model') mod[k.join('.')] = v; }
-  if (Object.keys(det).length) S.fx.setVadParams(det); if (Object.keys(mod).length) S.fx.setModelParams(mod);
+  if (Object.keys(mod).length) S.session.setAudioModelParams(mod);
 }
 function storedVad() { const o = {}; for (const [p, v] of Object.entries(CTL)) { const [t, ...k] = p.split('.'); if (t !== 'vad') continue; if (k.length === 2) (o[k[0]] ??= {})[k[1]] = v; else o[k[0]] = v; } return o; }
 function execInfo() {
   const el = $('fxaExecInfo'); if (!el) return; const e = entryById($('fxaModel').value); const x = S.last?.execution, w = S.last?.worklet?.execution;
   const want = $('fxaExec').value || e?.execution || 'auto';
-  if (!S.fx || !x) { el.textContent = `models.json: ${e?.execution ?? '—'}${$('fxaExec').value ? ' · override: ' + $('fxaExec').value : ''}`; return; }
+  if (!S.session?.audioInfo || !x) { el.textContent = `models.json: ${e?.execution ?? '—'}${$('fxaExec').value ? ' · override: ' + $('fxaExec').value : ''}`; return; }
   const wkLive = w && w.phase && w.phase !== 'off';
   el.textContent = `requested ${x.requested ?? want} · running in ${x.effective}${x.phase && x.phase !== 'off' ? ' (' + x.phase + ')' : ''} · ${x.reason ?? ''}${x.fallbacks ? ' · fallbacks ' + x.fallbacks : ''}${wkLive && w.procMs ? ` · worklet ${w.procMs.median}/${w.procMs.p95}/${w.procMs.max} ms per ${w.budgetMs} ms quantum (median/p95/max, ${w.timer})` : ''}${wkLive && w.loadMs != null ? ' · load stall ' + w.loadMs + ' ms' : ''}${x.error ? ' · ' + x.error : ''}`;
 }
 
 function readout() {
-  const fx = S.fx; if (!fx) return;
-  const a = fx.getStats().audio, w = a.worklet || {}, m = a.model, v = a.vad;
+  const fx = S.session; if (!fx?.audioInfo) return;
+  const a = S.session?.getStats().audio; if (!a) return;
+  const w = a.worklet || {}, m = a.model, v = a.vad;
   const hop = m?.hopMs, budget = m?.frameMs && hop ? (100 * m.frameMs.median / hop) : null;
   const lines = [
     `active ${m?.id ?? '—'} · ${m ? m.rate / 1000 + ' kHz · hop ' + fmt(hop) + ' ms' : ''} · ${a.settings?.enabled ? (a.settings?.bypass ? 'A (original)' : 'B (processed)') : 'NS off'}${($('fxaModel').value && m?.id && $('fxaModel').value !== m.id) ? ' · PICKER ' + $('fxaModel').value + ' (not yet active)' : ''}${a.modelError ? ' · ERROR ' + a.modelError : ''}`,
@@ -169,9 +166,9 @@ function readout() {
     `under  ${w.underrunSamples ?? 0} smp (${w.underrunQuanta ?? 0} quanta, fail-open to delayed input)`,
     `scope  ${fmt(S.scope?.drawMs, 2)} ms/draw (main thread) · wasm ${fmt((a.memoryBytes || 0) / 1048576, 0)} MB`,
   ];
-  $('fxaStats').textContent = lines.join('\n'); execInfo(); if (S.fx) modelInfo();
+  $('fxaStats').textContent = lines.join('\n'); execInfo(); if (S.session?.audioInfo) modelInfo();
   const av = avNow(), avt = avText(av, a), avEl = $('fxaAV'); avEl.innerHTML = `<span class="${avt.cls}">${avt.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>`;
-  const want = S.fx.latencySamples / 48000;   // the scope's 'before' delay line follows the live total latency (model switch, buffer, match)
+  const want = S.session.audioLatencySamples / 48000;   // the scope's 'before' delay line follows the live total latency (model switch, buffer, match)
   if (S.scope?.delay && Math.abs(want - lastScopeDelay) > 0.0005) { lastScopeDelay = want; S.scope.delay.delayTime.setTargetAtTime(want, S.ctx.currentTime, 0.05); }
   const bud = $('audioBudget');
   if (bud) {
@@ -183,8 +180,8 @@ function readout() {
 }
 
 function probAt() {   // probability of the gate VAD and of the comparison VAD that apply to the sample now leaving the speakers
-  const w = S.fx?._worklet; if (!w || !S.ctx) return null;
-  const play = w.n + (S.ctx.currentTime - w.time) * 48000 - S.fx.latencySamples;
+  const w = S.session?.getStats().audio?.worklet; if (!w || !S.ctx) return null;
+  const play = w.n + (S.ctx.currentTime - w.time) * 48000 - S.session.audioLatencySamples;
   const pick = a => { let b = null; for (const h of a) { if (h.i <= play) b = h; else break; } return b?.p ?? null; };
   return {a: pick(S.vadHist), b: S.last?.vad?.shadow ? pick(S.shadowHist) : null};
 }
@@ -215,8 +212,8 @@ function vadInfo() {
   el.textContent = `${what} · ${v.frameMs} ms frames · ${logic}${!v.enabled ? ' · NOT ENABLED: ' + (v.reason || 'parity pending') : ''}`;
 }
 function vadAt() {   // VAD decision that applies to the sample now leaving the speakers (decision index + total latency)
-  const w = S.fx?._worklet; if (!w || !S.ctx) return null;
-  const play = w.n + (S.ctx.currentTime - w.time) * 48000 - S.fx.latencySamples;
+  const w = S.session?.getStats().audio?.worklet; if (!w || !S.ctx) return null;
+  const play = w.n + (S.ctx.currentTime - w.time) * 48000 - S.session.audioLatencySamples;
   let best = null; for (const h of S.vadHist) { if (h.i <= play) best = h; else break; }
   if (!best) return null;
   const v = S.last?.vad; return {state: v?.enabled ? (best.s ? (S.last.vad.state === 'warming' ? 'warming' : 'speech') : 'nonspeech') : null, run: best.run};
@@ -238,16 +235,16 @@ function sampleInfo() {
 // the same helper and label set as the segmentation #mState pill; 'running'/'live' map to 'ready'.
 const NS_NONE = '';
 let modelsFilled = false;
-function nsOn() { return !!(S.fx && ($('fxaNs')?.checked !== false) && (S.last?.settings?.enabled !== false)); }
+function nsOn() { return !!(S.session?.audioInfo && ($('fxaNs')?.checked !== false) && (S.last?.settings?.enabled !== false)); }
 function nsStateFor(id) {
   if (!id) return 'off';
   if (S.modelError && (!S.modelErrorId || S.modelErrorId === id)) return 'error';
-  if (!nsOn() && S.fx) return 'off';
-  if (!S.fx) return 'idle';
+  if (!nsOn() && S.session?.audioInfo) return 'off';
+  if (!S.session?.audioInfo) return 'idle';
   if (S.loadNote?.id === id && S.loadNote.state === 'loading') return 'preparing';
-  const active = S.last?.model?.id || S.fx?.info?.model || null;
+  const active = S.last?.model?.id || S.session?.audioInfo?.model || null;
   if (active === id && nsOn()) return 'ready';
-  if (S.fx.info?.loaded?.includes(id) || (S.loadNote?.id === id && (S.loadNote.state === 'loaded' || S.loadNote.state === 'cached'))) return 'ready';
+  if (S.session.audioInfo?.loaded?.includes(id) || (S.loadNote?.id === id && (S.loadNote.state === 'loaded' || S.loadNote.state === 'cached'))) return 'ready';
   if ($('fxaModel')?.value === id && active && active !== id) return 'preparing';
   return 'idle';
 }
@@ -360,15 +357,14 @@ function applyModelPick(id) {
   if (!id) {
     S.loadNote = null;
     if ($('fxaNs')) $('fxaNs').checked = false;
-    S.fx?.setEnabled(false);
-    Promise.resolve(S.fx?.setModel(null)).catch(error => {   // drop the leftover lane (and its 16k/8k resamplers); delay stays at the previous model's A
+    Promise.resolve(S.session?.setAudio(false)).then(() => S.session?.setAudioModel(null)).catch(error => {   // drop the leftover lane (and its 16k/8k resamplers); delay stays at the previous model's A
       if (error?.name !== 'AbortError') log.error(error.message || String(error));
     });
   } else {
     beginLoadNote(id);
-    if ($('fxaNs') && !$('fxaNs').checked) { $('fxaNs').checked = true; S.fx?.setEnabled(true); }
-    else if (S.fx && S.last?.settings?.enabled === false) { if ($('fxaNs')) $('fxaNs').checked = true; S.fx.setEnabled(true); }
-    Promise.resolve(S.fx?.setModel(id)).catch(error => {
+    if ($('fxaNs') && !$('fxaNs').checked) { $('fxaNs').checked = true; }
+    else if (S.session?.audioInfo && S.last?.settings?.enabled === false) { if ($('fxaNs')) $('fxaNs').checked = true; }
+    Promise.resolve(S.session?.setAudio({model: id})).catch(error => {
       if (error?.name === 'AbortError') return;
       S.modelError = error.message || String(error);
       S.modelErrorId = id;
@@ -385,7 +381,7 @@ function syncVadUi() {
 
 function beginLoadNote(id) {
   if (!id) { S.loadNote = null; return; }
-  S.loadNote = S.fx?.info?.loaded?.includes(id) ? {id, state: 'cached'} : {id, state: 'loading'};
+  S.loadNote = S.session?.audioInfo?.loaded?.includes(id) ? {id, state: 'cached'} : {id, state: 'loading'};
 }
 function modelInfo() {
   refreshModelOptions(); updateNsPill();
@@ -397,7 +393,7 @@ function modelInfo() {
   }
   const m = S.manifest?.suppression.find(x => x.id === picked); if (!m) return;
   const k = m.rate / 1000;
-  const active = S.last?.model?.id || S.fx?.info?.model || null;
+  const active = S.last?.model?.id || S.session?.audioInfo?.model || null;
   const workletId = S.last?.worklet?.execution?.id || S.last?.execution?.inlineId || null;
   const phase = S.last?.execution?.phase;
   let t = `active: ${active ?? '—'} · selected: ${picked}`;
@@ -409,7 +405,7 @@ function modelInfo() {
   if (m.runtime === 'tract-pulse') t += ' · runs on the pulsed Tract build (pulsefx_audio.wasm, second ≈19 MB wasm, fetched on first use)';
   if (m.enabled !== false) t += ` · runs in: ${m.execution || (m.heavy ? 'worker' : 'auto')} (models.json; change with "Runs in")`;
   if (m.enabled === false) t += ` · NOT ENABLED: ${m.reason || 'parity pending'}`;
-  else { if (m.heavy) t += ' · heavy model: may not keep up on a slow CPU (late frames play the original audio)'; if (m.lazy) t += S.fx?.info?.loaded?.includes(m.id) ? ' · already downloaded' : ' · downloaded on first use'; }
+  else { if (m.heavy) t += ' · heavy model: may not keep up on a slow CPU (late frames play the original audio)'; if (m.lazy) t += S.session?.audioInfo?.loaded?.includes(m.id) ? ' · already downloaded' : ' · downloaded on first use'; }
   const n = S.loadNote;
   if (n && n.id === picked) {
     if (n.state === 'loading') t += ` · loading ${n.id}…`;
@@ -441,36 +437,36 @@ async function makeInput(kind) {
 }
 
 function wireFx() {
-  S.fx.addEventListener('modelparams', e => modelControls(e.detail.params));
-  S.fx.addEventListener('execution', () => execInfo());
-  S.fx.addEventListener('stats', () => { S.last = S.fx.getStats().audio; const h = S.last.vad?.history || []; for (const e of h) if (!S.vadHist.length || e.i > S.vadHist[S.vadHist.length - 1].i) S.vadHist.push(e); if (S.vadHist.length > 400) S.vadHist.splice(0, S.vadHist.length - 400); const hs = S.last.vad?.shadow?.history || []; for (const e of hs) if (!S.shadowHist.length || e.i > S.shadowHist[S.shadowHist.length - 1].i) S.shadowHist.push(e); if (S.shadowHist.length > 400) S.shadowHist.splice(0, S.shadowHist.length - 400); updateNsPill(); });
-  S.fx.addEventListener('vadchange', () => {});
-  S.fx.addEventListener('state', e => applySdkState(e.detail));
+  S.session.addEventListener('modelparams', e => modelControls(e.detail.params));
+  S.session.addEventListener('execution', () => execInfo());
+  S.session.addEventListener('stats', () => { S.last = S.session.getStats().audio; const h = S.last.vad?.history || []; for (const e of h) if (!S.vadHist.length || e.i > S.vadHist[S.vadHist.length - 1].i) S.vadHist.push(e); if (S.vadHist.length > 400) S.vadHist.splice(0, S.vadHist.length - 400); const hs = S.last.vad?.shadow?.history || []; for (const e of hs) if (!S.shadowHist.length || e.i > S.shadowHist[S.shadowHist.length - 1].i) S.shadowHist.push(e); if (S.shadowHist.length > 400) S.shadowHist.splice(0, S.shadowHist.length - 400); updateNsPill(); });
+  S.session.addEventListener('vadchange', () => {});
+  S.session.addEventListener('state', e => applySdkState(e.detail));
   // Worker logs are recorded by createAudioEffects through pulsefx-core/logger.mjs.
-  S.fx.addEventListener('error', e => { log.error(e.detail.message); S.modelError = e.detail.message; S.modelErrorId = e.detail.id || $('fxaModel').value || null; modelInfo(); $('fxaStats').textContent = ( $('fxaStats').textContent || '') + '\nerror: ' + e.detail.message; });
-  S.fx.addEventListener('modelloading', e => { if (e.detail?.id && e.detail.id === $('fxaModel').value) S.loadNote = {id: e.detail.id, state: 'loading'}; modelInfo(); });
-  S.fx.addEventListener('modelloaded', e => { if (e.detail?.id && S.modelError && (S.modelErrorId === e.detail.id || String(S.modelError).includes(e.detail.id))) { S.modelError = null; S.modelErrorId = null; } if (e.detail?.id && e.detail.id === $('fxaModel').value) S.loadNote = {id: e.detail.id, state: 'loaded', ms: e.detail.ms}; modelInfo(); });
-  S.fx.addEventListener('modelchange', e => { if (e.detail?.id && e.detail.id === $('fxaModel').value) { S.modelError = null; S.modelErrorId = null; if (!S.loadNote || S.loadNote.id !== e.detail.id) S.loadNote = {id: e.detail.id, state: 'cached'}; else if (S.loadNote.state === 'loading') S.loadNote = {id: e.detail.id, state: 'cached'}; } modelInfo(); const mod = {}; for (const [p, v] of Object.entries(CTL)) if (p.startsWith('model.') && entryById($('fxaModel').value)?.controls?.some(c => c.path === p)) mod[p.slice(6)] = v; if (Object.keys(mod).length) S.fx.setModelParams(mod); });
-  ['speechstart', 'speechend'].forEach(t => S.fx.addEventListener(t, () => { S.events = (S.events || 0) + 1; }));
+  S.session.addEventListener('error', e => { log.error(e.detail.message); S.modelError = e.detail.message; S.modelErrorId = e.detail.id || $('fxaModel').value || null; modelInfo(); $('fxaStats').textContent = ( $('fxaStats').textContent || '') + '\nerror: ' + e.detail.message; });
+  S.session.addEventListener('modelloading', e => { if (e.detail?.id && e.detail.id === $('fxaModel').value) S.loadNote = {id: e.detail.id, state: 'loading'}; modelInfo(); });
+  S.session.addEventListener('modelloaded', e => { if (e.detail?.id && S.modelError && (S.modelErrorId === e.detail.id || String(S.modelError).includes(e.detail.id))) { S.modelError = null; S.modelErrorId = null; } if (e.detail?.id && e.detail.id === $('fxaModel').value) S.loadNote = {id: e.detail.id, state: 'loaded', ms: e.detail.ms}; modelInfo(); });
+  S.session.addEventListener('modelchange', e => { if (e.detail?.id && e.detail.id === $('fxaModel').value) { S.modelError = null; S.modelErrorId = null; if (!S.loadNote || S.loadNote.id !== e.detail.id) S.loadNote = {id: e.detail.id, state: 'cached'}; else if (S.loadNote.state === 'loading') S.loadNote = {id: e.detail.id, state: 'cached'}; } modelInfo(); const mod = {}; for (const [p, v] of Object.entries(CTL)) if (p.startsWith('model.') && entryById($('fxaModel').value)?.controls?.some(c => c.path === p)) mod[p.slice(6)] = v; if (Object.keys(mod).length) S.session.setAudioModelParams(mod); });
+  ['speechstart', 'speechend'].forEach(t => S.session.addEventListener(t, () => { S.events = (S.events || 0) + 1; }));
 }
 function hookOutput() {
   const outNode = S.ctx.createMediaStreamSource(new MediaStream([S.outTrack])), inNode = S.ctx.createMediaStreamSource(new MediaStream([S.inTrack]));
   S.monitor = S.ctx.createGain(); S.monitor.gain.value = $('fxaMon').checked ? 1 : 0; outNode.connect(S.monitor).connect(S.ctx.destination);
   S.outNode = outNode; S.inNode = inNode;
-  S.scope.attach(S.ctx, inNode, outNode, S.fx.latencySamples / 48000); S.scope.start();
-  S.timer = setInterval(readout, 250); S.matchTimer = setInterval(matchStep, 500); $('fxaAdapt').checked || S.fx.setAdaptiveBuffer(false);
+  S.scope.attach(S.ctx, inNode, outNode, S.session.audioLatencySamples / 48000); S.scope.start();
+  S.timer = setInterval(readout, 250); S.matchTimer = setInterval(matchStep, 500); $('fxaAdapt').checked || S.session.setAudioAdaptiveBuffer(false);
   $('fxaStart').textContent = 'Stop audio'; $('fxaAB').disabled = false;
   S.running = true;
 }
 async function start() {
   if (S.starting) return; S.starting = true; $('fxaStart').disabled = true;
-  const reuse = !!(S.fx && S.ctx);
+  const reuse = !!(S.session?.audioInfo && S.ctx);
   const picked = $('fxaModel').value;
   if (!reuse) {
     $('fxaStats').textContent = 'audio: loading Tract wasm and models…';
     S.loadNote = picked ? {id: picked, state: 'loading'} : null;
     updateNsPill();
-  } else applySdkState({state: 'live', id: S.fx.info.model || picked || null});
+  } else applySdkState({state: 'live', id: S.session.audioInfo.model || picked || null});
   try {
     if (!reuse) {
       S.ctx = new AudioContext({sampleRate: 48000, latencyHint: 'interactive'});
@@ -478,23 +474,20 @@ async function start() {
       S.session = await PulseFX.create(new MediaStream([S.inTrack]), {
         audio: picked ? {model: picked} : 'denoise',
         audioContext: S.ctx,
-        audioWasmUrl: WASM,
-        weightsUrl: WEIGHTS,
         onAudioState: applySdkState,
         audioSettings: {enabled: $('fxaNs').checked, attenLimDb: +$('fxaLim').value},
       });
-      S.fx = S.session.audio;
-      applyStoredControls(); if ($('fxaExec').value) S.fx.setExecution($('fxaExec').value);
+      applyStoredControls(); if ($('fxaExec').value) S.session.setAudioExecution($('fxaExec').value);
       wireFx();
     } else if (S.ctx.state !== 'running') await S.ctx.resume().catch(() => {});
     if (reuse) {
       S.src = await makeInput($('fxaInput').value); S.inTrack = S.src.track; sampleInfo();
     }
-    S.outTrack = reuse ? await S.fx.replaceInput(S.inTrack) : S.fx._track;
+    S.outTrack = reuse ? await S.session.replaceAudioInput(S.inTrack) : S.session.audioTrack;
     hookOutput();
-    log.info(`running ${S.fx.info.model}, loaded ${S.fx.info.loaded.join(', ')}, init ${S.fx.info.initMs} ms, latency ${S.fx.getStats().audio.latency.totalMs.toFixed(1)} ms${reuse ? ' (reused)' : ''}`);
-    { const mid = S.fx.info.model, ms = S.fx.info.loadMs?.[mid]; S.loadNote = mid ? (ms != null ? {id: mid, state: 'loaded', ms} : {id: mid, state: 'cached'}) : null;
-      if (S.fx.info.modelError) { S.modelError = S.fx.info.modelError; S.modelErrorId = S.fx.info.requested || picked || null; log.error('pulsefx-audio: ' + S.fx.info.modelError); }
+    log.info(`running ${S.session.audioInfo.model}, loaded ${S.session.audioInfo.loaded.join(', ')}, init ${S.session.audioInfo.initMs} ms, latency ${S.session.getStats().audio.latency.totalMs.toFixed(1)} ms${reuse ? ' (reused)' : ''}`);
+    { const mid = S.session.audioInfo.model, ms = S.session.audioInfo.loadMs?.[mid]; S.loadNote = mid ? (ms != null ? {id: mid, state: 'loaded', ms} : {id: mid, state: 'cached'}) : null;
+      if (S.session.audioInfo.modelError) { S.modelError = S.session.audioInfo.modelError; S.modelErrorId = S.session.audioInfo.requested || picked || null; log.error('pulsefx-audio: ' + S.session.audioInfo.modelError); }
       modelInfo(); }
   } catch (e) { console.error(e); $('fxaStats').textContent = 'audio: failed to start: ' + (e.message || e); await stop(true); }
   finally { S.starting = false; $('fxaStart').disabled = false; }
@@ -504,7 +497,7 @@ async function stop(dispose) {
   try { S.monitor?.disconnect(); } catch {}
   try { S.outNode?.disconnect(); } catch {}
   try { S.inNode?.disconnect(); } catch {}
-  if (dispose) { await S.session?.destroy(); if (S.ctx) await S.ctx.close().catch(() => {}); S.session = null; S.fx = null; S.ctx = null; }
+  if (dispose) { await S.session?.destroy(); if (S.ctx) await S.ctx.close().catch(() => {}); S.session = null; S.ctx = null; }
   else if (S.ctx) await S.ctx.suspend().catch(() => {});
   Object.assign(S, {running: false, src: null, inTrack: null, outTrack: null, outNode: null, inNode: null, monitor: null, vadHist: [], shadowHist: [], last: null});
   $('fxaStart').textContent = 'Start audio'; $('fxaAB').disabled = true; $('fxaStats').textContent = 'audio: stopped'; $('fxaAV').textContent = 'A/V: audio stopped';
@@ -514,7 +507,7 @@ async function stop(dispose) {
 }
 function setAB(which) {
   S.ab = which; const b = $('fxaAB'); b.textContent = which === 'A' ? 'A · original' : 'B · processed'; b.className = 'fxa ' + (which === 'A' ? 'ab-a' : 'ab-b');
-  S.fx?.setBypass(which === 'A');
+  S.session?.setAudioBypass(which === 'A');
 }
 
 async function init() {
@@ -529,16 +522,16 @@ async function init() {
   modelInfo();
   markMissingAudio();
   modelControls(); execInfo(); modelInfo();
-  $('fxaExec').onchange = e => { S.fx?.setExecution(e.target.value || null); execInfo(); };
+  $('fxaExec').onchange = e => { S.session?.setAudioExecution(e.target.value || null); execInfo(); };
   S.scope = new AudioScope($('fxaScope'));
   $('fxaStart').onclick = () => (S.running ? stop() : start());
   $('fxaAB').onclick = () => setAB(S.ab === 'A' ? 'B' : 'A');
-  document.addEventListener('keydown', e => { if (e.key === 'b' && S.fx && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) setAB(S.ab === 'A' ? 'B' : 'A'); });
-  $('fxaNs').onchange = e => { S.fx?.setEnabled(e.target.checked); modelInfo(); };
+  document.addEventListener('keydown', e => { if (e.key === 'b' && S.session?.audioInfo && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) setAB(S.ab === 'A' ? 'B' : 'A'); });
+  $('fxaNs').onchange = e => { S.session?.setAudio(e.target.checked ? {model: $('fxaModel').value || 'dfn3-48k'} : false); modelInfo(); };
   $('fxaModel').onchange = e => applyModelPick(e.target.value);
   $('fxaClip').onchange = async () => { sampleInfo(); if (S.running) { await stop(); await start(); } };
-  $('fxaLim').oninput = e => { const v = +e.target.value; $('fxaLimVal').textContent = v >= 100 ? 'none' : v + ' dB'; S.fx?.set({attenLimDb: v}); };
-  $('fxaAdapt').onchange = e => S.fx?.setAdaptiveBuffer(e.target.checked);
+  $('fxaLim').oninput = e => { const v = +e.target.value; $('fxaLimVal').textContent = v >= 100 ? 'none' : v + ' dB'; S.session?.setAudioAttenuation(v); };
+  $('fxaAdapt').onchange = e => S.session?.setAudioAdaptiveBuffer(e.target.checked);
   $('fxaMon').onchange = e => { if (S.monitor) S.monitor.gain.value = e.target.checked ? 1 : 0; };
   $('fxaInput').onchange = async e => { sampleInfo(); $('fxaMon').checked = e.target.value !== 'mic'; if (S.running) { await stop(); await start(); } };
   // ---- Pop-out view: a floating panel inside the stage, opened fully inside the visible area, dragged by its header, clamped on resize, position remembered.

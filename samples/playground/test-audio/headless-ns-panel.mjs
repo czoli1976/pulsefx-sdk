@@ -15,7 +15,7 @@ await page.goto(`http://127.0.0.1:${port}/samples/playground/`, {waitUntil: 'net
 await page.waitForSelector('#fxaStart');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const snap = () => page.evaluate(() => {
-  const S = window.__fxAudio, a = S.fx?.getStats().audio;
+  const S = window.__fxAudio, a = S.session?.getStats().audio;
   const pill = document.getElementById('fxaState');
   const opt = [...document.getElementById('fxaModel').options].find(o => o.value === document.getElementById('fxaModel').value);
   return {
@@ -46,7 +46,7 @@ const loadingSeen = await page.waitForFunction(() => {
   return p && (p.dataset.state === 'loading' || p.dataset.state === 'downloading' || p.dataset.state === 'preparing' || p.dataset.state === 'live' || p.dataset.state === 'ready');
 }, {timeout: 60000}).then(() => page.evaluate(() => document.getElementById('fxaState').dataset.state)).catch(() => null);
 result.duringStart = {firstState: loadingSeen, ...(await snap())};
-await page.waitForFunction(() => window.__fxAudio.fx && window.__fxAudio.outTrack, {timeout: 120000});
+await page.waitForFunction(() => window.__fxAudio.session && window.__fxAudio.outTrack, {timeout: 120000});
 await sleep(4000);
 result.afterStart = await snap();
 

@@ -16,6 +16,16 @@ export { cooperativeSupport };
 export { formatR, rvmNetworkSize } from '../fx-inference/models.mjs';
 export { inspectorView } from '../pulsefx-core/inspector.mjs';
 export { FrameRate } from '../pulsefx-core/frame-rate.mjs';
+export {createLogger, setLogLevel, getLogLevel, addLogSink, removeLogSink, LOG_LEVELS} from '../pulsefx-core/logger.mjs';
+export {listModels} from '../fx-inference/model-select.mjs';
+export {CAPTURES} from '../fx-inference/models.mjs';
+export {buildInfo, versionLine} from '../pulsefx-video/version.mjs';
+export {loadPropPack} from '../pulsefx-compositor/prop-pack.mjs';
+export {BUILTIN_PROPS as PROP_PRESETS, ANCHOR_LANDMARK as PROP_ANCHOR_LANDMARKS, CLOWN_PARTS, ANGINE_SETS} from '../pulsefx-compositor/props.mjs';
+export {OVERLAY_DEFAULTS, ANCHORS as OVERLAY_ANCHORS} from '../pulsefx-compositor/overlay.mjs';
+export {listAudioModels, loadAudioManifest} from '../pulsefx-audio/index.mjs';
+export {minLatencySamples} from '../pulsefx-audio/pipeline.mjs';
+export {AV_WINDOW, avSkew, matchExtraDelay} from '../pulsefx-core/av-sync.mjs';
 
 const AUDIO_WASM = new URL('../pulsefx-audio/pulsefx_audio.wasm', import.meta.url).href;
 const AUDIO_WEIGHTS = new URL('../../samples/playground/weights/audio/', import.meta.url).href;
@@ -235,6 +245,9 @@ export async function create(stream, options = {}) {
       onState: plan.onAudioState,
       settings: plan.audioSettings,
     });
+    for (const type of ['stats', 'state', 'error', 'modelchange', 'modelloading', 'modelloaded', 'modelparams', 'execution', 'vadchange', 'speechstart', 'speechend']) {
+      audioFx.addEventListener(type, event => plan.onEvent?.({type, ...(event.detail || {}), detail: event.detail}));
+    }
     audioTrack = replaceTrack(out, audioTrack, await audioFx.process(inputAudio));
     return audioFx;
   }
@@ -249,6 +262,13 @@ export async function create(stream, options = {}) {
     get audio() { return audioFx; },
     get ready() { return videoFx?.ready ?? Promise.resolve(); },
     get status() { return videoFx?.status ?? null; },
+    get info() { return videoFx?.info ?? null; },
+    get modelId() { return videoFx?.modelId ?? null; },
+    get switching() { return videoFx?.switching ?? null; },
+    get audioLatencySamples() { return audioFx?.latencySamples ?? null; },
+    get audioInfo() { return audioFx?.info ?? null; },
+    get audioTrack() { return audioFx?._track ?? null; },
+    models() { return videoFx?.models?.() ?? null; },
     async setBackground(next) {
       const background = resolveBackground(next);
       plan.background = background;
@@ -291,6 +311,13 @@ export async function create(stream, options = {}) {
         throw error;
       }
     },
+    async setAudioModel(id) {
+      if (!audioFx) throw new Error('setAudioModel needs a running audio session');
+      const next = id || null;
+      await audioFx.setModel(next);
+      plan.audio = next ? {enabled: true, model: next} : {enabled: false, model: null};
+      if (!next && inputAudio) audioTrack = replaceTrack(out, audioTrack, inputAudio);
+    },
     async setProp(next) {
       const prop = resolveProp(next);
       plan.prop = prop;
@@ -313,7 +340,95 @@ export async function create(stream, options = {}) {
     async setModel(model) {
       plan.model = assertVideoModel(model);
       if (!videoFx) await startVideo();
-      else await videoFx.setModel(plan.model);
+      else return videoFx.setModel(plan.model);
+      return videoFx?.info ?? null;
+    },
+    setHarmonize(on) {
+      if (!videoFx) throw new Error('setHarmonize needs a running video session');
+      return videoFx.setHarmonize(on);
+    },
+    setHold(on) {
+      if (!videoFx) throw new Error('setHold needs a running video session');
+      return videoFx.setHold(on);
+    },
+    setOptions(next) {
+      if (!videoFx) throw new Error('setOptions needs a running video session');
+      return videoFx.setOptions(next);
+    },
+    async setOverlay(next) {
+      if (!videoFx) await startVideo();
+      return videoFx.setOverlay(next);
+    },
+    async clearOverlay() {
+      if (!videoFx) return;
+      return videoFx.clearOverlay();
+    },
+    async setPassEnabled(pass, on) {
+      if (!videoFx) throw new Error('setPassEnabled needs a running video session');
+      return videoFx.setEnabled(pass, on);
+    },
+    async clearProp(id) {
+      if (!videoFx) return;
+      if (id == null) plan.prop = null;
+      return videoFx.clearProp(id);
+    },
+    async setFaceModel(kind) {
+      if (!videoFx) await startVideo();
+      return videoFx.setFaceModel(kind);
+    },
+    setFaceDebug(on) {
+      if (!videoFx) throw new Error('setFaceDebug needs a running video session');
+      return videoFx.setFaceDebug(on);
+    },
+    warmProps(options) {
+      if (!videoFx) return Promise.resolve();
+      return videoFx.warmProps(options);
+    },
+    followAudioLevel(track, options) {
+      if (!videoFx) throw new Error('followAudioLevel needs a running video session');
+      return videoFx.followAudioLevel(track, options);
+    },
+    setAudioExecution(mode) {
+      if (!audioFx) throw new Error('setAudioExecution needs a running audio session');
+      return audioFx.setExecution(mode);
+    },
+    setAudioModelParams(params) {
+      if (!audioFx) throw new Error('setAudioModelParams needs a running audio session');
+      return audioFx.setModelParams(params);
+    },
+    setAudioControl(path, value) {
+      if (!audioFx) throw new Error('setAudioControl needs a running audio session');
+      return audioFx.setControl(path, value);
+    },
+    setAudioAdaptiveBuffer(on) {
+      if (!audioFx) throw new Error('setAudioAdaptiveBuffer needs a running audio session');
+      return audioFx.setAdaptiveBuffer(on);
+    },
+    setAudioBypass(on) {
+      if (!audioFx) throw new Error('setAudioBypass needs a running audio session');
+      return audioFx.setBypass(on);
+    },
+    setAudioAttenuation(attenLimDb) {
+      if (!audioFx) throw new Error('setAudioAttenuation needs a running audio session');
+      return audioFx.set({attenLimDb});
+    },
+    setAudioExtraDelayMs(ms) {
+      if (!audioFx) throw new Error('setAudioExtraDelayMs needs a running audio session');
+      return audioFx.setExtraDelayMs(ms);
+    },
+    get audioExtraDelayMs() { return audioFx?.extraDelayMs ?? 0; },
+    async replaceAudioInput(track) {
+      if (!audioFx) throw new Error('replaceAudioInput needs a running audio session');
+      const processed = await audioFx.replaceInput(track);
+      audioTrack = replaceTrack(out, audioTrack, processed);
+      return processed;
+    },
+    addEventListener(type, listener) {
+      if (!audioFx) throw new Error('addEventListener needs a running audio session');
+      return audioFx.addEventListener(type, listener);
+    },
+    removeEventListener(type, listener) {
+      return audioFx?.removeEventListener(type, listener);
     },
     setEnabled(on) {
       enabled = Boolean(on);
@@ -339,6 +454,7 @@ export async function create(stream, options = {}) {
           supported: coop.supported,
           active: Boolean(videoFx?.info?.cooperative),
         },
+        info: videoFx?.info ?? null,
         video,
         audio,
       };
