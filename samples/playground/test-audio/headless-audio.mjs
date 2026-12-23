@@ -13,14 +13,14 @@ const page = await browser.newPage(); await page.setViewport({width: 1500, heigh
 const logs = []; page.on('console', m => logs.push(`[${m.type()}] ${m.text()}`)); page.on('pageerror', e => logs.push('[pageerror] ' + e.message));
 await page.goto(`http://127.0.0.1:${port}/samples/playground/`, {waitUntil: 'networkidle2'});
 await page.waitForSelector('#fxaStart');
-const stats = () => page.evaluate(() => { const S = window.__fxAudio; const a = S.fx?.getStats().audio; return a && {model: a.model, vad: {...a.vad, history: undefined}, latency: a.latency, levels: a.levels, worklet: a.worklet, blockMs: a.blockMs, missingWet: a.missingWet, scope: {columns: S.scope.columns, drawMs: S.scope.drawMs, levels: S.scope.levels}, settings: a.settings, avText: document.getElementById('fxaAV').textContent, budgetText: document.querySelector('#audioBudget .note')?.textContent}; });
+const stats = () => page.evaluate(() => { const S = window.__fxAudio; const a = S.session?.getStats().audio; return a && {model: a.model, vad: {...a.vad, history: undefined}, latency: a.latency, levels: a.levels, worklet: a.worklet, blockMs: a.blockMs, missingWet: a.missingWet, scope: {columns: S.scope.columns, drawMs: S.scope.drawMs, levels: S.scope.levels}, settings: a.settings, avText: document.getElementById('fxaAV').textContent, budgetText: document.querySelector('#audioBudget .note')?.textContent}; });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const result = {steps: []};
 const step = async (name, ms) => { await sleep(ms); const s = await stats(); result.steps.push({name, ...s}); return s; };
 await page.$eval('#fxaStart', e => e.click());
-await page.waitForFunction(() => window.__fxAudio.fx && window.__fxAudio.outTrack, {timeout: 60000});
-result.info = await page.evaluate(() => window.__fxAudio.fx.info);
-result.vadDefaultOff = await page.evaluate(() => !document.getElementById('fxaVad').checked && window.__fxAudio.fx.getStats().audio.vad.enabled === false);
+await page.waitForFunction(() => window.__fxAudio.session && window.__fxAudio.outTrack, {timeout: 60000});
+result.info = await page.evaluate(() => window.__fxAudio.session.audioInfo);
+result.vadDefaultOff = await page.evaluate(() => !document.getElementById('fxaVad').checked && window.__fxAudio.session.getStats().audio.vad.enabled === false);
 await page.$eval('#fxaVad', e => { if (!e.checked) e.click(); });
 await step('default dfn3-48k passthrough gate, 8 s', 8000);
 await page.$eval('#fxaPop', e => e.click()); await sleep(2500);
@@ -70,15 +70,15 @@ await page.$eval('#fxaPop', e => e.click()); await sleep(1500); await page.scree
 // sample picker: each clip restarts the audio; the label must show the measured rate and bandwidth
 const clipInfo = {};
 for (const c of ['vctk-16k', 'librivox', 'vctk-fullband']) {
-  await page.select('#fxaClip', c); await page.waitForFunction(() => window.__fxAudio.fx && window.__fxAudio.outTrack, {timeout: 60000});
+  await page.select('#fxaClip', c); await page.waitForFunction(() => window.__fxAudio.session && window.__fxAudio.outTrack, {timeout: 60000});
   const st = await step(`clip ${c} 4 s`, 4000);
   clipInfo[c] = await page.evaluate(() => document.getElementById('fxaSampleInfo').textContent); st.clipInfo = clipInfo[c];
   if (c === 'vctk-fullband') { await page.$eval('#fxAudioSection', e => e.scrollIntoView()); await sleep(300); await page.screenshot({path: `${out}/audio-samples-picker.png`, clip: {x: 1150, y: 0, width: 350, height: 1000}}); }
 }
-const modelInfoText = await page.evaluate(() => { const sel = document.getElementById('fxaModel'); const r = {}; const fx = window.__fxAudio.fx, orig = fx.setModel, origEn = fx.setEnabled; fx.setModel = () => {}; fx.setEnabled = () => {}; for (const o of sel.options) { if (!o.value) continue; sel.value = o.value; sel.onchange({target: sel}); r[o.value] = document.getElementById('fxaModelInfo').textContent; } fx.setModel = orig; fx.setEnabled = origEn; sel.value = 'fastenhancer-t-48k'; sel.onchange({target: sel}); return r; });
+const modelInfoText = await page.evaluate(() => { const sel = document.getElementById('fxaModel'); const r = {}; const fx = window.__fxAudio.session, orig = fx.setAudio, origModel = fx.setAudioModel; fx.setAudio = () => {}; fx.setAudioModel = () => {}; for (const o of sel.options) { if (!o.value) continue; sel.value = o.value; sel.onchange({target: sel}); r[o.value] = document.getElementById('fxaModelInfo').textContent; } fx.setAudio = orig; fx.setAudioModel = origModel; sel.value = 'fastenhancer-t-48k'; sel.onchange({target: sel}); return r; });
 // mic path (Chrome fake capture device fed with the same clip)
 await page.$eval('#fxaPop', e => e.click()); await page.select('#fxaInput', 'mic');
-await page.waitForFunction(() => window.__fxAudio.fx && window.__fxAudio.outTrack, {timeout: 60000});
+await page.waitForFunction(() => window.__fxAudio.session && window.__fxAudio.outTrack, {timeout: 60000});
 await step('mic (fake device, clip) 5 s', 5000);
 result.logs = logs;
 // checks: audio flowed end to end, the gate toggled, modes behaved, nothing under-ran while the scope was drawing

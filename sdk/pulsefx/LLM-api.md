@@ -26,7 +26,7 @@ Video starts only when one of these is set: `background`, `props`, `canvas`, `vi
 | `fx.getStats()` | `{enabled, model, audioModel, cooperative, video, audio}`. |
 | `fx.destroy()` | Stops the SDK sessions. It does not stop the caller's camera or microphone tracks. |
 
-These stay on `fx.video`, not on the PulseFX handle: `setOverlay`, `clearOverlay`, `setHarmonize`, `setOptions`, `setFaceModel`, `setEnabled('overlay'|'props', on)`.
+These are on the PulseFX handle: `setOverlay`, `clearOverlay`, `setHarmonize`, `setHold`, `setOptions`, `setFaceModel`, `setFaceDebug`, `warmProps`, `followAudioLevel`, `setPassEnabled('overlay'|'props', on)`, `clearProp`, and the audio controls `setAudioExecution`, `setAudioModelParams`, `setAudioControl`, `setAudioAdaptiveBuffer`, `setAudioBypass`, `setAudioAttenuation`, `setAudioExtraDelayMs`, `setAudioModel`, `replaceAudioInput`.
 
 ## Video
 
@@ -41,7 +41,7 @@ const fx = await PulseFX.create(stream, {
   background: {colour: '#1d3b34'},
   harmonize: true,
 });
-await fx.video.setHarmonize(true);
+await fx.setHarmonize(true);
 ```
 
 Other video options:
@@ -50,13 +50,13 @@ Other video options:
 - `hold`: hold an uncertain mask. Unsupported for RVM.
 - `motion`: move the mask with the camera. Off unless set.
 - `view`: `'final'`, `'composited'`, or `'mask'`.
-- `face: {landmarker: 'fast' | 'accurate'}`. Omitted landmarker is `fast` (192 px, 468 points). `accurate` is 256 px. Live switch: `fx.video.setFaceModel('accurate')`.
+- `face: {landmarker: 'fast' | 'accurate'}`. Omitted landmarker is `fast` (192 px, 468 points). `accurate` is 256 px. Live switch: `fx.setFaceModel('accurate')`.
 - `cooperative` or `subgroupMatrices`: off unless set. Missing GPU support falls back to the normal kernels and does not throw.
 
 Logo overlay, after video has started:
 
 ```js
-await fx.video.setOverlay({
+await fx.setOverlay({
   url: '/logo.png',
   anchor: 'bottom-left',
   offset: {x: 16, y: 16},
@@ -64,8 +64,8 @@ await fx.video.setOverlay({
   opacity: 1,
   blend: 'alpha',
 });
-await fx.video.setEnabled('overlay', false);
-await fx.video.clearOverlay();
+await fx.setPassEnabled('overlay', false);
+await fx.clearOverlay();
 ```
 
 The first `setOverlay` call needs `bitmap`, `url`, or `src`. Anchors: `top-left`, `top-right`, `bottom-left`, `bottom-right`, `top`, `bottom`, `left`, `right`, `center`. Blends: `alpha`, `multiply`, `soft-light`.
@@ -79,7 +79,7 @@ await fx.setAudio({model: 'gtcrn-16k'});
 await fx.setAudio(false);
 ```
 
-`fx.audio` is the live `createAudioEffects` object. Useful stats are on `fx.getStats().audio`: `latency.totalMs`, `model.frameMs`, `model.inferenceMs`, `memoryBytes`, and input/output levels.
+Useful stats are on `fx.getStats().audio`: `latency.totalMs`, `model.frameMs`, `model.inferenceMs`, `memoryBytes`, and input/output levels. Live audio controls are the `setAudio*` methods on the handle.
 
 ## Stats
 

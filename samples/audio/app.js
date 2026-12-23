@@ -1,5 +1,4 @@
-import {PulseFX} from '/pulsefx/index.mjs';
-import {listAudioModels} from '/pulsefx-audio/index.mjs';
+import {PulseFX, listAudioModels} from '/pulsefx/index.mjs';
 import {AudioScope} from '/samples/playground/js/audio-scope.js';
 
 const $ = id => document.getElementById(id);

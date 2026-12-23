@@ -65,7 +65,7 @@ Props use BlazeFace short-range plus a landmarker, on Tract wasm CPU.
 | `fast` | 192 | 468. Default. |
 | `accurate` | 256 | 478. |
 
-Pass `face: {landmarker: 'accurate'}` to `PulseFX.create`, or call `fx.video.setFaceModel('accurate')`. Any other landmarker name throws.
+Pass `face: {landmarker: 'accurate'}` to `PulseFX.create`, or call `fx.setFaceModel('accurate')`. Any other landmarker name throws.
 
 ## Licences
 

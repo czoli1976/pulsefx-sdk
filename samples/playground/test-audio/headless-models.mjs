@@ -14,7 +14,7 @@ await page.goto(`http://127.0.0.1:${port}/samples/playground/`, {waitUntil: 'net
 await page.waitForSelector('#fxaStart');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const snap = () => page.evaluate(() => {
-  const S = window.__fxAudio, a = S.fx?.getStats().audio; if (!a) return null;
+  const S = window.__fxAudio, a = S.session?.getStats().audio; if (!a) return null;
   const bins = S.scope?.levels?.out?.bins || S.scope?.outBins || null;
   let spectrum = null;
   try {
@@ -32,7 +32,7 @@ const snap = () => page.evaluate(() => {
 });
 const ids = await page.evaluate(() => [...document.getElementById('fxaModel').options].filter(o => !o.disabled && o.value).map(o => o.value));
 await page.$eval('#fxaStart', e => e.click());
-await page.waitForFunction(() => window.__fxAudio.fx && window.__fxAudio.outTrack, {timeout: 120000});
+await page.waitForFunction(() => window.__fxAudio.session && window.__fxAudio.outTrack, {timeout: 120000});
 const result = {steps: [], ids};
 for (const id of ids) {
   await page.select('#fxaModel', id);

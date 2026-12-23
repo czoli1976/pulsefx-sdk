@@ -69,11 +69,11 @@
 <h2 id="props">Props gallery</h2>
 <p>Live playground frames from the sample clip. Built-in stickers and meshes, the neon-abstract pack, and the clown and Angine looks. A new prop is a folder with <code>props.json</code> (<code>fx-props/1</code>). See <a href="docs/prop-packs.html">prop packs</a>.</p>
 <p class="figure"><img src="media/props.jpg" alt="PulseFX props gallery: party hat, star glasses, moustache, crown, glasses, neon visor, particle aura, wire icosphere, clown, and Angine white" width="1280" height="352" style="width:100%;height:auto;border-radius:8px;border:1px solid var(--line)"></p>
-<pre><code>await fx.video.setProp('party-hat');
-await fx.video.setProp('crown');
+<pre><code>await fx.setProp('party-hat');
+await fx.setProp('crown');
 
 const pack = await loadPropPack('/public/props/packs/neon-abstract/props.json');
-await fx.video.setProp(pack.spec('neon-grid-visor'));
+await fx.setProp(pack.spec('neon-grid-visor'));
 </code></pre>
 
 <h2>Use it from a page</h2>
@@ -84,7 +84,7 @@ const stream = await navigator.mediaDevices.getUserMedia({video: true, audio: tr
 const fx = await PulseFX.create(stream, {background: 'blur', audio: 'denoise', model: 'rvm'});
 preview.srcObject = fx.stream;
 
-await fx.video.setModel('modnet');
+await fx.setModel('modnet');
 await fx.setAudio({model: 'gtcrn-16k'});
 </code></pre>
 

@@ -43,6 +43,9 @@ export interface PulseFXOptions {
   logLevel?: 'debug' | 'info' | 'warn' | 'error' | 'silent';
   audioWasmUrl?: string;
   weightsUrl?: string;
+  audioContext?: AudioContext;
+  onAudioState?: (state: object) => void;
+  audioSettings?: {enabled?: boolean; attenLimDb?: number; bypass?: boolean};
   canvas?: HTMLCanvasElement;
   onEvent?: (event: {type: string; [key: string]: unknown}) => void;
   face?: {landmarker?: 'fast' | 'accurate'; [key: string]: unknown};
@@ -74,13 +77,44 @@ export interface PulseFXHandle {
   setProp(next: PulseFXOptions['props']): Promise<void>;
   /** Mood cloud and seasonal particles. Starts the video session when it is not already running. */
   setWeather(next?: {cloud?: boolean; season?: 'off' | 'snow' | 'autumn-leaves' | 'cherry-blossom' | 'summer' | 'auto'; density?: number; preview?: 'live' | 'idle' | 'rain' | 'rainbow'}): Promise<{cloud: boolean; season: string; density: number; preview: string}>;
-  setModel(model: string): Promise<void>;
+  setModel(model: string): Promise<object | null>;
   setEnabled(on: boolean): void;
+  readonly info: object | null;
+  readonly modelId: string | null;
+  readonly switching: string | null;
+  readonly audioLatencySamples: number | null;
+  readonly audioExtraDelayMs: number;
+  readonly audioInfo: object | null;
+  readonly audioTrack: MediaStreamTrack | null;
+  models(): object | null;
+  setAudioModel(id: string | null): Promise<void>;
+  setHarmonize(on: boolean): Promise<unknown>;
+  setHold(on: boolean): Promise<unknown>;
+  setOptions(next: {refine?: boolean; hold?: boolean; view?: 'final' | 'composited' | 'mask'; motion?: boolean}): unknown;
+  setOverlay(next: object): Promise<unknown>;
+  clearOverlay(): Promise<unknown>;
+  setPassEnabled(pass: 'overlay' | 'props', on: boolean): Promise<unknown>;
+  clearProp(id?: string | null): Promise<unknown>;
+  setFaceModel(kind: 'fast' | 'accurate'): Promise<unknown>;
+  setFaceDebug(on: boolean): unknown;
+  warmProps(options?: {face?: boolean}): Promise<unknown>;
+  followAudioLevel(track: MediaStreamTrack | null, options?: object): unknown;
+  setAudioExecution(mode: 'worklet' | 'worker' | 'auto' | null): unknown;
+  setAudioModelParams(params: object): unknown;
+  setAudioControl(path: string, value: unknown): unknown;
+  setAudioAdaptiveBuffer(on: boolean): unknown;
+  setAudioBypass(on: boolean): unknown;
+  setAudioAttenuation(attenLimDb: number): unknown;
+  setAudioExtraDelayMs(ms: number): unknown;
+  replaceAudioInput(track: MediaStreamTrack): Promise<MediaStreamTrack>;
+  addEventListener(type: string, listener: (event: Event) => void): unknown;
+  removeEventListener(type: string, listener: (event: Event) => void): unknown;
   getStats(): {
     enabled: boolean;
     model: string | null;
     audioModel: string | null;
     cooperative: {requested: boolean; supported: boolean; active: boolean};
+    info: object | null;
     video: {
       fps: number; modelFps: number; modelMs: number | null; compositeMs: number | null; compositeMsMean: number | null;
       inputFps: number | null; status: 'passthrough' | 'ready' | 'error'; modelId: string; outputFrames: number;
@@ -117,3 +151,33 @@ export class FrameRate {
   add(time: number, count: number): void;
   fps(): number | null;
 }
+
+export const LOG_LEVELS: readonly ['debug', 'info', 'warn', 'error', 'silent'];
+export function createLogger(scope: string): {
+  debug(message: string, data?: unknown): void;
+  info(message: string, data?: unknown): void;
+  warn(message: string, data?: unknown): void;
+  error(message: string, data?: unknown): void;
+};
+export function setLogLevel(level: 'debug' | 'info' | 'warn' | 'error' | 'silent'): void;
+export function getLogLevel(): 'debug' | 'info' | 'warn' | 'error' | 'silent';
+export function addLogSink(sink: (entry: {time: number; level: string; scope: string; message: string; data?: unknown}) => void): () => void;
+export function removeLogSink(sink: (entry: {time: number; level: string; scope: string; message: string; data?: unknown}) => void): void;
+
+export function listModels(query: {width: number; height: number; shaderF16?: boolean}): {camera: unknown; recommended: unknown; models: unknown[]};
+export const CAPTURES: readonly {id: string; width: number; height: number}[];
+export function buildInfo(): Promise<{sdk: string; sdkCommit: string; tract: string | null; tractCommit: string | null; builtAt: string | null}>;
+export function versionLine(build?: {tract?: string | null; tractCommit?: string | null} | null): string;
+export function loadPropPack(url: string): Promise<{version: string; props: unknown[]; skipped: {id: string; reason: string}[]; spec(id: string): object}>;
+export const PROP_PRESETS: Record<string, object>;
+export const PROP_ANCHOR_LANDMARKS: Record<string, readonly number[]>;
+export const CLOWN_PARTS: {makeup: string; nose: string; hair: string};
+export const ANGINE_SETS: Record<string, readonly string[]>;
+export const OVERLAY_DEFAULTS: {anchor: string; offset: {x: number; y: number}; size: {heightPx: number}; opacity: number; blend: string};
+export const OVERLAY_ANCHORS: readonly string[];
+export function listAudioModels(query?: {type?: 'ns' | 'vad'; includeDisabled?: boolean; manifest?: object}): object[];
+export function loadAudioManifest(url?: string): Promise<object>;
+export function minLatencySamples(input: {rate: number; N: number; H: number; lag?: number}): number;
+export const AV_WINDOW: {audioAheadMs: number; audioBehindMs: number};
+export function avSkew(input: {audioMs: number; videoMs: number | null}): object;
+export function matchExtraDelay(input: {audioBaseMs: number; videoMs: number | null; currentExtraMs: number}): {changed: boolean; extraMs: number; reason: string};

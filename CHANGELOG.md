@@ -16,4 +16,6 @@ No timing or score in this file is new. Measured figures remain in the package R
 
 ## 1.0.0
 
-Not tagged. The notes that were drafted for a stable 1.0.0 are the 1.0.0-rc.1 section above. Stable 1.0.0 waits on the owner's explicit publish.
+Not tagged. Stable 1.0.0 waits on the owner's explicit publish.
+
+The GA candidate keeps the RC1 wasm pin on Tract v0.23.12. After RC1, the public handle grew the controls the playground needs: overlay, props, colour correction, face model, and audio execution. The playground imports those from `/pulsefx/index.mjs`. Chrome, Firefox, and Safari ran the playground on the author's Mac; the records are in `sdk/COMPATIBILITY.md`.

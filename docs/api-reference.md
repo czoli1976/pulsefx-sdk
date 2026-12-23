@@ -48,13 +48,13 @@ Omitted fields: no background, no denoise, no prop, video model `'rvm'` (used on
 | `hold` | `boolean` | omitted. The video session then uses the model default. Hold is unsupported for RVM. |
 | `view` | `'final' \| 'composited' \| 'mask'` | omitted |
 | `motion` | `boolean` | omitted, which leaves motion off. `true` starts the video session. |
-| `harmonize` | `boolean` | omitted, which leaves colour correction off. `true` starts it. It applies to a colour or image background: the compositor shifts the person's chroma toward that background and keeps the original brightness. Live control is `fx.video.setHarmonize(enabled)`. |
+| `harmonize` | `boolean` | omitted, which leaves colour correction off. `true` starts it. It applies to a colour or image background: the compositor shifts the person's chroma toward that background and keeps the original brightness. Live control is `fx.setHarmonize(enabled)`. |
 | `f16` | `boolean` | omitted |
 | `sharedDevice` | `boolean` | omitted |
 | `stallTimeoutMs` | `number` | omitted |
 | `switchable` | `boolean` | omitted |
 
-`motion` is a `PulseFX.create` field. `create` copies it into the plan and passes it to `createVideoEffects`. `createVideoEffects` also takes `motion` (default `false`), and `setOptions({motion})` on `fx.video` changes it. `sdk/pulsefx/index.d.ts` and `sdk/pulsefx-video/index.d.ts` both list `motion`.
+`motion` is a `PulseFX.create` field. `create` copies it into the plan and passes it to `createVideoEffects`. `createVideoEffects` also takes `motion` (default `false`), and `fx.setOptions({motion})` changes it. `sdk/pulsefx/index.d.ts` and `sdk/pulsefx-video/index.d.ts` both list `motion`.
 
 `vad` is not an option. Any value other than `null` or `false` throws `Error: The voice gate is not in this release.` The voice gate is deferred. See [Coming later](#coming-later).
 
@@ -175,9 +175,9 @@ Built-in ids are the keys of `BUILTIN_PROPS` in `sdk/pulsefx-compositor/props.mj
 
 `stream` is the `MediaStream` to preview or publish. `ready` resolves on the first masked composite, or rejects if the segmenter fails to start. The output track keeps the camera in that failure, and `status` becomes `'error'`.
 
-`status` is `'passthrough'` from session start until that first composite, then `'ready'`. During `'passthrough'`, `stream` shows the live camera unprocessed. It is `null` when no video session exists. The handle has no event target.
+`status` is `'passthrough'` from session start until that first composite, then `'ready'`. During `'passthrough'`, `stream` shows the live camera unprocessed. It is `null` when no video session exists. `addEventListener` and `removeEventListener` receive audio events after denoise has started.
 
-`fx.video` is the live `createVideoEffects` object, or `null` until a video effect starts. `fx.audio` is the live `createAudioEffects` object, or `null` until denoise starts. Overlay, `setFaceModel`, `setOptions`, and `setHarmonize` are on `fx.video`. `setHarmonize(true)` turns colour correction on for a colour or image background.
+The handle is the public control surface. Overlay, props, colour correction, face model, and audio controls are methods on that handle: `setOverlay`, `clearOverlay`, `setPassEnabled`, `setHarmonize`, `setHold`, `setOptions`, `setFaceModel`, `setFaceDebug`, `warmProps`, `followAudioLevel`, `setAudioExecution`, `setAudioModelParams`, `setAudioControl`, `setAudioAdaptiveBuffer`, `setAudioBypass`, `setAudioAttenuation`, `setAudioExtraDelayMs`, `setAudioModel`, and `replaceAudioInput`. `setHarmonize(true)` turns colour correction on for a colour or image background. `fx.video` and `fx.audio` remain the live session objects for callers that already hold them.
 
 `setBackground`, `setAudio`, `setProp`, `setWeather`, `setModel`, `setEnabled`, and `destroy` behave as in `index.mjs`. `setAudio({model})` resolves when that noise-suppression model is active, and rejects if the model fails to load. A newer `setAudio` call rejects the previous one with `AbortError`. `destroy` rejects a model switch that is still loading. `setWeather({cloud, season, density, preview})` starts the video session when needed and draws a mood cloud and seasonal particles. It is not a prop. `season` is `off`, `snow`, `autumn-leaves`, `cherry-blossom`, `summer`, or `auto`. `preview` is `live`, `idle`, `rain`, or `rainbow`. `density` is a number from 0 to 1. `setEnabled(false)` puts the original camera and microphone tracks back on `fx.stream`. `destroy` stops the video session and disposes audio. It does not stop the caller's camera or microphone tracks.
 
@@ -266,7 +266,7 @@ Head-locked props use BlazeFace short-range plus a face landmarker, both float32
 
 The detector file is `blaze_face_short_range.nnef.tgz` (128×128, `DETECTOR_SIZE` in `sdk/fx-inference/face-track.mjs`).
 
-`PulseFX.create` accepts `face`. `face: {landmarker: 'accurate'}` selects the 256 landmarker. When `face` is omitted, a prop uses `fast` (192). `createVideoEffects({face: {landmarker}})` and `fx.video.setFaceModel` accept `'fast'` or `'accurate'`. Anything else throws. `setFaceModel` replaces the face worker and keeps the last head until the new tracker reports. That method is on `fx.video`, not on the PulseFX handle. `sdk/pulsefx-video/index.d.ts` declares `setFaceModel`.
+`PulseFX.create` accepts `face`. `face: {landmarker: 'accurate'}` selects the 256 landmarker. When `face` is omitted, a prop uses `fast` (192). `createVideoEffects({face: {landmarker}})` and `fx.setFaceModel` accept `'fast'` or `'accurate'`. Anything else throws. `setFaceModel` replaces the face worker and keeps the last head until the new tracker reports. `sdk/pulsefx/index.d.ts` declares `setFaceModel` on the PulseFX handle.
 
 Caveats:
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {create, resolvePlan, support, defaultNsModel, PulseFX, formatR, rvmNetworkSize, cooperativeSupport, inspectorView, FrameRate} from './index.mjs';
+import {create, resolvePlan, support, defaultNsModel, PulseFX, formatR, rvmNetworkSize, cooperativeSupport, inspectorView, FrameRate, createLogger, setLogLevel, getLogLevel, addLogSink, listModels, CAPTURES, listAudioModels, minLatencySamples, AV_WINDOW} from './index.mjs';
 import {parsePropPack, PACK_SCHEMA} from '../pulsefx-compositor/prop-pack.mjs';
 
 test('cooperative matrices are the only opt-in, and they start off', () => {
@@ -56,7 +56,7 @@ test('the umbrella re-exports the ratio, cooperative and meter helpers', () => {
   assert.equal(typeof inspectorView, 'function');
   assert.equal(new FrameRate().fps(), null);
   const dts = readFileSync(new URL('./index.d.ts', import.meta.url), 'utf8');
-  for (const name of ['formatR', 'rvmNetworkSize', 'cooperativeSupport', 'inspectorView', 'class FrameRate']) assert.ok(dts.includes(name), name);
+  for (const name of ['formatR', 'rvmNetworkSize', 'cooperativeSupport', 'inspectorView', 'class FrameRate', 'createLogger', 'setLogLevel', 'addLogSink', 'listModels', 'listAudioModels', 'minLatencySamples', 'loadPropPack']) assert.ok(dts.includes(name), name);
 });
 
 test('a prop does not imply a background, and none clears one', () => {
@@ -82,4 +82,28 @@ test('passthrough does not require WebGPU; a video effect does', async () => {
   await fx.destroy();
   await assert.rejects(create(stream, {background: 'blur'}), /WebGPU/);
   assert.ok(support());
+  const idle = await create(stream, {});
+  await assert.rejects(idle.setAudioModel('dfn3-48k'), /running audio session/);
+  await assert.rejects(idle.replaceAudioInput({kind: 'audio'}), /running audio session/);
+  await idle.destroy();
+});
+
+test('PulseFX exports catalogue, overlay and audio helpers the playground needs', () => {
+  assert.equal(typeof listModels, 'function');
+  assert.ok(CAPTURES.some(entry => entry.id === '1280x720'));
+  assert.ok(listAudioModels({type: 'ns'}).some(entry => entry.id === 'dfn3-48k'));
+  assert.equal(minLatencySamples({rate: 48000, N: 960, H: 480}), 959);
+  assert.equal(AV_WINDOW.audioAheadMs > 0, true);
+});
+
+test('PulseFX exports the SDK logger', () => {
+  const seen = [];
+  const off = addLogSink(entry => seen.push(entry));
+  const previous = getLogLevel();
+  setLogLevel('info');
+  createLogger('pulsefx-test').info('logger export');
+  setLogLevel(previous);
+  off();
+  assert.equal(seen.at(-1)?.message, 'logger export');
+  assert.equal(seen.at(-1)?.scope, 'pulsefx-test');
 });

@@ -46,7 +46,7 @@ PulseFX is a bench for what Tract can run in the browser today: person matting, 
 | **Props on Tract wasm** | Head-locked stickers, sprite sheets, a flame, and small 3D meshes. Face tracking stays on Tract CPU wasm. See [Props](#props). |
 | **Logo overlay** | A logo drawn on the GPU as the last pass of every output frame. Anchor, size, opacity, and blend are live. See [Logo overlay](#logo-overlay). |
 | **Audio on Tract wasm** | Microphone noise suppression at 48 kHz. Default model: DeepFilterNet3. |
-| **One public entry** | `PulseFX.create(stream, options)` returns a processed stream. `fx.video` and `fx.audio` are the live sessions. |
+| **One public entry** | `PulseFX.create(stream, options)` returns a processed stream. Overlay, props, colour correction, and audio controls are methods on that handle. |
 
 Video needs WebGPU, OffscreenCanvas in a worker, and `requestVideoFrameCallback`.
 
@@ -74,25 +74,25 @@ Head-locked props follow the face. Built-ins include stickers, 3D meshes, the cl
 </p>
 
 ```js
-import {loadPropPack} from '/pulsefx-video/index.mjs';
+import {loadPropPack} from '/pulsefx/index.mjs';
 
-await fx.video.setProp('party-hat');
-await fx.video.setProp('crown');
+await fx.setProp('party-hat');
+await fx.setProp('crown');
 
 const pack = await loadPropPack('/public/props/packs/neon-abstract/props.json');
-await fx.video.setProp(pack.spec('neon-grid-visor'));
+await fx.setProp(pack.spec('neon-grid-visor'));
 ```
 
 ## Logo overlay
 
-The logo is a GPU pass after the background composite and the props, on every output frame. It stays on the same video session across `setModel`. `PulseFX.create` starts video when a background, prop, canvas, or face option is set. Then call the overlay on `fx.video`.
+The logo is a GPU pass after the background composite and the props, on every output frame. It stays on the same handle across `setModel`. `setOverlay` starts video when it is not already running.
 
 <p align="center">
   <img src="docs/media/overlay.jpg" alt="PulseFX logo overlay on the bottom-left of a composited frame" width="100%">
 </p>
 
 ```js
-await fx.video.setOverlay({
+await fx.setOverlay({
   url: '/logo.png',
   anchor: 'bottom-left',
   offset: {x: 16, y: 16},
@@ -101,9 +101,9 @@ await fx.video.setOverlay({
   blend: 'alpha',
 });
 
-await fx.video.setOverlay({opacity: 0.7, blend: 'soft-light'});
-await fx.video.setEnabled('overlay', false);
-await fx.video.clearOverlay();
+await fx.setOverlay({opacity: 0.7, blend: 'soft-light'});
+await fx.setPassEnabled('overlay', false);
+await fx.clearOverlay();
 ```
 
 | Option | Values |
@@ -115,7 +115,7 @@ await fx.video.clearOverlay();
 | `opacity` | `0` to `1`. Default `1`. |
 | `blend` | `alpha`, `multiply`, or `soft-light`. Default `alpha`. |
 
-The longer side of the decoded logo is capped at 2048 px. A failed load emits `overlayerror` and the video keeps running. `fx.video.getStats().overlay` reports whether the logo is on, its blend, and its drawn size.
+The longer side of the decoded logo is capped at 2048 px. A failed load emits `overlayerror` and the video keeps running. `fx.getStats().video.overlay` reports whether the logo is on, its blend, and its drawn size.
 
 ## Built on Tract
 

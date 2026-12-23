@@ -64,7 +64,7 @@ const fx = await PulseFX.create(stream, {audio: {model: 'dfn3-48k'}});
 
 - Do not pass `vad`.
 - Do not invent a model id, prop id, landmarker name, or blend mode.
-- Do not call video APIs on `fx.video` before a video effect has started.
+- Do not call video methods on the handle before a video effect has started, except those that start video themselves (`setBackground`, `setProp`, `setWeather`, `setOverlay`, `setFaceModel`, `setModel`).
 - Do not open the SDK from `file://`.
 - Do not treat WebGL 2 as the live video path.
 - Do not stop the caller's camera or microphone tracks in `fx.destroy()`.
