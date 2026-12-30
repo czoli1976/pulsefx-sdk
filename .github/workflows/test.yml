@@ -13,4 +13,4 @@ jobs:
         with:
           node-version: '22'
       - name: syntax and unit tests
-        run: ./test.sh
+        run: cd web && ./test.sh
