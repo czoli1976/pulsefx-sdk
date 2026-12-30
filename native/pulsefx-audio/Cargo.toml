@@ -1,0 +1,18 @@
+[package]
+name = "pulsefx-audio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+log.workspace = true
+parking_lot.workspace = true
+pulsefx-core.workspace = true
+pulsefx-tract.workspace = true
+rustfft.workspace = true
+tract-core.workspace = true
+
+[dev-dependencies]
+hound.workspace = true

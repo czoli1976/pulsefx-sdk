@@ -1,0 +1,36 @@
+[package]
+name = "pulsefx-video"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[features]
+default = []
+apple-vision = []
+
+[build-dependencies]
+cc = "1"
+
+[dependencies]
+anyhow.workspace = true
+bytemuck.workspace = true
+log.workspace = true
+parking_lot.workspace = true
+pollster.workspace = true
+pulsefx-core.workspace = true
+pulsefx-tract.workspace = true
+tract-wgpu.workspace = true
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+wgpu.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "vulkan", "wgsl"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+objc2 = "0.6.5"
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLDevice", "MTLTexture"] }
+
+[dev-dependencies]
+image.workspace = true
