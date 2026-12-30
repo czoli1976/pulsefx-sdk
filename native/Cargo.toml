@@ -5,6 +5,7 @@ members = [
     "pulsefx-tract",
     "pulsefx-audio",
     "pulsefx-video",
+    "pulsefx-livekit",
 ]
 
 [workspace.package]
