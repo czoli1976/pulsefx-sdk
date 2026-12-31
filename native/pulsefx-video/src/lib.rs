@@ -10,30 +10,26 @@ pub mod compositor;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Instant;
 
 use anyhow::{Context, Result};
 use parking_lot::Mutex;
-use pulsefx_core::{VideoFxStats, find_video_model, load_verified_bytes};
+use pulsefx_core::{VideoFxStats, VideoModelDef, find_video_model, load_verified_bytes};
 use pulsefx_tract::VideoSegmenter;
 
 pub use apple_vision::{AppleVisionQuality, SegmentationEngine, apple_vision_supported};
 pub use compositor::{GpuCompositor, blur_plan};
 pub use pulsefx_tract::{auto_rvm_ratio, format_r, rvm_scale};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub enum BackgroundMode {
+    #[default]
     None,
     Blur { strength: f32 },
     Color([f32; 3]),
     Image { rgba: Arc<Vec<u8>>, width: u32, height: u32, version: u64 },
     MaskDebug,
-}
-
-impl Default for BackgroundMode {
-    fn default() -> Self {
-        Self::None
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -114,27 +110,109 @@ impl PulseFxVideoHandle {
     }
 }
 
+#[derive(Clone, Debug)]
+struct TractTarget {
+    model_id: String,
+    /// Present for camera-sized models (RVM); `None` for fixed-size models.
+    rvm_dims: Option<(u32, u32)>,
+    /// Resolved RVM downsample ratio; `None` for fixed-size models.
+    rvm_ratio: Option<f32>,
+    /// Human-readable label (e.g. `"rvm (R=0.4)"` or `"mediapipe-landscape"`).
+    label: String,
+}
+
+impl TractTarget {
+    fn from_request(
+        model_id: &str,
+        width: u32,
+        height: u32,
+        rvm_ratio: Option<f32>,
+    ) -> Result<(VideoModelDef, Self)> {
+        let def = find_video_model(model_id)?;
+        let (rvm_dims, resolved_ratio, label) = if def.is_rvm() {
+            let r = pulsefx_tract::rvm_scale(width, height, rvm_ratio)?;
+            (Some((width, height)), Some(r), format!("{model_id} (R={})", format_r(r)))
+        } else {
+            (None, None, model_id.to_string())
+        };
+        Ok((
+            def,
+            Self {
+                model_id: model_id.to_string(),
+                rvm_dims,
+                rvm_ratio: resolved_ratio,
+                label,
+            },
+        ))
+    }
+
+    fn matches(&self, other: &Self) -> bool {
+        if self.model_id != other.model_id || self.rvm_dims != other.rvm_dims {
+            return false;
+        }
+        match (self.rvm_ratio, other.rvm_ratio) {
+            (Some(a), Some(b)) => (a - b).abs() <= 1e-6,
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
+    /// True if a loaded segmenter for `self` can safely keep processing frames of `(width, height)`
+    /// while another target loads in the background.
+    fn compatible_with_frame(&self, width: u32, height: u32) -> bool {
+        match self.rvm_dims {
+            Some((w, h)) => w == width && h == height,
+            None => true,
+        }
+    }
+}
+
+struct LoadedTract {
+    target: TractTarget,
+    segmenter: VideoSegmenter,
+}
+
+struct PendingLoad {
+    generation: u64,
+    target: TractTarget,
+    rx: Receiver<Result<LoadedTract, String>>,
+}
+
+enum TractReadiness {
+    /// A compatible `VideoSegmenter` is loaded and ready to run.
+    /// When `loading_label` is `Some`, a newer model/ratio is loading in the background
+    /// while the previous segmenter keeps producing frames (matching Web's `setModel`).
+    Ready { loading_label: Option<String> },
+    /// The requested model is loading in the background and no compatible segmenter is ready yet.
+    /// Callers should pass raw frames through until ready.
+    Loading { label: String },
+    /// A previous load for this exact target failed; pass frames through without re-spawning
+    /// until settings or dimensions change.
+    FailedPassthrough,
+}
+
 pub struct PulseFxVideo {
     weights_dir: PathBuf,
     verify_sha256: bool,
     settings: Arc<Mutex<VideoFxSettings>>,
     stats: Arc<Mutex<VideoFxStats>>,
     segmenter: Option<VideoSegmenter>,
+    loaded_target: Option<TractTarget>,
+    pending_load: Option<PendingLoad>,
+    failed_target: Option<TractTarget>,
+    load_generation: u64,
     #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
     vision: Option<apple_vision::AppleVisionSegmenter>,
     #[cfg(any(target_os = "macos", target_os = "ios"))]
     metal_interop: Option<apple_metal::MetalCvInterop>,
     compositor: Option<GpuCompositor>,
-    loaded_model_id: String,
-    loaded_dims: (u32, u32),
-    loaded_rvm_ratio: Option<f32>,
     uploaded_img_version: Option<u64>,
 }
 
 impl PulseFxVideo {
     pub fn new(weights_dir: impl Into<PathBuf>, initial: VideoFxSettings, verify_sha256: bool) -> Self {
         let stats = VideoFxStats {
-            enabled: initial.enabled,
+            enabled: false,
             model_id: initial.model_id.clone(),
             ..Default::default()
         };
@@ -144,14 +222,15 @@ impl PulseFxVideo {
             settings: Arc::new(Mutex::new(initial)),
             stats: Arc::new(Mutex::new(stats)),
             segmenter: None,
+            loaded_target: None,
+            pending_load: None,
+            failed_target: None,
+            load_generation: 0,
             #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
             vision: None,
             #[cfg(any(target_os = "macos", target_os = "ios"))]
             metal_interop: None,
             compositor: None,
-            loaded_model_id: String::new(),
-            loaded_dims: (0, 0),
-            loaded_rvm_ratio: None,
             uploaded_img_version: None,
         }
     }
@@ -172,44 +251,236 @@ impl PulseFxVideo {
         Ok(())
     }
 
-    fn ensure_loaded(
+    fn cancel_pending_load(&mut self) {
+        if self.pending_load.is_some() {
+            self.pending_load = None;
+            self.load_generation = self.load_generation.wrapping_add(1);
+        }
+    }
+
+    fn install_loaded_tract(&mut self, loaded: LoadedTract) {
+        if self.compositor.is_none() {
+            let ctx = loaded.segmenter.context();
+            self.compositor = Some(GpuCompositor::new(ctx.device().clone(), ctx.queue().clone()));
+        }
+        self.loaded_target = Some(loaded.target);
+        self.segmenter = Some(loaded.segmenter);
+        self.failed_target = None;
+    }
+
+    fn spawn_tract_load(
+        &mut self,
+        def: VideoModelDef,
+        target: TractTarget,
+        width: u32,
+        height: u32,
+        rvm_ratio: Option<f32>,
+    ) {
+        self.load_generation = self.load_generation.wrapping_add(1);
+        let generation = self.load_generation;
+        let weights_dir = self.weights_dir.clone();
+        let verify_sha256 = self.verify_sha256;
+        let target_for_thread = target.clone();
+        let (tx, rx) = mpsc::channel();
+        let tx_thread = tx.clone();
+
+        let spawned = std::thread::Builder::new()
+            .name(format!("pulsefx-load-{}", def.id))
+            .spawn(move || {
+                let res = (|| -> Result<LoadedTract> {
+                    let path = def.weight_path(&weights_dir);
+                    let expected = if verify_sha256 { Some(def.sha256.as_str()) } else { None };
+                    let bytes = load_verified_bytes(&path, expected)
+                        .with_context(|| format!("loading video model {}", def.id))?;
+                    let segmenter =
+                        VideoSegmenter::load_with_ratio(def, &bytes, width, height, rvm_ratio)?;
+                    Ok(LoadedTract { target: target_for_thread, segmenter })
+                })()
+                .map_err(|e| format!("{e:#}"));
+                let _ = tx_thread.send(res);
+            });
+
+        match spawned {
+            Ok(_) => {
+                self.pending_load = Some(PendingLoad { generation, target, rx });
+            }
+            Err(e) => {
+                let _ = tx.send(Err(format!("spawning video model loader thread: {e}")));
+                self.pending_load = Some(PendingLoad { generation, target, rx });
+            }
+        }
+    }
+
+    /// Non-blocking poll/kickoff for the requested Tract model.
+    ///
+    /// - If the requested model is already loaded, returns `Ready { loading_label: None }`.
+    /// - If a background load finished, installs it immediately.
+    /// - Otherwise kicks off a background load thread and either keeps the previous compatible
+    ///   segmenter running (`Ready { loading_label: Some(..) }`) or signals passthrough (`Loading`).
+    fn poll_tract_ready(
         &mut self,
         model_id: &str,
         width: u32,
         height: u32,
         rvm_ratio: Option<f32>,
-    ) -> Result<()> {
-        let def = find_video_model(model_id)?;
-        let target_ratio = if def.is_rvm() {
-            Some(pulsefx_tract::rvm_scale(width, height, rvm_ratio)?)
-        } else {
-            None
-        };
-        let ratio_changed = match (self.loaded_rvm_ratio, target_ratio) {
-            (Some(a), Some(b)) => (a - b).abs() > 1e-6,
-            (None, None) => false,
-            _ => true,
-        };
-        let need_model = self.segmenter.is_none()
-            || self.loaded_model_id != model_id
-            || (def.is_rvm() && (self.loaded_dims != (width, height) || ratio_changed));
+    ) -> Result<TractReadiness> {
+        let (def, target) = TractTarget::from_request(model_id, width, height, rvm_ratio)?;
 
-        if need_model {
-            let path = def.weight_path(&self.weights_dir);
-            let expected = if self.verify_sha256 { Some(def.sha256.as_str()) } else { None };
-            let bytes = load_verified_bytes(&path, expected)
-                .with_context(|| format!("loading video model {model_id}"))?;
-            let seg = VideoSegmenter::load_with_ratio(def, &bytes, width, height, rvm_ratio)?;
-            if self.compositor.is_none() {
-                let ctx = seg.context();
-                self.compositor = Some(GpuCompositor::new(ctx.device().clone(), ctx.queue().clone()));
+        // 1. Poll any in-flight background load.
+        if let Some(pending) = self.pending_load.as_ref() {
+            match pending.rx.try_recv() {
+                Ok(Ok(loaded)) => {
+                    let pending_gen = pending.generation;
+                    self.pending_load = None;
+                    if pending_gen == self.load_generation {
+                        self.install_loaded_tract(loaded);
+                    }
+                }
+                Ok(Err(err_msg)) => {
+                    let pending_gen = pending.generation;
+                    let failed = pending.target.clone();
+                    self.pending_load = None;
+                    if pending_gen == self.load_generation {
+                        self.failed_target = Some(failed);
+                        anyhow::bail!("{err_msg}");
+                    }
+                }
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => {
+                    let pending_gen = pending.generation;
+                    let failed = pending.target.clone();
+                    self.pending_load = None;
+                    if pending_gen == self.load_generation {
+                        self.failed_target = Some(failed);
+                        anyhow::bail!("video model loader thread terminated unexpectedly");
+                    }
+                }
             }
-            self.loaded_model_id = model_id.to_string();
-            self.loaded_dims = (width, height);
-            self.loaded_rvm_ratio = seg.rvm_ratio();
-            self.segmenter = Some(seg);
         }
-        Ok(())
+
+        // 2. If the currently loaded segmenter already matches the target, we're ready.
+        if self.segmenter.is_some()
+            && self.loaded_target.as_ref().is_some_and(|t| t.matches(&target))
+        {
+            self.cancel_pending_load();
+            return Ok(TractReadiness::Ready { loading_label: None });
+        }
+
+        // 3. Avoid spin-retrying the exact same failed target every frame.
+        if self.failed_target.as_ref().is_some_and(|t| t.matches(&target)) {
+            if self.segmenter.is_some()
+                && self
+                    .loaded_target
+                    .as_ref()
+                    .is_some_and(|t| t.compatible_with_frame(width, height))
+            {
+                return Ok(TractReadiness::Ready { loading_label: None });
+            }
+            return Ok(TractReadiness::FailedPassthrough);
+        }
+
+        // 4. Ensure a background load is running for `target`.
+        let already_loading = self
+            .pending_load
+            .as_ref()
+            .is_some_and(|p| p.target.matches(&target));
+        if !already_loading {
+            self.spawn_tract_load(def, target.clone(), width, height, rvm_ratio);
+        }
+
+        // 5. While loading, keep the previous segmenter running if compatible with `(width, height)`,
+        //    otherwise pass raw camera frames through.
+        if self.segmenter.is_some()
+            && self
+                .loaded_target
+                .as_ref()
+                .is_some_and(|t| t.compatible_with_frame(width, height))
+        {
+            Ok(TractReadiness::Ready { loading_label: Some(target.label) })
+        } else {
+            Ok(TractReadiness::Loading { label: target.label })
+        }
+    }
+
+    fn record_bypass_stats(&self, loading: Option<&str>) {
+        let mut st = self.stats.lock();
+        st.enabled = false;
+        match loading {
+            Some(label) => {
+                st.loading = true;
+                st.loading_model_id = label.to_string();
+                st.model_id = label.to_string();
+            }
+            None => {
+                st.loading = false;
+                st.loading_model_id.clear();
+            }
+        }
+    }
+
+    /// Block until the model required for the current settings and `(width, height)` is loaded.
+    ///
+    /// Live camera pipelines should not call this: `process_*` loads models asynchronously
+    /// in the background while passing raw frames through (or keeping the previous model active).
+    /// This helper is useful for offline processing, benchmarks, and tests.
+    pub fn wait_ready(&mut self, width: u32, height: u32) -> Result<()> {
+        let settings = self.settings.lock().clone();
+        if !settings.enabled || matches!(settings.background, BackgroundMode::None) {
+            return Ok(());
+        }
+        match settings.engine {
+            SegmentationEngine::TractWgpu => {
+                // Allow retrying if a prior failure occurred and caller explicitly waits.
+                self.failed_target = None;
+                let _ = self.poll_tract_ready(
+                    &settings.model_id,
+                    width,
+                    height,
+                    settings.rvm_ratio,
+                )?;
+                if let Some(pending) = self.pending_load.take() {
+                    let res = pending
+                        .rx
+                        .recv()
+                        .map_err(|_| anyhow::anyhow!("video model loader thread terminated"))?;
+                    match res {
+                        Ok(loaded) => {
+                            if pending.generation == self.load_generation {
+                                self.install_loaded_tract(loaded);
+                            }
+                        }
+                        Err(err_msg) => {
+                            self.failed_target = Some(pending.target);
+                            anyhow::bail!("{err_msg}");
+                        }
+                    }
+                }
+                Ok(())
+            }
+            SegmentationEngine::AppleVision { quality } => {
+                #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
+                {
+                    self.ensure_compositor()?;
+                    if self.vision.as_ref().is_none_or(|v| v.quality() != quality) {
+                        let ctx = tract_wgpu::try_wgpu_context()
+                            .context("initializing tract-wgpu context")?;
+                        self.vision = Some(apple_vision::AppleVisionSegmenter::new(
+                            quality,
+                            ctx.device().clone(),
+                            ctx.queue().clone(),
+                        )?);
+                    }
+                    Ok(())
+                }
+                #[cfg(not(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision")))]
+                {
+                    let _ = quality;
+                    anyhow::bail!(
+                        "Apple Vision segmentation requires iOS/macOS built with feature `apple-vision`"
+                    );
+                }
+            }
+        }
     }
 
     /// Process an I420 frame in-place (writes tightly packed output planes).
@@ -231,10 +502,30 @@ impl PulseFxVideo {
     ) -> Result<bool> {
         let settings = self.settings.lock().clone();
         if !settings.enabled || matches!(settings.background, BackgroundMode::None) {
-            let mut st = self.stats.lock();
-            st.enabled = false;
+            self.cancel_pending_load();
+            self.record_bypass_stats(None);
             return Ok(false);
         }
+
+        let tract_loading_label = match settings.engine {
+            SegmentationEngine::TractWgpu => {
+                match self.poll_tract_ready(&settings.model_id, width, height, settings.rvm_ratio)? {
+                    TractReadiness::Ready { loading_label } => loading_label,
+                    TractReadiness::Loading { label } => {
+                        self.record_bypass_stats(Some(&label));
+                        return Ok(false);
+                    }
+                    TractReadiness::FailedPassthrough => {
+                        self.record_bypass_stats(None);
+                        return Ok(false);
+                    }
+                }
+            }
+            SegmentationEngine::AppleVision { .. } => {
+                self.cancel_pending_load();
+                None
+            }
+        };
 
         let (mode, colour, blur_strength) = match &settings.background {
             BackgroundMode::None => (4u32, [0.0; 3], 24.0),
@@ -248,7 +539,6 @@ impl PulseFxVideo {
         let t_total = Instant::now();
         let (mask_dims, model_label, backend, infer_ms, cam_ready) = match settings.engine {
             SegmentationEngine::TractWgpu => {
-                self.ensure_loaded(&settings.model_id, width, height, settings.rvm_ratio)?;
                 let (mw, mh) = self.segmenter.as_ref().unwrap().model_dims();
                 let (in_tex, in_view) = self.compositor.as_mut().unwrap().upload_i420_to_rgba(
                     y,
@@ -267,10 +557,7 @@ impl PulseFxVideo {
                 let seg = self.segmenter.as_mut().unwrap();
                 seg.infer_texture_to_mask(in_tex, in_view, mw, mh)?;
                 let infer_ms = t_infer.elapsed().as_secs_f32() * 1000.0;
-                let model_label = match seg.rvm_ratio() {
-                    Some(r) => format!("{} (R={})", settings.model_id, format_r(r)),
-                    None => settings.model_id.clone(),
-                };
+                let model_label = self.loaded_target.as_ref().unwrap().label.clone();
                 ((mw, mh), model_label, seg.backend_name().to_string(), infer_ms, true)
             }
             SegmentationEngine::AppleVision { quality } => {
@@ -359,6 +646,8 @@ impl PulseFxVideo {
 
         let mut st = self.stats.lock();
         st.enabled = true;
+        st.loading = tract_loading_label.is_some();
+        st.loading_model_id = tract_loading_label.unwrap_or_default();
         st.model_id = model_label;
         st.backend = backend;
         st.width = width;
@@ -387,10 +676,30 @@ impl PulseFxVideo {
     ) -> Result<bool> {
         let settings = self.settings.lock().clone();
         if !settings.enabled || matches!(settings.background, BackgroundMode::None) {
-            let mut st = self.stats.lock();
-            st.enabled = false;
+            self.cancel_pending_load();
+            self.record_bypass_stats(None);
             return Ok(false);
         }
+
+        let tract_loading_label = match settings.engine {
+            SegmentationEngine::TractWgpu => {
+                match self.poll_tract_ready(&settings.model_id, width, height, settings.rvm_ratio)? {
+                    TractReadiness::Ready { loading_label } => loading_label,
+                    TractReadiness::Loading { label } => {
+                        self.record_bypass_stats(Some(&label));
+                        return Ok(false);
+                    }
+                    TractReadiness::FailedPassthrough => {
+                        self.record_bypass_stats(None);
+                        return Ok(false);
+                    }
+                }
+            }
+            SegmentationEngine::AppleVision { .. } => {
+                self.cancel_pending_load();
+                None
+            }
+        };
 
         let (mode, colour, blur_strength) = match &settings.background {
             BackgroundMode::None => (4u32, [0.0; 3], 24.0),
@@ -404,7 +713,6 @@ impl PulseFxVideo {
         let t_total = Instant::now();
         let (mask_dims, model_label, backend, infer_ms, cam_ready) = match settings.engine {
             SegmentationEngine::TractWgpu => {
-                self.ensure_loaded(&settings.model_id, width, height, settings.rvm_ratio)?;
                 let (mw, mh) = self.segmenter.as_ref().unwrap().model_dims();
                 let (in_tex, in_view) = self.compositor.as_mut().unwrap().upload_nv12_to_rgba(
                     y,
@@ -421,10 +729,7 @@ impl PulseFxVideo {
                 let seg = self.segmenter.as_mut().unwrap();
                 seg.infer_texture_to_mask(in_tex, in_view, mw, mh)?;
                 let infer_ms = t_infer.elapsed().as_secs_f32() * 1000.0;
-                let model_label = match seg.rvm_ratio() {
-                    Some(r) => format!("{} (R={})", settings.model_id, format_r(r)),
-                    None => settings.model_id.clone(),
-                };
+                let model_label = self.loaded_target.as_ref().unwrap().label.clone();
                 ((mw, mh), model_label, seg.backend_name().to_string(), infer_ms, true)
             }
             SegmentationEngine::AppleVision { quality } => {
@@ -510,6 +815,8 @@ impl PulseFxVideo {
 
         let mut st = self.stats.lock();
         st.enabled = true;
+        st.loading = tract_loading_label.is_some();
+        st.loading_model_id = tract_loading_label.unwrap_or_default();
         st.model_id = model_label;
         st.backend = backend;
         st.width = width;
@@ -534,8 +841,8 @@ impl PulseFxVideo {
     ) -> Result<Option<*mut std::ffi::c_void>> {
         let settings = self.settings.lock().clone();
         if !settings.enabled || matches!(settings.background, BackgroundMode::None) {
-            let mut st = self.stats.lock();
-            st.enabled = false;
+            self.cancel_pending_load();
+            self.record_bypass_stats(None);
             return Ok(None);
         }
 
@@ -543,6 +850,28 @@ impl PulseFxVideo {
         if !is_nv12 {
             anyhow::bail!("CVPixelBuffer is not NV12 (420v/420f)");
         }
+
+        // Check/kick off Tract model loading before wrapping textures or allocating `out_pb`
+        // so passthrough frames return immediately with zero GPU overhead.
+        let tract_loading_label = match settings.engine {
+            SegmentationEngine::TractWgpu => {
+                match self.poll_tract_ready(&settings.model_id, width, height, settings.rvm_ratio)? {
+                    TractReadiness::Ready { loading_label } => loading_label,
+                    TractReadiness::Loading { label } => {
+                        self.record_bypass_stats(Some(&label));
+                        return Ok(None);
+                    }
+                    TractReadiness::FailedPassthrough => {
+                        self.record_bypass_stats(None);
+                        return Ok(None);
+                    }
+                }
+            }
+            SegmentationEngine::AppleVision { .. } => {
+                self.cancel_pending_load();
+                None
+            }
+        };
 
         let (mode, colour, blur_strength) = match &settings.background {
             BackgroundMode::None => (4u32, [0.0; 3], 24.0),
@@ -617,7 +946,6 @@ impl PulseFxVideo {
 
         let (mask_dims, model_label, backend, infer_ms, cam_ready) = match settings.engine {
             SegmentationEngine::TractWgpu => {
-                self.ensure_loaded(&settings.model_id, width, height, settings.rvm_ratio)?;
                 let (mw, mh) = self.segmenter.as_ref().unwrap().model_dims();
                 let (in_tex, in_view) = self.compositor.as_mut().unwrap().prepare_nv12_views_to_rgba(
                     &in_y_view,
@@ -631,10 +959,7 @@ impl PulseFxVideo {
                 let seg = self.segmenter.as_mut().unwrap();
                 seg.infer_texture_to_mask(in_tex, in_view, mw, mh)?;
                 let infer_ms = t_infer.elapsed().as_secs_f32() * 1000.0;
-                let model_label = match seg.rvm_ratio() {
-                    Some(r) => format!("{} (R={})", settings.model_id, format_r(r)),
-                    None => settings.model_id.clone(),
-                };
+                let model_label = self.loaded_target.as_ref().unwrap().label.clone();
                 ((mw, mh), model_label, format!("{}-zc", seg.backend_name()), infer_ms, true)
             }
             SegmentationEngine::AppleVision { quality } => {
@@ -739,6 +1064,8 @@ impl PulseFxVideo {
         let total_ms = t_total.elapsed().as_secs_f32() * 1000.0;
         let mut st = self.stats.lock();
         st.enabled = true;
+        st.loading = tract_loading_label.is_some();
+        st.loading_model_id = tract_loading_label.unwrap_or_default();
         st.model_id = model_label;
         st.backend = backend;
         st.width = width;
@@ -819,6 +1146,7 @@ mod tests {
             ..Default::default()
         };
         let mut fx = PulseFxVideo::new(&weights, settings, false);
+        fx.wait_ready(w, h).unwrap();
         assert!(fx.process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov).unwrap());
 
         let fg_px = oy.iter().filter(|&&b| b > 128).count();
@@ -869,6 +1197,7 @@ mod tests {
             ..Default::default()
         };
         let mut fx = PulseFxVideo::new(&weights, settings, false);
+        fx.wait_ready(w, h).unwrap();
         let mut sts = Vec::new();
         for _ in 0..5 {
             assert!(fx.process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov).unwrap());
@@ -890,6 +1219,7 @@ mod tests {
         let mut oy7 = vec![0u8; y7.len()];
         let mut ou7 = vec![0u8; u7.len()];
         let mut ov7 = vec![0u8; v7.len()];
+        fx.wait_ready(w7, h7).unwrap();
         let mut sts7 = Vec::new();
         for _ in 0..5 {
             assert!(fx.process_i420(&y7, w7, &u7, w7 / 2, &v7, w7 / 2, w7, h7, &mut oy7, &mut ou7, &mut ov7).unwrap());
@@ -1024,6 +1354,7 @@ mod tests {
                 ..Default::default()
             };
             let mut fx = PulseFxVideo::new(&weights, settings, false);
+            fx.wait_ready(w, h).unwrap();
             let mut last = fx.stats();
             for _ in 0..4 {
                 assert!(fx.process_nv12(&y, w, &uv, w, w, h, &mut oy, &mut ouv).unwrap());
@@ -1114,6 +1445,7 @@ mod tests {
                 ..Default::default()
             };
             let mut fx = PulseFxVideo::new(&weights, settings, false);
+            fx.wait_ready(w, h).unwrap();
             let mut last_pb: *mut std::ffi::c_void = std::ptr::null_mut();
             for _ in 0..4 {
                 if !last_pb.is_null() {
@@ -1141,6 +1473,7 @@ mod tests {
 
             // Also verify explicit R=0.25 override reloads cleanly and runs faster.
             fx.handle().set_rvm_ratio(Some(0.25));
+            fx.wait_ready(w, h).unwrap();
             let mut last_pb: *mut std::ffi::c_void = std::ptr::null_mut();
             for _ in 0..4 {
                 if !last_pb.is_null() {
@@ -1198,5 +1531,98 @@ mod tests {
         }
 
         apple_metal::cv_release(in_pb);
+    }
+
+    #[test]
+    fn async_load_passes_through_then_swaps_live() {
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let weights = repo.join("web/samples/playground/weights");
+        let still = repo.join("web/sdk/public/fixtures/still.jpg");
+        if !weights.join("mediapipe_selfie_landscape.nnef.tgz").exists()
+            || !weights.join("rvm_mobilenetv3_fp16.nnef.tgz").exists()
+            || !still.exists()
+        {
+            eprintln!("skipping async load test: assets missing");
+            return;
+        }
+        let img = image::open(&still).expect("decode still.jpg").to_rgba8();
+        let w = img.width() & !1;
+        let h = img.height() & !1;
+        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+        for py in 0..h {
+            for px in 0..w {
+                rgba.extend_from_slice(&img.get_pixel(px, py).0);
+            }
+        }
+        let (y, u, v) = rgba_to_i420(&rgba, w, h);
+        let mut oy = vec![0u8; y.len()];
+        let mut ou = vec![0u8; u.len()];
+        let mut ov = vec![0u8; v.len()];
+
+        let settings = VideoFxSettings {
+            enabled: true,
+            model_id: "mediapipe-landscape".into(),
+            background: BackgroundMode::Blur { strength: 24.0 },
+            ..Default::default()
+        };
+        let mut fx = PulseFxVideo::new(&weights, settings, false);
+
+        // First call must return immediately in passthrough mode while loading in the background.
+        let t0 = Instant::now();
+        let processed = fx
+            .process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov)
+            .unwrap();
+        let first_call_ms = t0.elapsed().as_secs_f32() * 1000.0;
+        assert!(!processed, "first call should pass raw frame through while loading");
+        assert!(
+            first_call_ms < 50.0,
+            "first call should not block on model load, took {first_call_ms:.1} ms"
+        );
+        let st = fx.stats();
+        assert!(!st.enabled && st.loading && st.loading_model_id == "mediapipe-landscape");
+
+        // Poll until background load completes.
+        let deadline = Instant::now() + std::time::Duration::from_secs(30);
+        let mut became_ready = false;
+        while Instant::now() < deadline {
+            if fx
+                .process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov)
+                .unwrap()
+            {
+                became_ready = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(became_ready, "mediapipe-landscape never finished background load");
+        let st = fx.stats();
+        assert!(st.enabled && !st.loading && st.model_id == "mediapipe-landscape");
+
+        // Live switch to RVM: must keep processing with mediapipe-landscape while RVM loads!
+        fx.handle().set_model("rvm");
+        let kept_running = fx
+            .process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov)
+            .unwrap();
+        assert!(kept_running, "live model switch must keep previous model producing frames");
+        let st = fx.stats();
+        assert!(st.enabled && st.loading && st.model_id == "mediapipe-landscape");
+        assert!(st.loading_model_id.starts_with("rvm"));
+
+        // Poll until RVM swaps in atomically.
+        let deadline = Instant::now() + std::time::Duration::from_secs(30);
+        let mut swapped = false;
+        while Instant::now() < deadline {
+            assert!(
+                fx.process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov)
+                    .unwrap()
+            );
+            let st = fx.stats();
+            if !st.loading && st.model_id.starts_with("rvm") {
+                swapped = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(swapped, "live switch to rvm did not complete");
     }
 }

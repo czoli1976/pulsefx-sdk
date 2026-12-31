@@ -50,6 +50,7 @@ unsafe extern "C" {
 }
 
 /// Inspect a `CVPixelBufferRef`: returns `(width, height, is_nv12)`.
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub fn cv_pixel_buffer_info(pb: *mut c_void) -> Result<(u32, u32, bool)> {
     let (mut w, mut h, mut is_nv12) = (0u32, 0u32, 0u32);
     let rc = unsafe { pfx_cv_pixel_buffer_info(pb, &mut w, &mut h, &mut is_nv12) };
@@ -60,20 +61,30 @@ pub fn cv_pixel_buffer_info(pb: *mut c_void) -> Result<(u32, u32, bool)> {
 }
 
 /// Retain a `CVPixelBufferRef` (+1).
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub fn cv_retain(pb: *mut c_void) -> *mut c_void {
     unsafe { pfx_cv_retain(pb) }
 }
 
 /// Release a `CVPixelBufferRef` (-1).
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub fn cv_release(pb: *mut c_void) {
     unsafe { pfx_cv_release(pb) }
 }
 
 /// Borrow NV12 planes of a `CVPixelBufferRef` read-only for the duration of `f` (e.g. UI preview).
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub fn with_locked_nv12_ro<R>(
     pb: *mut c_void,
     f: impl FnOnce(&[u8], u32, &[u8], u32, u32, u32) -> R,
 ) -> Result<R> {
+    struct UnlockGuard(*mut c_void);
+    impl Drop for UnlockGuard {
+        fn drop(&mut self) {
+            unsafe { pfx_cv_unlock_ro(self.0) };
+        }
+    }
+
     let mut y_ptr: *const u8 = std::ptr::null();
     let mut uv_ptr: *const u8 = std::ptr::null();
     let (mut y_stride, mut uv_stride, mut w, mut h) = (0u32, 0u32, 0u32, 0u32);
@@ -91,6 +102,7 @@ pub fn with_locked_nv12_ro<R>(
     if rc != 0 || y_ptr.is_null() || uv_ptr.is_null() {
         bail!("failed to lock NV12 CVPixelBuffer read-only (code {rc})");
     }
+    let _unlock = UnlockGuard(pb);
     let y_len = (y_stride as usize) * (h as usize);
     let uv_len = (uv_stride as usize) * ((h / 2) as usize);
     let res = unsafe {
@@ -98,7 +110,6 @@ pub fn with_locked_nv12_ro<R>(
         let uv = std::slice::from_raw_parts(uv_ptr, uv_len);
         f(y, y_stride, uv, uv_stride, w, h)
     };
-    unsafe { pfx_cv_unlock_ro(pb) };
     Ok(res)
 }
 

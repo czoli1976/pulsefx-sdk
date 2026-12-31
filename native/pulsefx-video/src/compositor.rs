@@ -579,6 +579,7 @@ impl GpuCompositor {
         self.targets.as_ref().unwrap()
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn upload_i420(
         &mut self,
         y: &[u8],
@@ -1635,7 +1636,7 @@ impl GpuCompositor {
             *ready_cb.lock() = Some(res);
         });
         self.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None })?;
-        let map_res = ready.lock().take().unwrap_or_else(|| Ok(()));
+        let map_res = ready.lock().take().unwrap_or(Ok(()));
         if let Err(e) = map_res {
             bail!("staging buffer map failed: {e}");
         }
