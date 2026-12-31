@@ -11,8 +11,10 @@ import audioManifest from '../pulsefx-audio/models.json' with { type: 'json' };
 import { cooperativeSupport } from '../pulsefx-core/cooperative.mjs';
 import { BUILTIN_PROPS } from '../pulsefx-compositor/props.mjs';
 import { PACK_SCHEMA } from '../pulsefx-compositor/prop-pack.mjs';
+import { support, resolveBackends, videoBackends, audioBackends, defaultVideoBackend, defaultAudioBackend } from './backends.mjs';
 
 export { cooperativeSupport };
+export { support, videoBackends, audioBackends, defaultVideoBackend, defaultAudioBackend };
 export { formatR, rvmNetworkSize } from '../fx-inference/models.mjs';
 export { inspectorView } from '../pulsefx-core/inspector.mjs';
 export { FrameRate } from '../pulsefx-core/frame-rate.mjs';
@@ -38,14 +40,6 @@ function nsModels() {
 }
 export function defaultNsModel() {
   return nsModels().find(entry => entry.default)?.id ?? nsModels()[0]?.id ?? null;
-}
-
-/** '' when video can start. A string is the reason it cannot. Audio-only calls do not need this. */
-export function support(win = globalThis) {
-  if (!win.navigator?.gpu) return 'This browser has no WebGPU, which the compositor and tract-wgpu need.';
-  if (!win.Worker || !win.HTMLCanvasElement?.prototype.transferControlToOffscreen) return 'This browser lacks OffscreenCanvas in workers.';
-  if (!win.HTMLVideoElement?.prototype.requestVideoFrameCallback) return 'This browser lacks requestVideoFrameCallback.';
-  return '';
 }
 
 function assertVideoModel(model) {
@@ -108,6 +102,7 @@ export function resolvePlan(options = {}) {
     audio,
     prop,
     cooperative,
+    backends: resolveBackends(options.backends),
     ingest: options.ingest,
     tractKnobs: options.tractKnobs,
     logLevel: options.logLevel,
@@ -166,6 +161,7 @@ async function adapterCooperative(requested) {
  * @param {'blur'|'none'|object} [options.background]  omitted or 'none' leaves the video track untouched
  * @param {'denoise'|false|object} [options.audio]     'denoise' is the models.json default (DeepFilterNet3)
  * @param {boolean} [options.cooperative]              workgroup cooperative matrices, off unless true
+ * @param {object} [options.backends]                 {video, audio}, each 'auto' or an id from videoBackends()/audioBackends()
  * @param {string|null} [options.props]                built-in prop id, or a pack spec object
  * @param {string} [options.model]                     video model id or family from models.json, default rvm
  */
@@ -457,6 +453,7 @@ export async function create(stream, options = {}) {
           supported: coop.supported,
           active: Boolean(videoFx?.info?.cooperative),
         },
+        backends: {video: videoFx ? plan.backends.video : null, audio: audioFx ? plan.backends.audio : null},
         info: videoFx?.info ?? null,
         video,
         audio,
@@ -473,4 +470,4 @@ export async function create(stream, options = {}) {
   return api;
 }
 
-export const PulseFX = {create, support, resolvePlan, defaultNsModel, PACK_SCHEMA};
+export const PulseFX = {create, support, videoBackends, audioBackends, defaultVideoBackend, defaultAudioBackend, resolvePlan, defaultNsModel, PACK_SCHEMA};

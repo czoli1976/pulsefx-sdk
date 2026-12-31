@@ -10,6 +10,21 @@ Video starts only when one of these is set: `background`, `props`, `canvas`, `vi
 
 `PulseFX.support()` returns `''` when video can start, or one sentence when it cannot. Video needs WebGPU, OffscreenCanvas in a worker, and `requestVideoFrameCallback`. WebGL 2 is not a video path. Audio-only and passthrough calls do not need WebGPU.
 
+## Backends
+
+Audio and video each have their own list, default and choice.
+
+```js
+await PulseFX.videoBackends();
+// [{backend: 'webgpu', available: true, isDefault: true, device: 'apple metal-3', unavailableReason: null}]
+await PulseFX.audioBackends();        // [{backend: 'wasm', ...}]
+await PulseFX.defaultVideoBackend();  // 'webgpu', or rejects with the reason
+const fx = await PulseFX.create(stream, {background: 'blur', backends: {video: 'webgpu', audio: 'auto'}});
+fx.getStats().backends;               // {video: 'webgpu', audio: null}
+```
+
+A browser has one backend per effect today: WebGPU for video, WebAssembly on the CPU for audio. An unknown backend throws, and there is no silent fallback. WebGL is not listed because the SDK does not run on it.
+
 ## Handle
 
 | Call | What it does |
@@ -23,7 +38,7 @@ Video starts only when one of these is set: `background`, `props`, `canvas`, `vi
 | `fx.setProp(idOrSpec)` | Built-in prop id, or `pack.spec(id)`. |
 | `fx.setWeather({cloud, season, density, preview})` | Mood cloud and seasonal particles. Not a prop. See `LLM-props.md`. |
 | `fx.setEnabled(false)` | Puts the original camera and microphone tracks back on `fx.stream`. |
-| `fx.getStats()` | `{enabled, model, audioModel, cooperative, video, audio}`. |
+| `fx.getStats()` | `{enabled, model, audioModel, cooperative, backends, video, audio}`. |
 | `fx.destroy()` | Stops the SDK sessions. It does not stop the caller's camera or microphone tracks. |
 
 These are on the PulseFX handle: `setOverlay`, `clearOverlay`, `setHarmonize`, `setHold`, `setOptions`, `setFaceModel`, `setFaceDebug`, `warmProps`, `followAudioLevel`, `setPassEnabled('overlay'|'props', on)`, `clearProp`, and the audio controls `setAudioExecution`, `setAudioModelParams`, `setAudioControl`, `setAudioAdaptiveBuffer`, `setAudioBypass`, `setAudioAttenuation`, `setAudioExtraDelayMs`, `setAudioModel`, `replaceAudioInput`.
@@ -83,7 +98,7 @@ Useful stats are on `fx.getStats().audio`: `latency.totalMs`, `model.frameMs`, `
 
 ## Stats
 
-`fx.getStats()` returns `{enabled, model, audioModel, cooperative, video, audio}`.
+`fx.getStats()` returns `{enabled, model, audioModel, cooperative, backends, video, audio}`.
 
 `video`, once a session exists, includes `fps`, `modelFps`, `mask`, `compositeMs`, `outputFrames`, `status`, `modelId`, and `overlay`.
 
