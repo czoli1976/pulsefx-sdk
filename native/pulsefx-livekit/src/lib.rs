@@ -67,14 +67,6 @@ impl VideoTrackProcessor for PulseFxVideoProcessor {
         frame: VideoFrame<&livekit::webrtc::video_frame::native::NativeBuffer>,
     ) -> Result<Option<VideoFrame<livekit::webrtc::video_frame::native::NativeBuffer>>, String> {
         let in_pb = frame.buffer.get_cv_pixel_buffer();
-        let settings = self.handle.settings();
-        if !settings.enabled || matches!(settings.background, BackgroundMode::None) {
-            if let Some(cb) = &self.on_frame {
-                cb(PreviewFrame::CvPixelBuffer(in_pb));
-            }
-            return Ok(None);
-        }
-
         let fx = self.fx.get_mut().map_err(|_| "video processor mutex poisoned".to_string())?;
         match fx.process_cv_pixel_buffer(in_pb) {
             Ok(Some(out_pb)) => {
@@ -114,22 +106,22 @@ impl VideoTrackProcessor for PulseFxVideoProcessor {
         &mut self,
         frame: VideoFrame<&NV12Buffer>,
     ) -> Result<Option<VideoFrame<NV12Buffer>>, String> {
+        let w = frame.buffer.width();
+        let h = frame.buffer.height();
+        let (sy, suv) = frame.buffer.strides();
+        let (y, uv) = frame.buffer.data();
+        let fx = self.fx.get_mut().map_err(|_| "video processor mutex poisoned".to_string())?;
         let settings = self.handle.settings();
         if !settings.enabled || matches!(settings.background, BackgroundMode::None) {
+            let _ = fx.process_nv12(&[], 0, &[], 0, w, h, &mut [], &mut []);
             if let Some(cb) = &self.on_frame {
                 cb(PreviewFrame::Nv12(frame.buffer));
             }
             return Ok(None);
         }
-
-        let w = frame.buffer.width();
-        let h = frame.buffer.height();
-        let (sy, suv) = frame.buffer.strides();
-        let (y, uv) = frame.buffer.data();
         let mut out_buf = NV12Buffer::new(w, h);
         let (oy, ouv) = out_buf.data_mut();
 
-        let fx = self.fx.get_mut().map_err(|_| "video processor mutex poisoned".to_string())?;
         match fx.process_nv12(y, sy, uv, suv, w, h, oy, ouv) {
             Ok(true) => {
                 if let Some(cb) = &self.on_frame {
@@ -158,22 +150,22 @@ impl VideoTrackProcessor for PulseFxVideoProcessor {
     }
 
     fn process(&mut self, frame: VideoFrame<I420Buffer>) -> Result<VideoFrame<I420Buffer>, String> {
+        let w = frame.buffer.width();
+        let h = frame.buffer.height();
+        let (sy, su, sv) = frame.buffer.strides();
+        let (y, u, v) = frame.buffer.data();
+        let fx = self.fx.get_mut().map_err(|_| "video processor mutex poisoned".to_string())?;
         let settings = self.handle.settings();
         if !settings.enabled || matches!(settings.background, BackgroundMode::None) {
+            let _ = fx.process_i420(&[], 0, &[], 0, &[], 0, w, h, &mut [], &mut [], &mut []);
             if let Some(cb) = &self.on_frame {
                 cb(PreviewFrame::I420(&frame.buffer));
             }
             return Ok(frame);
         }
-
-        let w = frame.buffer.width();
-        let h = frame.buffer.height();
-        let (sy, su, sv) = frame.buffer.strides();
-        let (y, u, v) = frame.buffer.data();
         let mut out_buf = I420Buffer::new(w, h);
         let (oy, ou, ov) = out_buf.data_mut();
 
-        let fx = self.fx.get_mut().map_err(|_| "video processor mutex poisoned".to_string())?;
         match fx.process_i420(y, sy, u, su, v, sv, w, h, oy, ou, ov) {
             Ok(true) => {
                 if let Some(cb) = &self.on_frame {
