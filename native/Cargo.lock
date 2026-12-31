@@ -581,7 +581,7 @@ dependencies = [
 [[package]]
 name = "device-info"
 version = "0.1.1"
-source = "git+https://github.com/czoli1976/rust-sdks?rev=f984b29d8e9da1ed00eb366713ce217266b31d1a#f984b29d8e9da1ed00eb366713ce217266b31d1a"
+source = "git+https://github.com/czoli1976/rust-sdks?rev=35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa#35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa"
 dependencies = [
  "core-foundation",
  "jni",
@@ -1440,7 +1440,7 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 [[package]]
 name = "libwebrtc"
 version = "0.5.2"
-source = "git+https://github.com/czoli1976/rust-sdks?rev=f984b29d8e9da1ed00eb366713ce217266b31d1a#f984b29d8e9da1ed00eb366713ce217266b31d1a"
+source = "git+https://github.com/czoli1976/rust-sdks?rev=35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa#35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa"
 dependencies = [
  "cxx",
  "jni",
@@ -1490,7 +1490,7 @@ checksum = "02b614978e47ce529faee66579f2b2fe19c94aa96d910a6a9a8043b2b02d8175"
 [[package]]
 name = "livekit"
 version = "0.15.0"
-source = "git+https://github.com/czoli1976/rust-sdks?rev=f984b29d8e9da1ed00eb366713ce217266b31d1a#f984b29d8e9da1ed00eb366713ce217266b31d1a"
+source = "git+https://github.com/czoli1976/rust-sdks?rev=35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa#35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa"
 dependencies = [
  "bmrng",
  "bytes",
@@ -1518,7 +1518,7 @@ dependencies = [
 [[package]]
 name = "livekit-common"
 version = "0.2.4"
-source = "git+https://github.com/czoli1976/rust-sdks?rev=f984b29d8e9da1ed00eb366713ce217266b31d1a#f984b29d8e9da1ed00eb366713ce217266b31d1a"
+source = "git+https://github.com/czoli1976/rust-sdks?rev=35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa#35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa"
 dependencies = [
  "livekit-protocol",
 ]
@@ -1526,7 +1526,7 @@ dependencies = [
 [[package]]
 name = "livekit-data-stream"
 version = "0.3.4"
-source = "git+https://github.com/czoli1976/rust-sdks?rev=f984b29d8e9da1ed00eb366713ce217266b31d1a#f984b29d8e9da1ed00eb366713ce217266b31d1a"
+source = "git+https://github.com/czoli1976/rust-sdks?rev=35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa#35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa"
 dependencies = [
  "async-compression",
  "bmrng",
@@ -1549,7 +1549,7 @@ dependencies = [
 [[package]]
 name = "livekit-datatrack"
 version = "0.5.0"
-source = "git+https://github.com/czoli1976/rust-sdks?rev=f984b29d8e9da1ed00eb366713ce217266b31d1a#f984b29d8e9da1ed00eb366713ce217266b31d1a"
+source = "git+https://github.com/czoli1976/rust-sdks?rev=35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa#35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa"
 dependencies = [
  "anyhow",
  "bytes",
@@ -1567,7 +1567,7 @@ dependencies = [
 [[package]]
 name = "livekit-net"
 version = "0.2.1"
-source = "git+https://github.com/czoli1976/rust-sdks?rev=f984b29d8e9da1ed00eb366713ce217266b31d1a#f984b29d8e9da1ed00eb366713ce217266b31d1a"
+source = "git+https://github.com/czoli1976/rust-sdks?rev=35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa#35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa"
 dependencies = [
  "async-trait",
  "base64 0.21.7",
@@ -1585,7 +1585,7 @@ dependencies = [
 [[package]]
 name = "livekit-protocol"
 version = "0.13.0"
-source = "git+https://github.com/czoli1976/rust-sdks?rev=f984b29d8e9da1ed00eb366713ce217266b31d1a#f984b29d8e9da1ed00eb366713ce217266b31d1a"
+source = "git+https://github.com/czoli1976/rust-sdks?rev=35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa#35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa"
 dependencies = [
  "pbjson",
  "pbjson-types",
@@ -1596,7 +1596,7 @@ dependencies = [
 [[package]]
 name = "livekit-region"
 version = "0.1.2"
-source = "git+https://github.com/czoli1976/rust-sdks?rev=f984b29d8e9da1ed00eb366713ce217266b31d1a#f984b29d8e9da1ed00eb366713ce217266b31d1a"
+source = "git+https://github.com/czoli1976/rust-sdks?rev=35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa#35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa"
 dependencies = [
  "serde",
 ]
@@ -1604,7 +1604,7 @@ dependencies = [
 [[package]]
 name = "livekit-rpc"
 version = "0.4.4"
-source = "git+https://github.com/czoli1976/rust-sdks?rev=f984b29d8e9da1ed00eb366713ce217266b31d1a#f984b29d8e9da1ed00eb366713ce217266b31d1a"
+source = "git+https://github.com/czoli1976/rust-sdks?rev=35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa#35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa"
 dependencies = [
  "livekit-common",
  "livekit-data-stream",
@@ -1620,7 +1620,7 @@ dependencies = [
 [[package]]
 name = "livekit-signaling"
 version = "0.4.3"
-source = "git+https://github.com/czoli1976/rust-sdks?rev=f984b29d8e9da1ed00eb366713ce217266b31d1a#f984b29d8e9da1ed00eb366713ce217266b31d1a"
+source = "git+https://github.com/czoli1976/rust-sdks?rev=35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa#35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa"
 dependencies = [
  "base64 0.21.7",
  "device-info",
@@ -3828,7 +3828,7 @@ dependencies = [
 [[package]]
 name = "webrtc-sys"
 version = "0.4.2"
-source = "git+https://github.com/czoli1976/rust-sdks?rev=f984b29d8e9da1ed00eb366713ce217266b31d1a#f984b29d8e9da1ed00eb366713ce217266b31d1a"
+source = "git+https://github.com/czoli1976/rust-sdks?rev=35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa#35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa"
 dependencies = [
  "cc",
  "cxx",
@@ -3842,7 +3842,7 @@ dependencies = [
 [[package]]
 name = "webrtc-sys-build"
 version = "0.3.22"
-source = "git+https://github.com/czoli1976/rust-sdks?rev=f984b29d8e9da1ed00eb366713ce217266b31d1a#f984b29d8e9da1ed00eb366713ce217266b31d1a"
+source = "git+https://github.com/czoli1976/rust-sdks?rev=35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa#35e5692d592e4aa0ebfc65d3239d575ecf4e8bfa"
 dependencies = [
  "anyhow",
  "fs2",
