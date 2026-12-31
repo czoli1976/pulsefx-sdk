@@ -64,7 +64,9 @@ pub fn format_r(ratio: f32) -> String {
     if (ratio - one).abs() < 1e-6 {
         format!("{one:.1}")
     } else {
-        let s = format!("{ratio:.3}");
+        // Match JS `Number.prototype.toFixed(3)` (round-half-away-from-zero).
+        let rounded = (f64::from(ratio) * 1000.0).round() / 1000.0;
+        let s = format!("{rounded:.3}");
         s.trim_end_matches('0').trim_end_matches('.').to_string()
     }
 }
@@ -366,6 +368,19 @@ impl VideoSegmenter {
     /// using `tract_wgpu::tensor_from_rgba8_normalized`, write the mask into `self.mask_texture`
     /// on the GPU, and flush `tract-wgpu`'s queue so subsequent compositor passes see it.
     pub fn infer_rgba_to_mask(&mut self, rgba: &[u8], width: u32, height: u32) -> Result<()> {
+        anyhow::ensure!(
+            width > 0 && height > 0,
+            "invalid RGBA dimensions: {width}x{height}"
+        );
+        let expected = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|px| px.checked_mul(4))
+            .ok_or_else(|| anyhow::anyhow!("RGBA dimensions overflow: {width}x{height}"))?;
+        anyhow::ensure!(
+            rgba.len() == expected,
+            "RGBA buffer length mismatch for {width}x{height}: expected {expected} bytes, got {}",
+            rgba.len()
+        );
         let src_tensor = if width == self.model_w && height == self.model_h && !self.input_f16 {
             let norm = Normalization { mean: self.model_def.mean, std: self.model_def.std };
             tensor_from_rgba8_normalized(width, height, rgba, norm)?
@@ -381,13 +396,12 @@ impl VideoSegmenter {
         // Ensure recurrent models match input order [src, r1i, r2i, r3i, r4i].
         let mut inputs: TVec<TValue> = TVec::new();
         inputs.push(std::mem::replace(&mut src_tensor, Tensor::default().into_tvalue()));
-        for r in self.recurrent.drain(..) {
-            inputs.push(r);
-        }
+        inputs.extend(self.recurrent.iter().cloned());
 
         let outputs = self.state.run(inputs).context("tract-wgpu inference run")?;
 
         if self.rvm_ratio.is_some() && outputs.len() >= 6 {
+            self.recurrent.clear();
             for i in 2..6 {
                 self.recurrent.push(outputs[i].clone());
             }
@@ -494,6 +508,7 @@ mod tests {
         assert_eq!(format_r(auto_rvm_ratio(960, 540)), "0.533");
         assert_eq!(format_r(auto_rvm_ratio(1920, 1080)), "0.267");
         assert_eq!(format_r(0.25), "0.25");
+        assert_eq!(format_r(0.3125), "0.313");
 
         assert!((rvm_scale(1280, 720, None).unwrap() - 0.4).abs() < 1e-6);
         assert!((rvm_scale(1280, 720, Some(0.25)).unwrap() - 0.25).abs() < 1e-6);
