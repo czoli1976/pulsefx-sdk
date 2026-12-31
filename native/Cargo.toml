@@ -37,6 +37,9 @@ tract-nnef = { git = "https://github.com/czoli1976/tract", rev = "56cfefe4c5b522
 tract-pulse = { git = "https://github.com/czoli1976/tract", rev = "56cfefe4c5b522e96cc8df48bae0c6ed856cbda7", default-features = false }
 tract-onnx-opl = { git = "https://github.com/czoli1976/tract", rev = "56cfefe4c5b522e96cc8df48bae0c6ed856cbda7", default-features = false }
 tract-gpu = { git = "https://github.com/czoli1976/tract", rev = "56cfefe4c5b522e96cc8df48bae0c6ed856cbda7", default-features = false }
+# Same revision as the rest: the two GPU crates share tract-gpu.
+tract-metal = { git = "https://github.com/czoli1976/tract", rev = "56cfefe4c5b522e96cc8df48bae0c6ed856cbda7", default-features = false }
+metal = "0.33.0"
 tract-wgpu = { git = "https://github.com/czoli1976/tract", rev = "56cfefe4c5b522e96cc8df48bae0c6ed856cbda7", default-features = false }
 
 pulsefx-core = { path = "pulsefx-core" }

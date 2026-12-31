@@ -8,13 +8,16 @@ use livekit::webrtc::video_frame::{I420Buffer, NV12Buffer, VideoBuffer, VideoFra
 use livekit::{AudioTrackProcessor, VideoTrackProcessor};
 use pulsefx_audio::PulseFxAudio;
 
-pub use pulsefx_audio::PulseFxAudioHandle;
-pub use pulsefx_core::{AudioFxStats, Dfn3Params, Dfn3Stage, VideoFxStats};
+pub use pulsefx_audio::{PulseFxAudioHandle, audio_backends, default_audio_backend};
+pub use pulsefx_core::{
+    AudioFxStats, Backend, BackendChoice, BackendInfo, Dfn3Params, Dfn3Stage, VideoFxStats,
+};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use pulsefx_video::apple_metal;
 pub use pulsefx_video::{
     AppleVisionQuality, BackgroundMode, PulseFxVideo, PulseFxVideoHandle, SegmentationEngine,
-    VideoFxSettings, apple_vision_supported, auto_rvm_ratio, format_r, rvm_scale,
+    VideoFxSettings, apple_vision_supported, auto_rvm_ratio, default_video_backend, format_r,
+    rvm_scale, video_backends,
 };
 
 /// Borrowed processed video frame handed to [`PreviewCallback`] without copying.
@@ -213,7 +216,22 @@ impl PulseFxAudioProcessor {
         model_id: &str,
         verify_sha256: bool,
     ) -> Result<Self> {
-        let fx = PulseFxAudio::from_weights_dir(weights_dir.as_ref(), model_id, verify_sha256)?;
+        Self::from_weights_dir_on(weights_dir, model_id, verify_sha256, BackendChoice::Auto)
+    }
+
+    /// Same, on a backend from [`audio_backends`].
+    pub fn from_weights_dir_on(
+        weights_dir: impl AsRef<Path>,
+        model_id: &str,
+        verify_sha256: bool,
+        backend: impl Into<BackendChoice>,
+    ) -> Result<Self> {
+        let fx = PulseFxAudio::from_weights_dir_on(
+            weights_dir.as_ref(),
+            model_id,
+            verify_sha256,
+            backend,
+        )?;
         let handle = fx.handle();
         Ok(Self {
             fx: Mutex::new(fx),

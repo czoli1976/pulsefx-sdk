@@ -35,11 +35,19 @@ impl AppleVisionQuality {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SegmentationEngine {
+    /// A Tract model on the backend set by `VideoFxSettings::backend`.
     #[default]
-    TractWgpu,
+    Tract,
     AppleVision {
         quality: AppleVisionQuality,
     },
+}
+
+impl SegmentationEngine {
+    /// Old name of [`SegmentationEngine::Tract`], from when wgpu was the only backend.
+    #[allow(non_upper_case_globals)]
+    #[deprecated(note = "use SegmentationEngine::Tract and VideoFxSettings::backend")]
+    pub const TractWgpu: Self = Self::Tract;
 }
 
 /// Returns `true` when this build includes the Apple Vision segmentation backend.

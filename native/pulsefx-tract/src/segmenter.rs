@@ -1,4 +1,8 @@
-//! GPU-resident person segmentation / matting runner backed by `tract-wgpu`.
+//! Person segmentation / matting runner on `tract-wgpu` or `tract-metal`.
+//!
+//! On wgpu the frame, the recurrent states and the mask stay on the GPU. On Metal the network
+//! runs on Tract's own kernels, and the input and the mask cross to the compositor's wgpu device
+//! through host memory, which costs one blocking readback per frame.
 //!
 //! Supports:
 //! - Fixed-size NNEF models (MediaPipe 256×256, MediaPipe Landscape 256×144, PP-HumanSegV2, MODNet, Longpipe).
@@ -10,7 +14,7 @@ use std::io::Cursor;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use pulsefx_core::VideoModelDef;
+use pulsefx_core::{Backend, VideoModelDef};
 use tract_core::internal::*;
 use tract_core::knobs::KnobScope;
 use tract_core::runtime::runtime_for_name;
@@ -19,9 +23,11 @@ use tract_nnef::prelude::*;
 use tract_onnx_opl::WithOnnx;
 use tract_pulse::WithPulse;
 use tract_wgpu::{
-    Normalization, WgpuContext, compile_pipelines, ensure_wgpu_coverage,
+    Normalization, WgpuContext, compile_pipelines, ensure_wgpu_coverage, mid_graph_readbacks,
     tensor_from_rgba8_normalized, tensor_from_texture, tensor_to_texture,
 };
+
+use crate::backend::{enter, shared_wgpu_context};
 
 /// Replace input node `name` with a rank-1 f32 constant and drop it from model inputs.
 fn plug_const_f32(model: &mut TypedModel, name: &str, values: &[f32]) -> Result<()> {
@@ -77,7 +83,11 @@ fn rvm_state_shapes(width: u32, height: u32, ratio: f32) -> [[usize; 4]; 4] {
     })
 }
 
-fn zero_recurrent_tensors(shapes: &[[usize; 4]; 4], f16_recurrent: bool) -> Result<Vec<TValue>> {
+fn zero_recurrent_tensors(
+    shapes: &[[usize; 4]; 4],
+    f16_recurrent: bool,
+    on_device: bool,
+) -> Result<Vec<TValue>> {
     let mut out = Vec::with_capacity(shapes.len());
     for shape in shapes {
         let len: usize = shape.iter().product();
@@ -86,7 +96,11 @@ fn zero_recurrent_tensors(shapes: &[[usize; 4]; 4], f16_recurrent: bool) -> Resu
         } else {
             Tensor::from_shape(shape, &vec![0f32; len])?
         };
-        out.push(t.into_device()?.into_tensor().into_tvalue());
+        out.push(if on_device {
+            t.into_device()?.into_tensor().into_tvalue()
+        } else {
+            t.into_tvalue()
+        });
     }
     Ok(out)
 }
@@ -94,6 +108,7 @@ fn zero_recurrent_tensors(shapes: &[[usize; 4]; 4], f16_recurrent: bool) -> Resu
 pub struct VideoSegmenter {
     model_def: VideoModelDef,
     ctx: WgpuContext,
+    backend: Backend,
     backend_name: String,
     runnable: Arc<dyn Runnable>,
     state: Box<dyn State>,
@@ -119,31 +134,36 @@ pub struct VideoSegmenter {
 unsafe impl Send for VideoSegmenter {}
 
 impl VideoSegmenter {
-    /// Load a video segmentation/matting NNEF archive onto `tract-wgpu`.
+    /// Load a video segmentation/matting NNEF archive onto `backend`.
     pub fn load(
+        backend: Backend,
         model_def: VideoModelDef,
         nnef_bytes: &[u8],
         frame_width: u32,
         frame_height: u32,
     ) -> Result<Self> {
-        Self::load_with_ratio(model_def, nnef_bytes, frame_width, frame_height, None)
+        Self::load_with_ratio(backend, model_def, nnef_bytes, frame_width, frame_height, None)
     }
 
-    /// Load a video segmentation/matting NNEF archive onto `tract-wgpu`, optionally
+    /// Load a video segmentation/matting NNEF archive onto `backend`, optionally
     /// overriding RVM's `downsample_ratio` (`None` = Auto = `min(512 / max(w, h), 1)`).
     pub fn load_with_ratio(
+        backend: Backend,
         model_def: VideoModelDef,
         nnef_bytes: &[u8],
         frame_width: u32,
         frame_height: u32,
         ratio_override: Option<f32>,
     ) -> Result<Self> {
-        let ctx = tract_wgpu::try_wgpu_context().context("initializing tract-wgpu context")?;
-        let adapter_backend = format!("{:?}", "wgpu");
-        let _ = adapter_backend;
-        let runtime = runtime_for_name("wgpu")
-            .context("wgpu runtime lookup")?
-            .context("wgpu runtime not registered")?;
+        // The compositor's device, whichever backend runs the network.
+        let ctx = shared_wgpu_context()?;
+        let on_wgpu = backend == Backend::Wgpu;
+        let runtime = {
+            let _active = enter(backend)?;
+            runtime_for_name(backend.as_str())
+                .with_context(|| format!("{backend} runtime lookup"))?
+                .with_context(|| format!("{backend} runtime not registered"))?
+        };
 
         let (typed, model_w, model_h, alpha_index, rvm_ratio, recurrent_f16, input_f16) =
             if model_def.is_rvm() {
@@ -204,17 +224,29 @@ impl VideoSegmenter {
             ("TRACT_WGPU_LAUNCH_TAPE", "true"),
         ])
         .context("configuring tract-wgpu knobs")?;
+        let active = enter(backend)?;
         let runnable = scope
             .enter(|| runtime.prepare(typed))
-            .context("preparing model on tract-wgpu")?;
+            .with_context(|| format!("preparing model on tract {backend}"))?;
         if let Some(m) = runnable.typed_model() {
-            ensure_wgpu_coverage(m).context("verifying full GPU coverage")?;
+            if on_wgpu {
+                ensure_wgpu_coverage(m).context("verifying full GPU coverage")?;
+            } else if backend == Backend::Metal {
+                // tract-metal runs an operator it lacks on the CPU without saying so.
+                let missing = mid_graph_readbacks(m)?;
+                anyhow::ensure!(
+                    missing.is_empty(),
+                    "tract-metal has no kernel for: {}",
+                    missing.iter().map(|u| u.op.as_str()).collect::<Vec<_>>().join(", ")
+                );
+            }
         }
-        let mut state = runnable.spawn().context("spawning tract-wgpu state")?;
+        let mut state =
+            runnable.spawn().with_context(|| format!("spawning tract {backend} state"))?;
 
         let recurrent = if let Some(ratio) = rvm_ratio {
             let shapes = rvm_state_shapes(model_w, model_h, ratio);
-            zero_recurrent_tensors(&shapes, recurrent_f16)?
+            zero_recurrent_tensors(&shapes, recurrent_f16, on_wgpu)?
         } else {
             Vec::new()
         };
@@ -239,41 +271,53 @@ impl VideoSegmenter {
         });
         let mask_view = mask_texture.create_view(&wgpu::TextureViewDescriptor::default());
 
-        // Pre-compile all compute shaders in parallel during load instead of on frame 1.
-        let dummy_src = DeviceTensor::uninitialized_dt(
-            if input_f16 { DatumType::F16 } else { DatumType::F32 },
-            &[1, 3, model_h as usize, model_w as usize],
-        )?
-        .into_tensor()
-        .into_tvalue();
+        // Compile the pipelines during load instead of on frame 1.
+        let input_dt = if input_f16 { DatumType::F16 } else { DatumType::F32 };
+        let input_shape = [1, 3, model_h as usize, model_w as usize];
+        let dummy_src = if on_wgpu {
+            DeviceTensor::uninitialized_dt(input_dt, &input_shape)?.into_tensor().into_tvalue()
+        } else {
+            Tensor::zero_dt(input_dt, &input_shape)?.into_tvalue()
+        };
         let mut dummy_inputs: TVec<TValue> = TVec::new();
         dummy_inputs.push(dummy_src);
         for r in &recurrent {
             dummy_inputs.push(r.clone());
         }
-        pollster::block_on(compile_pipelines(|| {
-            if !input_f16 {
-                let _ = tensor_from_texture(
-                    &mask_texture,
-                    &mask_view,
-                    model_w,
-                    model_h,
-                    Normalization::IDENTITY,
-                )?;
-            }
-            let outputs = state.run(dummy_inputs)?;
-            if let Some(dev) = outputs[alpha_index].as_device_tensor() {
-                tensor_to_texture(dev, &mask_texture, model_w, model_h)?;
-            }
-            Ok(())
-        }))
-        .context("precompiling tract-wgpu shaders")?;
+        if on_wgpu {
+            pollster::block_on(compile_pipelines(|| {
+                if !input_f16 {
+                    let _ = tensor_from_texture(
+                        &mask_texture,
+                        &mask_view,
+                        model_w,
+                        model_h,
+                        Normalization::IDENTITY,
+                    )?;
+                }
+                let outputs = state.run(dummy_inputs)?;
+                if let Some(dev) = outputs[alpha_index].as_device_tensor() {
+                    tensor_to_texture(dev, &mask_texture, model_w, model_h)?;
+                }
+                Ok(())
+            }))
+            .context("precompiling tract-wgpu shaders")?;
+        } else {
+            // The recurrent states are inputs, so this leaves nothing behind for frame 1.
+            state.run(dummy_inputs).with_context(|| format!("warming up tract {backend}"))?;
+        }
+        drop(active);
 
-        let backend_name = detect_backend_label();
+        let backend_name = if on_wgpu {
+            format!("wgpu/{:?}", ctx.device().adapter_info().backend)
+        } else {
+            backend.to_string()
+        };
 
         Ok(Self {
             model_def,
             ctx,
+            backend,
             backend_name,
             runnable: Arc::from(runnable),
             state,
@@ -292,6 +336,15 @@ impl VideoSegmenter {
 
     pub fn context(&self) -> &WgpuContext {
         &self.ctx
+    }
+
+    pub fn backend(&self) -> Backend {
+        self.backend
+    }
+
+    /// Whether frames and masks stay on the compositor's device.
+    pub fn shares_compositor_device(&self) -> bool {
+        self.backend == Backend::Wgpu
     }
 
     pub fn backend_name(&self) -> &str {
@@ -326,14 +379,19 @@ impl VideoSegmenter {
     pub fn reset_state(&mut self) -> Result<()> {
         if let Some(ratio) = self.rvm_ratio {
             let shapes = rvm_state_shapes(self.model_w, self.model_h, ratio);
-            self.recurrent = zero_recurrent_tensors(&shapes, self.recurrent_f16)?;
+            let _active = enter(self.backend)?;
+            self.recurrent = zero_recurrent_tensors(
+                &shapes,
+                self.recurrent_f16,
+                self.shares_compositor_device(),
+            )?;
         }
         Ok(())
     }
 
     /// Run segmentation directly on an RGBA8 GPU texture of size `(model_w, model_h)`
-    /// on the shared `wgpu::Device`, keeping inputs, recurrent states, and the output
-    /// mask resident on GPU with zero CPU readback.
+    /// on the shared `wgpu::Device`. On wgpu the inputs, recurrent states, and the output
+    /// mask stay on the GPU with zero CPU readback.
     pub fn infer_texture_to_mask(
         &mut self,
         texture: &wgpu::Texture,
@@ -348,6 +406,19 @@ impl VideoSegmenter {
             self.model_h
         );
         let norm = Normalization { mean: self.model_def.mean, std: self.model_def.std };
+        if !self.shares_compositor_device() {
+            let src = {
+                let _wgpu = enter(Backend::Wgpu)?;
+                tensor_from_texture(texture, view, width, height, norm)?.to_host()?
+            };
+            let src = if self.input_f16 {
+                src.cast_to::<tract_data::half::f16>()?.into_owned().into_tvalue()
+            } else {
+                src.into_tvalue()
+            };
+            return self.run_with_src_tensor(src);
+        }
+        let _active = enter(Backend::Wgpu)?;
         let src = if self.input_f16 {
             let dev = tensor_from_texture(texture, view, width, height, norm)?;
             dev.into_tensor()
@@ -363,10 +434,15 @@ impl VideoSegmenter {
     }
 
     /// Run segmentation directly on an RGBA8 CPU image resized to `(model_w, model_h)`
-    /// using `tract_wgpu::tensor_from_rgba8_normalized`, write the mask into `self.mask_texture`
+    /// (by `tract_wgpu::tensor_from_rgba8_normalized` on wgpu), write the mask into `self.mask_texture`
     /// on the GPU, and flush `tract-wgpu`'s queue so subsequent compositor passes see it.
     pub fn infer_rgba_to_mask(&mut self, rgba: &[u8], width: u32, height: u32) -> Result<()> {
-        let src_tensor = if width == self.model_w && height == self.model_h && !self.input_f16 {
+        let src_tensor = if self.shares_compositor_device()
+            && width == self.model_w
+            && height == self.model_h
+            && !self.input_f16
+        {
+            let _active = enter(Backend::Wgpu)?;
             let norm = Normalization { mean: self.model_def.mean, std: self.model_def.std };
             tensor_from_rgba8_normalized(width, height, rgba, norm)?
                 .into_tensor()
@@ -385,7 +461,11 @@ impl VideoSegmenter {
             inputs.push(r);
         }
 
-        let outputs = self.state.run(inputs).context("tract-wgpu inference run")?;
+        let active = enter(self.backend)?;
+        let outputs = self
+            .state
+            .run(inputs)
+            .with_context(|| format!("tract {} inference run", self.backend))?;
 
         if self.rvm_ratio.is_some() && outputs.len() >= 6 {
             for i in 2..6 {
@@ -398,36 +478,16 @@ impl VideoSegmenter {
             tensor_to_texture(dev, &self.mask_texture, self.model_w, self.model_h)?;
             tract_wgpu::with_wgpu_queue(|q| q.flush())?;
         } else {
-            // If tract-wgpu returned a host tensor (e.g. CPU fallback), upload into mask_texture.
-            let cast = alpha.cast_to::<f32>()?;
-            let sl = cast.try_as_plain_ram()?.as_slice::<f32>()?;
-            let mut rgba_mask = vec![0u8; (self.model_w * self.model_h * 4) as usize];
-            for (i, &v) in sl.iter().take((self.model_w * self.model_h) as usize).enumerate() {
-                let b = (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-                rgba_mask[i * 4] = b;
-                rgba_mask[i * 4 + 1] = b;
-                rgba_mask[i * 4 + 2] = b;
-                rgba_mask[i * 4 + 3] = 255;
-            }
-            self.ctx.queue().write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &self.mask_texture,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::All,
-                },
-                &rgba_mask,
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(self.model_w * 4),
-                    rows_per_image: Some(self.model_h),
-                },
-                wgpu::Extent3d {
-                    width: self.model_w,
-                    height: self.model_h,
-                    depth_or_array_layers: 1,
-                },
-            );
+            // Read the bytes while this backend is active: a lazy host tensor waits on its device.
+            let mask = {
+                let cast = alpha.cast_to::<f32>()?;
+                Tensor::from_shape(cast.shape(), cast.try_as_plain_ram()?.as_slice::<f32>()?)?
+            };
+            drop(active);
+            let _wgpu = enter(Backend::Wgpu)?;
+            let mask = mask.into_device()?;
+            tensor_to_texture(&mask, &self.mask_texture, self.model_w, self.model_h)?;
+            tract_wgpu::with_wgpu_queue(|q| q.flush())?;
         }
 
         let _ = &self.runnable;
@@ -469,16 +529,6 @@ impl VideoSegmenter {
     }
 }
 
-fn detect_backend_label() -> String {
-    if cfg!(target_os = "macos") || cfg!(target_os = "ios") {
-        "wgpu/Metal".to_string()
-    } else if cfg!(target_os = "windows") {
-        "wgpu/DX12".to_string()
-    } else {
-        "wgpu/Vulkan".to_string()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -501,5 +551,73 @@ mod tests {
         assert!(rvm_scale(1280, 720, Some(0.0)).is_err());
         assert!(rvm_scale(1280, 720, Some(1.5)).is_err());
         assert!(rvm_scale(1280, 720, Some(f32::NAN)).is_err());
+    }
+
+    /// The Metal path hands the frame and the mask over through host memory. Drive that path with
+    /// the CPU runtime, which any machine has, and compare it with the all-wgpu one. Several
+    /// frames, so that RVM's recurrent states count too.
+    #[test]
+    fn host_path_matches_wgpu() {
+        let weights = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../web/samples/playground/weights");
+        let ctx = match shared_wgpu_context() {
+            Ok(ctx) if weights.exists() => ctx,
+            _ => return eprintln!("skipping: no wgpu adapter or no weights"),
+        };
+        let still = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../web/sdk/public/fixtures/still.jpg");
+        let still = image::open(still).unwrap().to_rgba8();
+        for (id, w, h) in [("mediapipe-landscape", 256u32, 144u32), ("rvm-fp32", 320, 180)] {
+            let def = pulsefx_core::find_video_model(id).unwrap();
+            let bytes = std::fs::read(def.weight_path(&weights)).unwrap();
+            let rgba = image::imageops::resize(&still, w, h, image::imageops::FilterType::Triangle);
+            let size = wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 };
+            let frame = ctx.device().create_texture(&wgpu::TextureDescriptor {
+                label: None,
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            });
+            ctx.queue().write_texture(
+                frame.as_image_copy(),
+                &rgba,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(w * 4),
+                    rows_per_image: Some(h),
+                },
+                size,
+            );
+            let view = frame.create_view(&Default::default());
+            let masks = [Backend::Wgpu, Backend::Cpu].map(|backend| {
+                let mut seg = VideoSegmenter::load(backend, def.clone(), &bytes, w, h).unwrap();
+                for _ in 0..3 {
+                    seg.infer_texture_to_mask(&frame, &view, w, h).unwrap();
+                }
+                let _wgpu = enter(Backend::Wgpu).unwrap();
+                let mask = tensor_from_texture(
+                    seg.mask_texture(),
+                    seg.mask_view(),
+                    w,
+                    h,
+                    Normalization::IDENTITY,
+                )
+                .unwrap()
+                .to_host()
+                .unwrap();
+                mask.try_as_plain_ram().unwrap().as_slice::<f32>().unwrap().to_vec()
+            });
+            let worst =
+                masks[0].iter().zip(&masks[1]).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+            let spread = masks[0].iter().fold(0.0f32, |m, v| m.max(*v));
+            println!("{id}: worst difference {worst:.4}, mask peak {spread:.3}");
+            assert!(spread > 0.9, "{id}: no person found, so the comparison says nothing");
+            assert!(worst < 0.02, "{id}: host path is {worst} away from wgpu");
+        }
     }
 }

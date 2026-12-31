@@ -12,10 +12,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use anyhow::{Context, Result};
 use parking_lot::Mutex;
 use pulsefx_core::{
-    AudioFxStats, Dfn3Config, Dfn3Params, find_audio_model, load_verified_bytes,
+    AudioFxStats, Dfn3Config, Dfn3Params, Effect, find_audio_model, load_verified_bytes,
 };
 
 pub use dfn3::Dfn3Engine;
+pub use pulsefx_core::{Backend, BackendChoice, BackendInfo};
+
+/// Backends audio can use on this platform. Only the CPU today.
+pub fn audio_backends() -> Vec<BackendInfo> {
+    pulsefx_tract::list_backends(Effect::Audio)
+}
+
+/// The backend [`BackendChoice::Auto`] picks for audio on this machine.
+pub fn default_audio_backend() -> Result<Backend> {
+    pulsefx_tract::default_backend(Effect::Audio)
+}
 
 pub struct PulseFxAudioConfig {
     pub model_id: String,
@@ -63,7 +74,25 @@ pub struct PulseFxAudio {
 }
 
 impl PulseFxAudio {
-    pub fn from_weights_dir(weights_dir: &Path, model_id: &str, verify_sha256: bool) -> Result<Self> {
+    /// [`Self::from_weights_dir_on`] with the default backend.
+    pub fn from_weights_dir(
+        weights_dir: &Path,
+        model_id: &str,
+        verify_sha256: bool,
+    ) -> Result<Self> {
+        Self::from_weights_dir_on(weights_dir, model_id, verify_sha256, BackendChoice::Auto)
+    }
+
+    /// Load the model on `backend`, chosen apart from the video one. Fails when audio cannot run
+    /// on it, see [`audio_backends`].
+    pub fn from_weights_dir_on(
+        weights_dir: &Path,
+        model_id: &str,
+        verify_sha256: bool,
+        backend: impl Into<BackendChoice>,
+    ) -> Result<Self> {
+        // The engine below is the CPU one, the only backend `candidates` lets through for audio.
+        let backend = pulsefx_tract::candidates(Effect::Audio, backend.into())?[0];
         let def = find_audio_model(model_id)?;
         let cfg: Dfn3Config = def.dfn3.unwrap_or_default();
         let default_params: Dfn3Params = def.params.unwrap_or_default();
@@ -87,6 +116,7 @@ impl PulseFxAudio {
         let stats = AudioFxStats {
             enabled: true,
             model_id: model_id.to_string(),
+            inference_backend: Some(backend),
             ..Default::default()
         };
         Ok(Self {
@@ -168,6 +198,18 @@ mod tests {
         assert_eq!(erb.len(), 32);
         assert_eq!(erb.iter().sum::<usize>(), 481);
         assert!(erb.iter().all(|&n| n >= 2));
+    }
+
+    #[test]
+    fn audio_backend_is_chosen_apart_from_video() {
+        let list = audio_backends();
+        assert_eq!(list.len(), 1);
+        assert!(list[0].is_default && list[0].backend == Backend::Cpu);
+        let error =
+            PulseFxAudio::from_weights_dir_on(Path::new(""), "dfn3-48k", false, Backend::Wgpu)
+                .err()
+                .expect("audio has no wgpu engine");
+        assert!(error.to_string().contains("cannot run audio"), "{error}");
     }
 
     #[test]
