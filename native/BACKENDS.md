@@ -31,4 +31,6 @@ Audio has `audio_backends()`, `default_audio_backend()` and `PulseFxAudio::from_
 
 With `metal`, the input and the mask cross to the compositor through host memory, one blocking readback per frame. With `wgpu` they stay on the GPU.
 
+To list and time the video backends of a machine: `cargo run --release -p pulsefx-video --example backends -- rvm`.
+
 The browser API has the same shape: see "Backends" in `web/sdk/pulsefx/LLM-api.md`.
