@@ -1,0 +1,42 @@
+[workspace]
+resolver = "2"
+members = [
+    "pulsefx-core",
+    "pulsefx-tract",
+    "pulsefx-audio",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.91"
+
+[workspace.dependencies]
+anyhow = "1.0"
+thiserror = "2.0"
+log = "0.4"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+bytemuck = { version = "1.21", features = ["derive"] }
+parking_lot = "0.12"
+pollster = "1.0"
+realfft = "3.4"
+rustfft = "6.2"
+hound = "3.5"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+wgpu = "31.0.1"
+
+# Sonos Tract main + PR #4159 (Vulkan-only Android wgpu) + PR #4172 (TRACT_WGPU_KEEP_OUTPUTS_ON_DEVICE + tensor_from_texture) + symbolic resize/ceil patch.
+tract-core = { git = "https://github.com/czoli1976/tract", rev = "56cfefe4c5b522e96cc8df48bae0c6ed856cbda7", default-features = false }
+tract-data = { git = "https://github.com/czoli1976/tract", rev = "56cfefe4c5b522e96cc8df48bae0c6ed856cbda7", default-features = false }
+tract-nnef = { git = "https://github.com/czoli1976/tract", rev = "56cfefe4c5b522e96cc8df48bae0c6ed856cbda7", default-features = false, features = ["flate2"] }
+tract-pulse = { git = "https://github.com/czoli1976/tract", rev = "56cfefe4c5b522e96cc8df48bae0c6ed856cbda7", default-features = false }
+tract-onnx-opl = { git = "https://github.com/czoli1976/tract", rev = "56cfefe4c5b522e96cc8df48bae0c6ed856cbda7", default-features = false }
+tract-gpu = { git = "https://github.com/czoli1976/tract", rev = "56cfefe4c5b522e96cc8df48bae0c6ed856cbda7", default-features = false }
+tract-wgpu = { git = "https://github.com/czoli1976/tract", rev = "56cfefe4c5b522e96cc8df48bae0c6ed856cbda7", default-features = false }
+
+pulsefx-core = { path = "pulsefx-core" }
+pulsefx-tract = { path = "pulsefx-tract" }
+pulsefx-audio = { path = "pulsefx-audio" }

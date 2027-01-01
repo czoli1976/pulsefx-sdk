@@ -1,0 +1,21 @@
+[package]
+name = "pulsefx-tract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+log.workspace = true
+parking_lot.workspace = true
+pollster.workspace = true
+pulsefx-core.workspace = true
+tract-core.workspace = true
+tract-data.workspace = true
+tract-nnef.workspace = true
+tract-pulse.workspace = true
+tract-onnx-opl.workspace = true
+tract-gpu.workspace = true
+tract-wgpu.workspace = true
+wgpu.workspace = true
