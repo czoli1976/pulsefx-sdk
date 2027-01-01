@@ -285,8 +285,8 @@ impl PulseFxVideo {
     }
 
     fn cancel_pending_load(&mut self) {
-        if self.pending_load.is_some() {
-            // Keep the receiver until the worker finishes; only one loader may run.
+        if self.pending_load.take().is_some() {
+            // Drop the stale receiver and invalidate its result so a newer load can start.
             self.load_generation = self.load_generation.wrapping_add(1);
         }
     }
@@ -446,7 +446,8 @@ impl PulseFxVideo {
             .pending_load
             .as_ref()
             .is_some_and(|p| p.target.matches(&target));
-        if !already_loading && self.pending_load.is_none() {
+        if !already_loading {
+            self.cancel_pending_load();
             self.spawn_tract_load(def, target.clone(), width, height, rvm_ratio);
         }
 
@@ -1760,6 +1761,24 @@ mod tests {
         }
 
         unsafe { apple_metal::cv_release(in_pb) };
+    }
+
+    #[test]
+    fn changing_target_replaces_stale_pending_load() {
+        let mut fx = PulseFxVideo::new(PathBuf::new(), VideoFxSettings::default(), false);
+
+        fx.poll_tract_ready("mediapipe-landscape", 640, 480, None)
+            .unwrap();
+        assert!(fx
+            .pending_load
+            .as_ref()
+            .is_some_and(|pending| pending.target.model_id == "mediapipe-landscape"));
+
+        fx.poll_tract_ready("rvm", 640, 480, None).unwrap();
+        assert!(fx
+            .pending_load
+            .as_ref()
+            .is_some_and(|pending| pending.target.model_id == "rvm"));
     }
 
     #[test]
