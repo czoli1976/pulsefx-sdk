@@ -1,11 +1,5 @@
-//! fx-tract-pulse-wasm: the fx-tract-wasm C ABI (copied from fx-mockup/samples/playground/rust/fx-tract-wasm) plus fx_load_pulsed (tract-pulse, S = 1).
-//! Both binaries also carry fx_load_istft (streaming Istft + OLA, sonos/tract#3576) and fx_spawn / fx_state_export /
-//! fx_state_import / fx_state_free (session OpState snapshots, sonos/tract#3584). Built from sonos/tract main b6734741f.
-//! No wasm-bindgen: JS writes f32 inputs into wasm memory, calls `fx_run`, reads outputs.
-//! Slots are allocated once at load. `fx_run` reads those tensors in place (an `Arc` clone, not a
-//! copy of the floats) and writes into pre-sized output buffers. `fx_reset` clears session state
-//! without reallocating the slots. Views stay valid until the wasm memory grows.
-//! pulsefx-audio: CPU Tract runtime for noise suppression, including fx_load_pulsed.
+//! Shared Tract C ABI for the audio and face WASM modules.
+//! Input slots and session snapshots keep the same contract in both binaries.
 use std::cell::RefCell;
 use tract_nnef::prelude::*;
 use tract_pulse::model::*;
@@ -210,7 +204,7 @@ fn with<R>(h: u32, f: impl FnOnce(&mut Model) -> R) -> Option<R> {
     MODELS.with(|ms| ms.borrow_mut().get_mut(h as usize - 1).and_then(|m| m.as_mut()).map(f))
 }
 /// Pulsed variant of fx_load (see build_pulsed). Returns handle+1 (0 = error).
-#[cfg_attr(feature = "c-exports", no_mangle)] pub unsafe extern "C" fn fx_load_pulsed(model: *const u8, model_len: usize, spec: *const u8, spec_len: usize) -> u32 {
+#[cfg_attr(all(feature = "c-exports", feature = "pulsed"), no_mangle)] pub unsafe extern "C" fn fx_load_pulsed(model: *const u8, model_len: usize, spec: *const u8, spec_len: usize) -> u32 {
     let bytes = std::slice::from_raw_parts(model, model_len);
     let spec = std::str::from_utf8(std::slice::from_raw_parts(spec, spec_len)).unwrap_or("");
     match build_pulsed(bytes, spec) {
