@@ -745,7 +745,7 @@ impl GpuCompositor {
         label: &str,
         width: u32,
         height: u32,
-    ) {
+    ) -> bool {
         let rebuild = slot
             .as_ref()
             .is_none_or(|(tex, _)| tex.width() != width || tex.height() != height);
@@ -758,6 +758,7 @@ impl GpuCompositor {
                 wgpu::TextureUsages::empty(),
             ));
         }
+        rebuild
     }
 
     fn prepare_mask(
@@ -770,20 +771,23 @@ impl GpuCompositor {
         self.frame_id += 1;
         let mut current = mask_view.clone();
         if self.held {
-            Self::ensure_mask_target(
+            let rebuilt_a = Self::ensure_mask_target(
                 &mut self.hold_tex[0],
                 &self.device,
                 "pulsefx-hold-a",
                 mask_dims.0,
                 mask_dims.1,
             );
-            Self::ensure_mask_target(
+            let rebuilt_b = Self::ensure_mask_target(
                 &mut self.hold_tex[1],
                 &self.device,
                 "pulsefx-hold-b",
                 mask_dims.0,
                 mask_dims.1,
             );
+            if rebuilt_a || rebuilt_b {
+                self.hold_seeded = false;
+            }
             let dest = 1 - self.hold_read;
             let prev_view = if self.hold_seeded {
                 self.hold_tex[self.hold_read].as_ref().unwrap().1.clone()

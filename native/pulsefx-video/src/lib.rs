@@ -303,6 +303,9 @@ pub struct PulseFxVideo {
     video_index: usize,
     overlay_logo: Option<(Vec<u8>, u32, u32)>,
     overlay: Option<OverlayOptions>,
+    /// True when the CPU logo changed or the compositor was created and the GPU
+    /// texture still needs an upload. Cleared after `set_overlay` receives the bytes.
+    overlay_dirty: bool,
 }
 
 fn load_on_first_working(
@@ -367,6 +370,7 @@ impl PulseFxVideo {
             video_index: 0,
             overlay_logo: None,
             overlay: None,
+            overlay_dirty: true,
         }
     }
 
@@ -693,6 +697,7 @@ impl PulseFxVideo {
             let (rgba, width, height) =
                 self.video_frames[self.video_index % self.video_frames.len()].clone();
             self.video_index = self.video_index.wrapping_add(1);
+            self.uploaded_img_version = None;
             self.compositor
                 .as_mut()
                 .unwrap()
@@ -730,9 +735,12 @@ impl PulseFxVideo {
         let comp = self.compositor.as_mut().unwrap();
         comp.set_hold_motion(Self::hold_for(settings), settings.motion);
         if let (Some((rgba, w, h)), Some(options)) = (&self.overlay_logo, self.overlay) {
-            comp.set_overlay(Some(rgba), *w, *h, options)?;
+            let upload = self.overlay_dirty.then_some(rgba.as_slice());
+            comp.set_overlay(upload, *w, *h, options)?;
+            self.overlay_dirty = false;
         } else {
             comp.clear_overlay();
+            self.overlay_dirty = true;
         }
         Ok(())
     }
@@ -768,16 +776,18 @@ impl PulseFxVideo {
         options: OverlayOptions,
     ) -> Result<()> {
         anyhow::ensure!(
-            rgba.len() == width as usize * height as usize * 4,
-            "overlay RGBA size mismatch"
-        );
-        anyhow::ensure!(
-            width.max(height) <= overlay::MAX_SIDE,
-            "the logo's longer side is capped at {} px",
+            width > 0 && height > 0 && width.max(height) <= overlay::MAX_SIDE,
+            "the logo must be non-empty and its longer side is capped at {} px",
             overlay::MAX_SIDE
         );
+        let expected = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|n| n.checked_mul(4))
+            .ok_or_else(|| anyhow::anyhow!("overlay size overflow"))?;
+        anyhow::ensure!(rgba.len() == expected, "overlay RGBA size mismatch");
         self.overlay_logo = Some((rgba, width, height));
         self.overlay = Some(options);
+        self.overlay_dirty = true;
         Ok(())
     }
 
@@ -789,6 +799,7 @@ impl PulseFxVideo {
     pub fn clear_overlay(&mut self) {
         self.overlay_logo = None;
         self.overlay = None;
+        self.overlay_dirty = true;
     }
 
     #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
