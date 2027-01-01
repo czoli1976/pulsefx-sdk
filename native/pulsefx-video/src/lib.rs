@@ -753,6 +753,10 @@ impl PulseFxVideo {
             "video background needs at least one frame"
         );
         for (rgba, width, height) in &frames {
+            anyhow::ensure!(
+                *width > 0 && *height > 0,
+                "video background frames must be non-empty"
+            );
             let expected = (*width as usize)
                 .checked_mul(*height as usize)
                 .and_then(|n| n.checked_mul(4))
@@ -2078,6 +2082,28 @@ mod tests {
     #[test]
     fn default_video_model_matches_the_catalogue() {
         assert_eq!(VideoFxSettings::default().model_id, "rvm");
+    }
+
+    #[test]
+    fn set_background_video_rejects_zero_sized_frames() {
+        let mut fx = PulseFxVideo::new(PathBuf::new(), VideoFxSettings::default(), false);
+        let err = fx
+            .set_background_video(vec![(Vec::new(), 0, 0)])
+            .unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("video background frames must be non-empty"),
+            "{err}"
+        );
+        let err = fx
+            .set_background_video(vec![(Vec::new(), 2, 0)])
+            .unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("video background frames must be non-empty"),
+            "{err}"
+        );
+        fx.set_background_video(vec![(vec![0u8; 16], 2, 2)]).unwrap();
     }
 
     #[test]
