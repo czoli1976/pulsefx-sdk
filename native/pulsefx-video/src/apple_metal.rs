@@ -50,7 +50,11 @@ unsafe extern "C" {
 }
 
 /// Inspect a `CVPixelBufferRef`: returns `(width, height, is_nv12)`.
-pub fn cv_pixel_buffer_info(pb: *mut c_void) -> Result<(u32, u32, bool)> {
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+/// # Safety
+/// The pointer must reference a live CVPixelBuffer for this call. Retain/release
+/// callers must also balance ownership; release consumes one owned reference.
+pub unsafe fn cv_pixel_buffer_info(pb: *mut c_void) -> Result<(u32, u32, bool)> {
     let (mut w, mut h, mut is_nv12) = (0u32, 0u32, 0u32);
     let rc = unsafe { pfx_cv_pixel_buffer_info(pb, &mut w, &mut h, &mut is_nv12) };
     if rc != 0 {
@@ -60,48 +64,39 @@ pub fn cv_pixel_buffer_info(pb: *mut c_void) -> Result<(u32, u32, bool)> {
 }
 
 /// Retain a `CVPixelBufferRef` (+1).
-pub fn cv_retain(pb: *mut c_void) -> *mut c_void {
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+/// # Safety
+/// The pointer must reference a live CVPixelBuffer for this call. Retain/release
+/// callers must also balance ownership; release consumes one owned reference.
+pub unsafe fn cv_retain(pb: *mut c_void) -> *mut c_void {
     unsafe { pfx_cv_retain(pb) }
 }
 
 /// Release a `CVPixelBufferRef` (-1).
-pub fn cv_release(pb: *mut c_void) {
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+/// # Safety
+/// The pointer must reference a live CVPixelBuffer for this call. Retain/release
+/// callers must also balance ownership; release consumes one owned reference.
+pub unsafe fn cv_release(pb: *mut c_void) {
     unsafe { pfx_cv_release(pb) }
 }
 
-pub(crate) struct CvPixelBuffer(*mut c_void);
-
-impl CvPixelBuffer {
-    pub(crate) fn as_ptr(&self) -> *mut c_void {
-        self.0
-    }
-
-    pub(crate) fn into_raw(self) -> *mut c_void {
-        let pb = self.0;
-        std::mem::forget(self);
-        pb
-    }
-}
-
-impl Drop for CvPixelBuffer {
-    fn drop(&mut self) {
-        cv_release(self.0);
-    }
-}
-
-struct CvPixelBufferReadLock(*mut c_void);
-
-impl Drop for CvPixelBufferReadLock {
-    fn drop(&mut self) {
-        unsafe { pfx_cv_unlock_ro(self.0) };
-    }
-}
-
 /// Borrow NV12 planes of a `CVPixelBufferRef` read-only for the duration of `f` (e.g. UI preview).
-pub fn with_locked_nv12_ro<R>(
+#[allow(clippy::not_unsafe_ptr_arg_deref)]
+/// # Safety
+/// The pointer must reference a live CVPixelBuffer for this call. Retain/release
+/// callers must also balance ownership; release consumes one owned reference.
+pub unsafe fn with_locked_nv12_ro<R>(
     pb: *mut c_void,
     f: impl FnOnce(&[u8], u32, &[u8], u32, u32, u32) -> R,
 ) -> Result<R> {
+    struct UnlockGuard(*mut c_void);
+    impl Drop for UnlockGuard {
+        fn drop(&mut self) {
+            unsafe { pfx_cv_unlock_ro(self.0) };
+        }
+    }
+
     let mut y_ptr: *const u8 = std::ptr::null();
     let mut uv_ptr: *const u8 = std::ptr::null();
     let (mut y_stride, mut uv_stride, mut w, mut h) = (0u32, 0u32, 0u32, 0u32);
@@ -119,9 +114,9 @@ pub fn with_locked_nv12_ro<R>(
     if rc != 0 {
         bail!("failed to lock NV12 CVPixelBuffer read-only (code {rc})");
     }
-    let _lock = CvPixelBufferReadLock(pb);
+    let _unlock = UnlockGuard(pb);
     if y_ptr.is_null() || uv_ptr.is_null() {
-        bail!("NV12 CVPixelBuffer plane pointer is null");
+        bail!("NV12 CVPixelBuffer plane base address is null");
     }
     let y_len = (y_stride as usize) * (h as usize);
     let uv_len = (uv_stride as usize) * (h.div_ceil(2) as usize);
@@ -235,7 +230,11 @@ impl MetalCvInterop {
                 MTLTextureType::Type2D,
                 1,
                 1,
-                wgpu::hal::CopyExtent { width, height, depth: 1 },
+                wgpu::hal::CopyExtent {
+                    width,
+                    height,
+                    depth: 1,
+                },
                 Some(drop_cb),
             );
             device.create_texture_from_hal::<wgpu::hal::api::Metal>(
@@ -264,8 +263,10 @@ impl MetalCvInterop {
     }
 
     /// Allocate a pooled `IOSurface` NV12 `CVPixelBufferRef` (`+1` retain owned by caller).
-    pub fn alloc_output_nv12(&mut self, width: u32, height: u32) -> Result<CvPixelBuffer> {
-        let need_new = self.pool.is_none_or(|(pw, ph, _)| pw != width || ph != height);
+    pub fn alloc_output_nv12(&mut self, width: u32, height: u32) -> Result<*mut c_void> {
+        let need_new = self
+            .pool
+            .is_none_or(|(pw, ph, _)| pw != width || ph != height);
         if need_new {
             if let Some((_, _, old)) = self.pool.take() {
                 unsafe { pfx_cv_pool_destroy(old) };
@@ -281,7 +282,7 @@ impl MetalCvInterop {
         if pb.is_null() {
             bail!("CVPixelBufferPoolCreatePixelBuffer({width}x{height}) failed");
         }
-        Ok(CvPixelBuffer(pb))
+        Ok(pb)
     }
 
     pub fn flush(&self) {

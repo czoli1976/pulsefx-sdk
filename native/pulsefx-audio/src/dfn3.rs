@@ -55,10 +55,10 @@ pub fn erb_fb(sr: u32, fft_size: usize, nb_bands: usize, min_nb_freqs: usize) ->
     }
     let total: usize = erb.iter().sum();
     let expected = fft_size / 2 + 1;
-    if total > expected {
-        if let Some(last) = erb.last_mut() {
-            *last = last.saturating_sub(total - expected);
-        }
+    if total > expected
+        && let Some(last) = erb.last_mut()
+    {
+        *last = last.saturating_sub(total - expected);
     }
     erb
 }
@@ -73,6 +73,23 @@ fn calc_norm_alpha(sr: u32, hop: usize, tau: f32) -> f32 {
         p += 1;
     }
     a as f32
+}
+
+fn noisy_frame_idx(df_order: usize, lookahead: usize) -> usize {
+    df_order.saturating_sub(lookahead).saturating_sub(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::noisy_frame_idx;
+
+    #[test]
+    fn noisy_frame_idx_saturates_when_lookahead_reaches_df_order() {
+        assert_eq!(noisy_frame_idx(4, 4), 0);
+        assert_eq!(noisy_frame_idx(3, 4), 0);
+        assert_eq!(noisy_frame_idx(5, 4), 0);
+        assert_eq!(noisy_frame_idx(6, 4), 1);
+    }
 }
 
 /// Vorbis power-complementary analysis window.
@@ -155,7 +172,7 @@ impl Dfn3Engine {
     ) -> Result<Self> {
         let n = cfg.fft_size;
         let h = cfg.hop_size;
-        if n == 0 || h == 0 || n % 2 != 0 || h > n {
+        if n == 0 || h == 0 || !n.is_multiple_of(2) || h > n {
             bail!("invalid DFN3 fft/hop sizes: n={n}, h={h}");
         }
         let f = n / 2 + 1;
@@ -391,7 +408,7 @@ impl Dfn3Engine {
         self.ybuf.push_back(y);
         self.xbuf.push_back(x);
 
-        let noisy_idx = self.lookahead.max(self.cfg.df_order) - self.lookahead - 1;
+        let noisy_idx = noisy_frame_idx(self.cfg.df_order, self.lookahead);
         let t0 = Instant::now();
 
         if self.atten_lim == Some(1.0) {
@@ -401,6 +418,7 @@ impl Dfn3Engine {
             self.ola.set_input_slice(0, &self.xbuf[noisy_idx]);
             self.ola.run()?;
             output.copy_from_slice(&self.ola.output_slice(0)[..self.h]);
+            self.stage_none += 1;
             return Ok(());
         }
 
@@ -419,9 +437,8 @@ impl Dfn3Engine {
             let m = self.erb_dec.output_slice(0);
             let target = &mut self.ybuf[target_idx];
             let mut o = 0usize;
-            for b in 0..self.cfg.nb_erb {
-                let g = m[b];
-                for _ in 0..self.erb[b] {
+            for (&g, &bins) in m.iter().zip(self.erb.iter()).take(self.cfg.nb_erb) {
+                for _ in 0..bins {
                     target[2 * o] *= g;
                     target[2 * o + 1] *= g;
                     o += 1;

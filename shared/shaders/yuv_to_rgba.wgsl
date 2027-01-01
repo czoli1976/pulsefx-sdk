@@ -15,8 +15,8 @@ struct VsOut { @builtin(position) position: vec4f, @location(0) uv: vec2f };
 
 @fragment fn fs(in: VsOut) -> @location(0) vec4f {
   let y = textureSampleLevel(yTex, linearSampler, in.uv, 0.0).r;
-  let u = textureSampleLevel(uTex, linearSampler, in.uv, 0.0).r - 0.5;
-  let v = textureSampleLevel(vTex, linearSampler, in.uv, 0.0).r - 0.5;
+  let u = textureSampleLevel(uTex, linearSampler, in.uv, 0.0).r - 128.0 / 255.0;
+  let v = textureSampleLevel(vTex, linearSampler, in.uv, 0.0).r - 128.0 / 255.0;
   // BT.601 full/video-friendly standard conversion matching libyuv I420ToABGR closely.
   let yc = 1.16438356 * (y - 16.0 / 255.0);
   let r = yc + 1.59602678 * v;

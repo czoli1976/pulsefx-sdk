@@ -210,6 +210,10 @@ pub fn load_verified_bytes(path: &Path, expected_sha256: Option<&str>) -> Result
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct VideoFxStats {
     pub enabled: bool,
+    #[serde(default)]
+    pub loading: bool,
+    #[serde(default)]
+    pub loading_model_id: String,
     pub model_id: String,
     /// Label of what ran the last frame, for display.
     pub backend: String,

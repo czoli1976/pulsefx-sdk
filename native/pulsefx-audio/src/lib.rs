@@ -60,7 +60,9 @@ impl PulseFxAudioHandle {
     }
 
     pub fn stats(&self) -> AudioFxStats {
-        self.stats.lock().clone()
+        let mut st = self.stats.lock().clone();
+        st.enabled = self.enabled.load(Ordering::Relaxed);
+        st
     }
 }
 
@@ -70,6 +72,7 @@ pub struct PulseFxAudio {
     params: Arc<Mutex<Dfn3Params>>,
     stats: Arc<Mutex<AudioFxStats>>,
     was_enabled: bool,
+    hops_processed: u64,
     scratch_out: Vec<f32>,
 }
 
@@ -100,6 +103,9 @@ impl PulseFxAudio {
         if def.files.len() != 3 {
             anyhow::bail!("audio model {model_id} expected 3 DFN3 files, got {}", def.files.len());
         }
+        if verify_sha256 && def.sha256.len() != def.files.len() {
+            anyhow::bail!("audio model {model_id} missing sha256 entries for verification");
+        }
         let enc_sha = if verify_sha256 { def.sha256.first().map(String::as_str) } else { None };
         let erb_sha = if verify_sha256 { def.sha256.get(1).map(String::as_str) } else { None };
         let df_sha = if verify_sha256 { def.sha256.get(2).map(String::as_str) } else { None };
@@ -125,6 +131,7 @@ impl PulseFxAudio {
             params: Arc::new(Mutex::new(default_params)),
             stats: Arc::new(Mutex::new(stats)),
             was_enabled: true,
+            hops_processed: 0,
             scratch_out: vec![0.0; hop],
         })
     }
@@ -141,28 +148,30 @@ impl PulseFxAudio {
     pub fn process_frame_in_place(&mut self, samples: &mut [f32]) -> Result<()> {
         let on = self.enabled.load(Ordering::Relaxed);
         if !on {
-            if self.was_enabled {
-                self.was_enabled = false;
-                if let Some(mut st) = self.stats.try_lock() {
-                    st.enabled = false;
-                }
+            self.was_enabled = false;
+            if let Some(mut st) = self.stats.try_lock() {
+                st.enabled = false;
             }
             return Ok(());
         }
         if !self.was_enabled {
-            let _ = self.engine.reset();
+            self.engine.reset()?;
             self.was_enabled = true;
         }
-        if let Some(p) = self.params.try_lock() {
-            if *p != self.engine.params() {
-                self.engine.set_params(*p);
-            }
+        if let Some(p) = self.params.try_lock()
+            && *p != self.engine.params()
+        {
+            self.engine.set_params(*p);
         }
-        if samples.len() != self.engine.hop_size() {
-            return Ok(());
-        }
+        anyhow::ensure!(
+            samples.len() == self.engine.hop_size(),
+            "expected {} samples per frame, got {}",
+            self.engine.hop_size(),
+            samples.len()
+        );
         self.engine.process_hop(samples, &mut self.scratch_out)?;
         samples.copy_from_slice(&self.scratch_out);
+        self.hops_processed += 1;
 
         if let Some(mut st) = self.stats.try_lock() {
             st.enabled = true;
@@ -172,7 +181,7 @@ impl PulseFxAudio {
             }
             st.last_lsnr_db = self.engine.last_lsnr_db;
             st.last_stage = self.engine.last_stage;
-            st.hops_processed += 1;
+            st.hops_processed = self.hops_processed;
             st.stage_zero = self.engine.stage_zero;
             st.stage_none = self.engine.stage_none;
             st.stage_erb = self.engine.stage_erb;
@@ -183,7 +192,9 @@ impl PulseFxAudio {
     }
 
     pub fn stats(&self) -> AudioFxStats {
-        self.stats.lock().clone()
+        let mut st = self.stats.lock().clone();
+        st.enabled = self.enabled.load(Ordering::Relaxed);
+        st
     }
 }
 
@@ -251,10 +262,11 @@ mod tests {
         for chunk in mono.chunks_exact(480).take(200) {
             buf.copy_from_slice(chunk);
             in_energy += chunk.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>();
+            let t0 = std::time::Instant::now();
             fx.process_frame_in_place(&mut buf).expect("process hop");
+            hop_times.push(t0.elapsed().as_secs_f32() * 1000.0);
             assert!(buf.iter().all(|s| s.is_finite()), "non-finite sample produced");
             out_energy += buf.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>();
-            hop_times.push(fx.stats().hop_ms);
         }
 
         hop_times.sort_by(|a, b| a.partial_cmp(b).unwrap());

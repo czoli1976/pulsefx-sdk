@@ -9,15 +9,14 @@ use livekit::{AudioTrackProcessor, VideoTrackProcessor};
 use pulsefx_audio::PulseFxAudio;
 
 pub use pulsefx_audio::{PulseFxAudioHandle, audio_backends, default_audio_backend};
-pub use pulsefx_core::{
-    AudioFxStats, Backend, BackendChoice, BackendInfo, Dfn3Params, Dfn3Stage, VideoFxStats,
-};
+pub use pulsefx_video::{video_backends, default_video_backend};
+pub use pulsefx_core::{Backend, BackendChoice, BackendInfo};
+pub use pulsefx_core::{AudioFxStats, Dfn3Params, Dfn3Stage, VideoFxStats};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use pulsefx_video::apple_metal;
 pub use pulsefx_video::{
     AppleVisionQuality, BackgroundMode, PulseFxVideo, PulseFxVideoHandle, SegmentationEngine,
-    VideoFxSettings, apple_vision_supported, auto_rvm_ratio, default_video_backend, format_r,
-    rvm_scale, video_backends,
+    VideoFxSettings, apple_vision_supported, auto_rvm_ratio, format_r, rvm_scale,
 };
 
 /// Borrowed processed video frame handed to [`PreviewCallback`] without copying.
@@ -70,23 +69,17 @@ impl VideoTrackProcessor for PulseFxVideoProcessor {
         frame: VideoFrame<&livekit::webrtc::video_frame::native::NativeBuffer>,
     ) -> Result<Option<VideoFrame<livekit::webrtc::video_frame::native::NativeBuffer>>, String> {
         let in_pb = frame.buffer.get_cv_pixel_buffer();
-        let settings = self.handle.settings();
-        if !settings.enabled || matches!(settings.background, BackgroundMode::None) {
-            if let Some(cb) = &self.on_frame {
-                cb(PreviewFrame::CvPixelBuffer(in_pb));
-            }
-            return Ok(None);
-        }
-
         let fx = self.fx.get_mut().map_err(|_| "video processor mutex poisoned".to_string())?;
-        match fx.process_cv_pixel_buffer(in_pb) {
+        // LiveKit retains the input buffer for the duration of the callback.
+        match unsafe { fx.process_cv_pixel_buffer(in_pb) } {
             Ok(Some(out_pb)) => {
-                if let Some(cb) = &self.on_frame {
-                    cb(PreviewFrame::CvPixelBuffer(out_pb));
-                }
+                // Transfer ownership before calling user code, so unwinding releases the buffer.
                 let out_buf = unsafe {
                     livekit::webrtc::video_frame::native::NativeBuffer::from_cv_pixel_buffer(out_pb)
                 };
+                if let Some(cb) = &self.on_frame {
+                    cb(PreviewFrame::CvPixelBuffer(out_pb));
+                }
                 Ok(Some(VideoFrame {
                     rotation: frame.rotation,
                     timestamp_us: frame.timestamp_us,
@@ -117,22 +110,22 @@ impl VideoTrackProcessor for PulseFxVideoProcessor {
         &mut self,
         frame: VideoFrame<&NV12Buffer>,
     ) -> Result<Option<VideoFrame<NV12Buffer>>, String> {
+        let w = frame.buffer.width();
+        let h = frame.buffer.height();
+        let (sy, suv) = frame.buffer.strides();
+        let (y, uv) = frame.buffer.data();
+        let fx = self.fx.get_mut().map_err(|_| "video processor mutex poisoned".to_string())?;
         let settings = self.handle.settings();
         if !settings.enabled || matches!(settings.background, BackgroundMode::None) {
+            let _ = fx.process_nv12(&[], 0, &[], 0, w, h, &mut [], &mut []);
             if let Some(cb) = &self.on_frame {
                 cb(PreviewFrame::Nv12(frame.buffer));
             }
             return Ok(None);
         }
-
-        let w = frame.buffer.width();
-        let h = frame.buffer.height();
-        let (sy, suv) = frame.buffer.strides();
-        let (y, uv) = frame.buffer.data();
         let mut out_buf = NV12Buffer::new(w, h);
         let (oy, ouv) = out_buf.data_mut();
 
-        let fx = self.fx.get_mut().map_err(|_| "video processor mutex poisoned".to_string())?;
         match fx.process_nv12(y, sy, uv, suv, w, h, oy, ouv) {
             Ok(true) => {
                 if let Some(cb) = &self.on_frame {
@@ -161,22 +154,22 @@ impl VideoTrackProcessor for PulseFxVideoProcessor {
     }
 
     fn process(&mut self, frame: VideoFrame<I420Buffer>) -> Result<VideoFrame<I420Buffer>, String> {
+        let w = frame.buffer.width();
+        let h = frame.buffer.height();
+        let (sy, su, sv) = frame.buffer.strides();
+        let (y, u, v) = frame.buffer.data();
+        let fx = self.fx.get_mut().map_err(|_| "video processor mutex poisoned".to_string())?;
         let settings = self.handle.settings();
         if !settings.enabled || matches!(settings.background, BackgroundMode::None) {
+            let _ = fx.process_i420(&[], 0, &[], 0, &[], 0, w, h, &mut [], &mut [], &mut []);
             if let Some(cb) = &self.on_frame {
                 cb(PreviewFrame::I420(&frame.buffer));
             }
             return Ok(frame);
         }
-
-        let w = frame.buffer.width();
-        let h = frame.buffer.height();
-        let (sy, su, sv) = frame.buffer.strides();
-        let (y, u, v) = frame.buffer.data();
         let mut out_buf = I420Buffer::new(w, h);
         let (oy, ou, ov) = out_buf.data_mut();
 
-        let fx = self.fx.get_mut().map_err(|_| "video processor mutex poisoned".to_string())?;
         match fx.process_i420(y, sy, u, su, v, sv, w, h, oy, ou, ov) {
             Ok(true) => {
                 if let Some(cb) = &self.on_frame {
@@ -216,22 +209,7 @@ impl PulseFxAudioProcessor {
         model_id: &str,
         verify_sha256: bool,
     ) -> Result<Self> {
-        Self::from_weights_dir_on(weights_dir, model_id, verify_sha256, BackendChoice::Auto)
-    }
-
-    /// Same, on a backend from [`audio_backends`].
-    pub fn from_weights_dir_on(
-        weights_dir: impl AsRef<Path>,
-        model_id: &str,
-        verify_sha256: bool,
-        backend: impl Into<BackendChoice>,
-    ) -> Result<Self> {
-        let fx = PulseFxAudio::from_weights_dir_on(
-            weights_dir.as_ref(),
-            model_id,
-            verify_sha256,
-            backend,
-        )?;
+        let fx = PulseFxAudio::from_weights_dir(weights_dir.as_ref(), model_id, verify_sha256)?;
         let handle = fx.handle();
         Ok(Self {
             fx: Mutex::new(fx),

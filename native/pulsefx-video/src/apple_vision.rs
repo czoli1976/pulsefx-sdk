@@ -35,24 +35,19 @@ impl AppleVisionQuality {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SegmentationEngine {
-    /// A Tract model on the backend set by `VideoFxSettings::backend`.
     #[default]
-    Tract,
+    TractWgpu,
     AppleVision {
         quality: AppleVisionQuality,
     },
 }
 
-impl SegmentationEngine {
-    /// Old name of [`SegmentationEngine::Tract`], from when wgpu was the only backend.
-    #[allow(non_upper_case_globals)]
-    #[deprecated(note = "use SegmentationEngine::Tract and VideoFxSettings::backend")]
-    pub const TractWgpu: Self = Self::Tract;
-}
-
 /// Returns `true` when this build includes the Apple Vision segmentation backend.
 pub fn apple_vision_supported() -> bool {
-    cfg!(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))
+    cfg!(all(
+        any(target_os = "ios", target_os = "macos"),
+        feature = "apple-vision"
+    ))
 }
 
 #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
@@ -133,7 +128,9 @@ mod native {
         ) -> Result<Self> {
             let raw = unsafe { pfx_vision_create(quality.as_i32()) };
             if raw.is_null() {
-                bail!("Apple Vision VNGeneratePersonSegmentationRequest requires iOS 15+ or macOS 12+");
+                bail!(
+                    "Apple Vision VNGeneratePersonSegmentationRequest requires iOS 15+ or macOS 12+"
+                );
             }
             Ok(Self {
                 raw,
@@ -165,6 +162,10 @@ mod native {
             height: u32,
             cg_orientation: u32,
         ) -> Result<(u32, u32)> {
+            crate::frame::dimensions(width, height)?;
+            crate::frame::plane(y.len(), y_stride, width, height)?;
+            crate::frame::plane(u.len(), u_stride, width / 2, height / 2)?;
+            crate::frame::plane(v.len(), v_stride, width / 2, height / 2)?;
             let mut out_ptr: *const u8 = std::ptr::null();
             let mut mw: u32 = 0;
             let mut mh: u32 = 0;
@@ -204,6 +205,9 @@ mod native {
             height: u32,
             cg_orientation: u32,
         ) -> Result<(u32, u32)> {
+            crate::frame::dimensions(width, height)?;
+            crate::frame::plane(y.len(), y_stride, width, height)?;
+            crate::frame::plane(uv.len(), uv_stride, width, height / 2)?;
             let mut out_ptr: *const u8 = std::ptr::null();
             let mut mw: u32 = 0;
             let mut mh: u32 = 0;
@@ -312,3 +316,8 @@ mod native {
 
 #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
 pub(crate) use native::AppleVisionSegmenter;
+
+impl SegmentationEngine {
+    #[allow(non_upper_case_globals)]
+    pub const Tract: Self = Self::TractWgpu;
+}

@@ -140,8 +140,7 @@ int32_t pfx_cv_pixel_buffer_info(
     *out_w = (uint32_t)CVPixelBufferGetWidth(ref);
     *out_h = (uint32_t)CVPixelBufferGetHeight(ref);
     OSType fmt = CVPixelBufferGetPixelFormatType(ref);
-    *out_is_nv12 = (fmt == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
-                    fmt == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange)
+    *out_is_nv12 = (fmt == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange)
                        ? 1u
                        : 0u;
     return 0;

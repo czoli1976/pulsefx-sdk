@@ -67,7 +67,11 @@ pub fn blur_plan(strength_px: f32) -> BlurPlan {
     let sigma = 5.0 + t * (6.0 - 5.0);
     let scale = output_sigma / sigma;
     let radius = (sigma * 2.0).round().min(12.0);
-    BlurPlan { scale, sigma, radius }
+    BlurPlan {
+        scale,
+        sigma,
+        radius,
+    }
 }
 
 fn create_rgba_tex(
@@ -148,6 +152,35 @@ fn create_rg8_tex(
     });
     let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
     (tex, view)
+}
+
+fn render_fullscreen(
+    enc: &mut wgpu::CommandEncoder,
+    label: &str,
+    view: &wgpu::TextureView,
+    clear: wgpu::Color,
+    pipeline: &wgpu::RenderPipeline,
+    group: &wgpu::BindGroup,
+) {
+    let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some(label),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(clear),
+                store: wgpu::StoreOp::Store,
+            },
+        })],
+        depth_stencil_attachment: None,
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    });
+    pass.set_pipeline(pipeline);
+    pass.set_bind_group(0, group, &[]);
+    pass.draw(0..3, 0..1);
 }
 
 struct FrameTargets {
@@ -319,7 +352,13 @@ impl GpuCompositor {
 
         let comp_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("pulsefx-comp-bgl"),
-            entries: &[samp_entry, tex_entry(1), tex_entry(2), tex_entry(3), ubo_entry(4)],
+            entries: &[
+                samp_entry,
+                tex_entry(1),
+                tex_entry(2),
+                tex_entry(3),
+                ubo_entry(4),
+            ],
         });
         let comp_pipe = make_render_pipe("pulsefx-comp", SHADER_COMPOSITE, &comp_bgl);
 
@@ -412,14 +451,34 @@ impl GpuCompositor {
                 mapped_at_creation: false,
             })
         };
-        let down_ubo = make_ubo("pulsefx-down-ubo", std::mem::size_of::<DownUniform>() as u64);
-        let blur_h_ubo = make_ubo("pulsefx-blur-h-ubo", std::mem::size_of::<BlurUniform>() as u64);
-        let blur_v_ubo = make_ubo("pulsefx-blur-v-ubo", std::mem::size_of::<BlurUniform>() as u64);
-        let comp_ubo = make_ubo("pulsefx-comp-ubo", std::mem::size_of::<CompositeUniform>() as u64);
-        let pack_ubo = make_ubo("pulsefx-pack-ubo", std::mem::size_of::<YuvPackDims>() as u64);
+        let down_ubo = make_ubo(
+            "pulsefx-down-ubo",
+            std::mem::size_of::<DownUniform>() as u64,
+        );
+        let blur_h_ubo = make_ubo(
+            "pulsefx-blur-h-ubo",
+            std::mem::size_of::<BlurUniform>() as u64,
+        );
+        let blur_v_ubo = make_ubo(
+            "pulsefx-blur-v-ubo",
+            std::mem::size_of::<BlurUniform>() as u64,
+        );
+        let comp_ubo = make_ubo(
+            "pulsefx-comp-ubo",
+            std::mem::size_of::<CompositeUniform>() as u64,
+        );
+        let pack_ubo = make_ubo(
+            "pulsefx-pack-ubo",
+            std::mem::size_of::<YuvPackDims>() as u64,
+        );
 
-        let (fb_tex, fallback_bg_view) =
-            create_rgba_tex(&device, "pulsefx-fallback-bg", 1, 1, wgpu::TextureUsages::empty());
+        let (fb_tex, fallback_bg_view) = create_rgba_tex(
+            &device,
+            "pulsefx-fallback-bg",
+            1,
+            1,
+            wgpu::TextureUsages::empty(),
+        );
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &fb_tex,
@@ -433,7 +492,11 @@ impl GpuCompositor {
                 bytes_per_row: Some(4),
                 rows_per_image: Some(1),
             },
-            wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+            wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
         );
 
         Self {
@@ -468,9 +531,28 @@ impl GpuCompositor {
         }
     }
 
-    pub fn set_background_image(&mut self, rgba: &[u8], width: u32, height: u32) {
-        let (tex, view) =
-            create_rgba_tex(&self.device, "pulsefx-bg-image", width, height, wgpu::TextureUsages::empty());
+    pub fn set_background_image(&mut self, rgba: &[u8], width: u32, height: u32) -> Result<()> {
+        let limit = self.device.limits().max_texture_dimension_2d;
+        anyhow::ensure!(
+            width > 0 && height > 0 && width <= limit && height <= limit,
+            "invalid background dimensions"
+        );
+        let expected = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|n| n.checked_mul(4))
+            .ok_or_else(|| anyhow::anyhow!("background size overflow"))?;
+        anyhow::ensure!(
+            rgba.len() == expected,
+            "background requires {expected} bytes, got {}",
+            rgba.len()
+        );
+        let (tex, view) = create_rgba_tex(
+            &self.device,
+            "pulsefx-bg-image",
+            width,
+            height,
+            wgpu::TextureUsages::empty(),
+        );
         self.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &tex,
@@ -484,7 +566,11 @@ impl GpuCompositor {
                 bytes_per_row: Some(width * 4),
                 rows_per_image: Some(height),
             },
-            wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
         );
         // Compute average ambient RGB for optional foreground color harmonization.
         let mut sum = [0f64; 3];
@@ -497,11 +583,16 @@ impl GpuCompositor {
             count += 1.0;
         }
         let ambient = if count > 0.0 {
-            [(sum[0] / count) as f32, (sum[1] / count) as f32, (sum[2] / count) as f32]
+            [
+                (sum[0] / count) as f32,
+                (sum[1] / count) as f32,
+                (sum[2] / count) as f32,
+            ]
         } else {
             [0.5, 0.5, 0.5]
         };
         self.image_bg = Some((tex, view, ambient));
+        Ok(())
     }
 
     pub fn device(&self) -> &wgpu::Device {
@@ -523,15 +614,36 @@ impl GpuCompositor {
             let (y_tex, y_view) = create_r8_tex(&self.device, "pulsefx-y", width, height);
             let (u_tex, u_view) = create_r8_tex(&self.device, "pulsefx-u", width / 2, height / 2);
             let (v_tex, v_view) = create_r8_tex(&self.device, "pulsefx-v", width / 2, height / 2);
-            let (uv_tex, uv_view) = create_rg8_tex(&self.device, "pulsefx-uv", width / 2, height / 2);
-            let (cam_tex, cam_view) =
-                create_rgba_tex(&self.device, "pulsefx-cam", width, height, wgpu::TextureUsages::empty());
-            let (out_tex, out_view) =
-                create_rgba_tex(&self.device, "pulsefx-out", width, height, wgpu::TextureUsages::empty());
-            let (blur_a_tex, blur_a_view) =
-                create_rgba_tex(&self.device, "pulsefx-blur-a", bw, bh, wgpu::TextureUsages::empty());
-            let (blur_b_tex, blur_b_view) =
-                create_rgba_tex(&self.device, "pulsefx-blur-b", bw, bh, wgpu::TextureUsages::empty());
+            let (uv_tex, uv_view) =
+                create_rg8_tex(&self.device, "pulsefx-uv", width / 2, height / 2);
+            let (cam_tex, cam_view) = create_rgba_tex(
+                &self.device,
+                "pulsefx-cam",
+                width,
+                height,
+                wgpu::TextureUsages::empty(),
+            );
+            let (out_tex, out_view) = create_rgba_tex(
+                &self.device,
+                "pulsefx-out",
+                width,
+                height,
+                wgpu::TextureUsages::empty(),
+            );
+            let (blur_a_tex, blur_a_view) = create_rgba_tex(
+                &self.device,
+                "pulsefx-blur-a",
+                bw,
+                bh,
+                wgpu::TextureUsages::empty(),
+            );
+            let (blur_b_tex, blur_b_view) = create_rgba_tex(
+                &self.device,
+                "pulsefx-blur-b",
+                bw,
+                bh,
+                wgpu::TextureUsages::empty(),
+            );
 
             let y_bytes = (width * height) as u64;
             let uv_bytes = ((width / 2) * (height / 2)) as u64;
@@ -579,6 +691,7 @@ impl GpuCompositor {
         self.targets.as_ref().unwrap()
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn upload_i420(
         &mut self,
         y: &[u8],
@@ -590,7 +703,16 @@ impl GpuCompositor {
         width: u32,
         height: u32,
         blur_scale: f32,
-    ) {
+    ) -> Result<()> {
+        crate::frame::dimensions(width, height)?;
+        anyhow::ensure!(
+            width <= self.device.limits().max_texture_dimension_2d
+                && height <= self.device.limits().max_texture_dimension_2d,
+            "frame exceeds device texture limits"
+        );
+        crate::frame::plane(y.len(), y_stride, width, height)?;
+        crate::frame::plane(u.len(), u_stride, width / 2, height / 2)?;
+        crate::frame::plane(v.len(), v_stride, width / 2, height / 2)?;
         self.ensure_targets(width, height, blur_scale);
         let t = self.targets.as_ref().unwrap();
         let queue = &self.queue;
@@ -610,12 +732,17 @@ impl GpuCompositor {
                     bytes_per_row: Some(stride),
                     rows_per_image: Some(h),
                 },
-                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+                wgpu::Extent3d {
+                    width: w,
+                    height: h,
+                    depth_or_array_layers: 1,
+                },
             );
         };
         write_plane(&t.y_tex, y, y_stride, width, height);
         write_plane(&t.u_tex, u, u_stride, cw, ch);
         write_plane(&t.v_tex, v, v_stride, cw, ch);
+        Ok(())
     }
 
     /// Upload I420 planes and convert to RGBA on the GPU (`cam_view`), optionally also
@@ -634,92 +761,41 @@ impl GpuCompositor {
         height: u32,
         blur_scale: f32,
         model_dims: Option<(u32, u32)>,
-    ) -> (&wgpu::Texture, &wgpu::TextureView) {
-        self.upload_i420(y, y_stride, u, u_stride, v, v_stride, width, height, blur_scale);
+    ) -> Result<(&wgpu::Texture, &wgpu::TextureView)> {
+        self.upload_i420(
+            y, y_stride, u, u_stride, v, v_stride, width, height, blur_scale,
+        )?;
 
-        let scaled_dims = model_dims.filter(|&(mw, mh)| mw != width || mh != height);
-        if let Some((mw, mh)) = scaled_dims {
-            let need_alloc = self
-                .model_in
-                .as_ref()
-                .is_none_or(|(tw, th, _, _)| *tw != mw || *th != mh);
-            if need_alloc {
-                let (tex, view) = create_rgba_tex(
-                    &self.device,
-                    "pulsefx-model-in",
-                    mw,
-                    mh,
-                    wgpu::TextureUsages::empty(),
-                );
-                self.model_in = Some((mw, mh, tex, view));
-            }
-        }
-
+        let scaled_dims = self.prepare_model_input(width, height, model_dims);
         let t = self.targets.as_ref().unwrap();
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("pulsefx-yuv-ingest"),
-        });
+        let enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("pulsefx-yuv-ingest"),
+            });
         let yuv_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("pulsefx-yuv-bg"),
             layout: &self.yuv_bgl,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&t.y_view) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&t.u_view) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&t.v_view) },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&t.y_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&t.u_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&t.v_view),
+                },
             ],
         });
-        {
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("pulsefx-yuv-pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &t.cam_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.yuv_pipe);
-            pass.set_bind_group(0, &yuv_bg, &[]);
-            pass.draw(0..3, 0..1);
-        }
-        if scaled_dims.is_some() {
-            let (_, _, _, mview) = self.model_in.as_ref().unwrap();
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("pulsefx-yuv-model-pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: mview,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.yuv_pipe);
-            pass.set_bind_group(0, &yuv_bg, &[]);
-            pass.draw(0..3, 0..1);
-        }
-        self.queue.submit([enc.finish()]);
-
-        if scaled_dims.is_some() {
-            let (_, _, tex, view) = self.model_in.as_ref().unwrap();
-            (tex, view)
-        } else {
-            (&t.cam_tex, &t.cam_view)
-        }
+        Ok(self.finish_ingest(enc, &self.yuv_pipe, &yuv_bg, scaled_dims.is_some()))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -732,7 +808,15 @@ impl GpuCompositor {
         width: u32,
         height: u32,
         blur_scale: f32,
-    ) {
+    ) -> Result<()> {
+        crate::frame::dimensions(width, height)?;
+        anyhow::ensure!(
+            width <= self.device.limits().max_texture_dimension_2d
+                && height <= self.device.limits().max_texture_dimension_2d,
+            "frame exceeds device texture limits"
+        );
+        crate::frame::plane(y.len(), y_stride, width, height)?;
+        crate::frame::plane(uv.len(), uv_stride, width, height / 2)?;
         self.ensure_targets(width, height, blur_scale);
         let t = self.targets.as_ref().unwrap();
         let queue = &self.queue;
@@ -751,7 +835,11 @@ impl GpuCompositor {
                 bytes_per_row: Some(y_stride),
                 rows_per_image: Some(height),
             },
-            wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
         );
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
@@ -766,8 +854,13 @@ impl GpuCompositor {
                 bytes_per_row: Some(uv_stride),
                 rows_per_image: Some(ch),
             },
-            wgpu::Extent3d { width: cw, height: ch, depth_or_array_layers: 1 },
+            wgpu::Extent3d {
+                width: cw,
+                height: ch,
+                depth_or_array_layers: 1,
+            },
         );
+        Ok(())
     }
 
     /// Upload NV12 planes and convert to RGBA on the GPU (`cam_view`), optionally also
@@ -783,91 +876,35 @@ impl GpuCompositor {
         height: u32,
         blur_scale: f32,
         model_dims: Option<(u32, u32)>,
-    ) -> (&wgpu::Texture, &wgpu::TextureView) {
-        self.upload_nv12(y, y_stride, uv, uv_stride, width, height, blur_scale);
+    ) -> Result<(&wgpu::Texture, &wgpu::TextureView)> {
+        self.upload_nv12(y, y_stride, uv, uv_stride, width, height, blur_scale)?;
 
-        let scaled_dims = model_dims.filter(|&(mw, mh)| mw != width || mh != height);
-        if let Some((mw, mh)) = scaled_dims {
-            let need_alloc = self
-                .model_in
-                .as_ref()
-                .is_none_or(|(tw, th, _, _)| *tw != mw || *th != mh);
-            if need_alloc {
-                let (tex, view) = create_rgba_tex(
-                    &self.device,
-                    "pulsefx-model-in",
-                    mw,
-                    mh,
-                    wgpu::TextureUsages::empty(),
-                );
-                self.model_in = Some((mw, mh, tex, view));
-            }
-        }
-
+        let scaled_dims = self.prepare_model_input(width, height, model_dims);
         let t = self.targets.as_ref().unwrap();
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("pulsefx-nv12-ingest"),
-        });
+        let enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("pulsefx-nv12-ingest"),
+            });
         let nv12_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("pulsefx-nv12-bg"),
             layout: &self.nv12_bgl,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&t.y_view) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&t.uv_view) },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&t.y_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&t.uv_view),
+                },
             ],
         });
-        {
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("pulsefx-nv12-pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &t.cam_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.nv12_pipe);
-            pass.set_bind_group(0, &nv12_bg, &[]);
-            pass.draw(0..3, 0..1);
-        }
-        if scaled_dims.is_some() {
-            let (_, _, _, mview) = self.model_in.as_ref().unwrap();
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("pulsefx-nv12-model-pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: mview,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.nv12_pipe);
-            pass.set_bind_group(0, &nv12_bg, &[]);
-            pass.draw(0..3, 0..1);
-        }
-        self.queue.submit([enc.finish()]);
-
-        if scaled_dims.is_some() {
-            let (_, _, tex, view) = self.model_in.as_ref().unwrap();
-            (tex, view)
-        } else {
-            (&t.cam_tex, &t.cam_view)
-        }
+        Ok(self.finish_ingest(enc, &self.nv12_pipe, &nv12_bg, scaled_dims.is_some()))
     }
 
     /// Zero-copy NV12 GPU ingest directly from externally wrapped `R8Unorm` Y and `Rg8Unorm` UV
@@ -883,88 +920,31 @@ impl GpuCompositor {
     ) -> (&wgpu::Texture, &wgpu::TextureView) {
         self.ensure_targets(width, height, blur_scale);
 
-        let scaled_dims = model_dims.filter(|&(mw, mh)| mw != width || mh != height);
-        if let Some((mw, mh)) = scaled_dims {
-            let need_alloc = self
-                .model_in
-                .as_ref()
-                .is_none_or(|(tw, th, _, _)| *tw != mw || *th != mh);
-            if need_alloc {
-                let (tex, view) = create_rgba_tex(
-                    &self.device,
-                    "pulsefx-model-in",
-                    mw,
-                    mh,
-                    wgpu::TextureUsages::empty(),
-                );
-                self.model_in = Some((mw, mh, tex, view));
-            }
-        }
-
-        let t = self.targets.as_ref().unwrap();
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("pulsefx-nv12-ext-ingest"),
-        });
+        let scaled_dims = self.prepare_model_input(width, height, model_dims);
+        let enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("pulsefx-nv12-ext-ingest"),
+            });
         let nv12_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("pulsefx-nv12-ext-bg"),
             layout: &self.nv12_bgl,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(y_view) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(uv_view) },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(y_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(uv_view),
+                },
             ],
         });
-        {
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("pulsefx-nv12-ext-pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &t.cam_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.nv12_pipe);
-            pass.set_bind_group(0, &nv12_bg, &[]);
-            pass.draw(0..3, 0..1);
-        }
-        if scaled_dims.is_some() {
-            let (_, _, _, mview) = self.model_in.as_ref().unwrap();
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("pulsefx-nv12-ext-model-pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: mview,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.nv12_pipe);
-            pass.set_bind_group(0, &nv12_bg, &[]);
-            pass.draw(0..3, 0..1);
-        }
-        self.queue.submit([enc.finish()]);
-
-        if scaled_dims.is_some() {
-            let (_, _, tex, view) = self.model_in.as_ref().unwrap();
-            (tex, view)
-        } else {
-            (&t.cam_tex, &t.cam_view)
-        }
+        self.finish_ingest(enc, &self.nv12_pipe, &nv12_bg, scaled_dims.is_some())
     }
 
     /// Zero-copy composite directly from external NV12 input plane views into external
@@ -992,8 +972,136 @@ impl GpuCompositor {
         self.ensure_targets(width, height, plan.scale);
         let t = self.targets.as_ref().unwrap();
 
-        let down_ubo = DownUniform { window: [plan.scale, plan.scale], pad: [0.0; 2] };
-        self.queue.write_buffer(&self.down_ubo, 0, bytemuck::bytes_of(&down_ubo));
+        self.write_effect_uniforms(t, plan, mode, colour, mask_dims, refine, harmonize);
+
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("pulsefx-zc-composite"),
+            });
+
+        if !cam_ready {
+            let nv12_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("pulsefx-zc-nv12-bg"),
+                layout: &self.nv12_bgl,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(in_y_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(in_uv_view),
+                    },
+                ],
+            });
+            render_fullscreen(
+                &mut enc,
+                "pulsefx-zc-nv12-pass",
+                &t.cam_view,
+                wgpu::Color::BLACK,
+                &self.nv12_pipe,
+                &nv12_bg,
+            );
+        }
+
+        self.encode_effect(&mut enc, t, mask_view, mode);
+
+        // Render directly into the CVPixelBuffer's IOSurface Y (R8Unorm) and UV (Rg8Unorm) planes.
+        let out_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("pulsefx-zc-out-bg"),
+            layout: &self.out_nv12_bgl,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&t.out_view),
+                },
+            ],
+        });
+        {
+            render_fullscreen(
+                &mut enc,
+                "pulsefx-zc-out-y",
+                out_y_view,
+                wgpu::Color::BLACK,
+                &self.out_y_pipe,
+                &out_bg,
+            );
+        }
+        {
+            render_fullscreen(
+                &mut enc,
+                "pulsefx-zc-out-uv",
+                out_uv_view,
+                wgpu::Color::BLACK,
+                &self.out_uv_pipe,
+                &out_bg,
+            );
+        }
+
+        self.queue.submit(Some(enc.finish()));
+        let composite_ms = t0.elapsed().as_secs_f32() * 1000.0;
+
+        let t_wait = std::time::Instant::now();
+        self.device.poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: None,
+        })?;
+        let wait_ms = t_wait.elapsed().as_secs_f32() * 1000.0;
+        Ok((composite_ms, wait_ms))
+    }
+    fn prepare_model_input(
+        &mut self,
+        width: u32,
+        height: u32,
+        model_dims: Option<(u32, u32)>,
+    ) -> Option<(u32, u32)> {
+        let scaled_dims = model_dims.filter(|&(mw, mh)| mw != width || mh != height);
+        if let Some((mw, mh)) = scaled_dims {
+            let need_alloc = self
+                .model_in
+                .as_ref()
+                .is_none_or(|(tw, th, _, _)| *tw != mw || *th != mh);
+            if need_alloc {
+                let (tex, view) = create_rgba_tex(
+                    &self.device,
+                    "pulsefx-model-in",
+                    mw,
+                    mh,
+                    wgpu::TextureUsages::empty(),
+                );
+                self.model_in = Some((mw, mh, tex, view));
+            }
+        }
+
+        scaled_dims
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn write_effect_uniforms(
+        &self,
+        t: &FrameTargets,
+        plan: BlurPlan,
+        mode: u32,
+        colour: [f32; 3],
+        mask_dims: (u32, u32),
+        refine: bool,
+        harmonize: f32,
+    ) {
+        let down_ubo = DownUniform {
+            window: [plan.scale, plan.scale],
+            pad: [0.0; 2],
+        };
+        self.queue
+            .write_buffer(&self.down_ubo, 0, bytemuck::bytes_of(&down_ubo));
 
         let blur_h = BlurUniform {
             step: [1.0 / t.blur_w as f32, 0.0],
@@ -1009,8 +1117,10 @@ impl GpuCompositor {
             divide: 1.0,
             pad: [0.0; 3],
         };
-        self.queue.write_buffer(&self.blur_h_ubo, 0, bytemuck::bytes_of(&blur_h));
-        self.queue.write_buffer(&self.blur_v_ubo, 0, bytemuck::bytes_of(&blur_v));
+        self.queue
+            .write_buffer(&self.blur_h_ubo, 0, bytemuck::bytes_of(&blur_h));
+        self.queue
+            .write_buffer(&self.blur_v_ubo, 0, bytemuck::bytes_of(&blur_v));
 
         let ambient = match (mode, &self.image_bg) {
             (0, _) => colour,
@@ -1019,139 +1129,154 @@ impl GpuCompositor {
         };
         let comp_ubo = CompositeUniform {
             colour: [colour[0], colour[1], colour[2], 1.0],
-            mask_texel: [1.0 / mask_dims.0.max(1) as f32, 1.0 / mask_dims.1.max(1) as f32],
+            mask_texel: [
+                1.0 / mask_dims.0.max(1) as f32,
+                1.0 / mask_dims.1.max(1) as f32,
+            ],
             mode,
             refine: u32::from(refine),
-            harmon: [ambient[0], ambient[1], ambient[2], harmonize.clamp(0.0, 1.0)],
+            harmon: [
+                ambient[0],
+                ambient[1],
+                ambient[2],
+                harmonize.clamp(0.0, 1.0),
+            ],
         };
-        self.queue.write_buffer(&self.comp_ubo, 0, bytemuck::bytes_of(&comp_ubo));
+        self.queue
+            .write_buffer(&self.comp_ubo, 0, bytemuck::bytes_of(&comp_ubo));
+    }
 
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("pulsefx-zc-composite"),
-        });
-
-        if !cam_ready {
-            let nv12_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("pulsefx-zc-nv12-bg"),
-                layout: &self.nv12_bgl,
-                entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(in_y_view) },
-                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(in_uv_view) },
-                ],
-            });
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("pulsefx-zc-nv12-pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &t.cam_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.nv12_pipe);
-            pass.set_bind_group(0, &nv12_bg, &[]);
-            pass.draw(0..3, 0..1);
+    fn finish_ingest(
+        &self,
+        mut enc: wgpu::CommandEncoder,
+        pipeline: &wgpu::RenderPipeline,
+        group: &wgpu::BindGroup,
+        scaled: bool,
+    ) -> (&wgpu::Texture, &wgpu::TextureView) {
+        let t = self.targets.as_ref().unwrap();
+        render_fullscreen(
+            &mut enc,
+            "pulsefx-ingest",
+            &t.cam_view,
+            wgpu::Color::BLACK,
+            pipeline,
+            group,
+        );
+        if scaled {
+            let (_, _, _, view) = self.model_in.as_ref().unwrap();
+            render_fullscreen(
+                &mut enc,
+                "pulsefx-model-ingest",
+                view,
+                wgpu::Color::BLACK,
+                pipeline,
+                group,
+            );
         }
+        self.queue.submit([enc.finish()]);
+        if scaled {
+            let (_, _, texture, view) = self.model_in.as_ref().unwrap();
+            (texture, view)
+        } else {
+            (&t.cam_tex, &t.cam_view)
+        }
+    }
 
+    fn encode_effect(
+        &self,
+        enc: &mut wgpu::CommandEncoder,
+        t: &FrameTargets,
+        mask_view: &wgpu::TextureView,
+        mode: u32,
+    ) {
         if mode == 1 {
             let down_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("pulsefx-zc-down-bg"),
+                label: Some("pulsefx-down-bg"),
                 layout: &self.down_bgl,
                 entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&t.cam_view) },
-                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(mask_view) },
-                    wgpu::BindGroupEntry { binding: 3, resource: self.down_ubo.as_entire_binding() },
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&t.cam_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(mask_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: self.down_ubo.as_entire_binding(),
+                    },
                 ],
             });
             {
-                let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("pulsefx-zc-down-pass"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &t.blur_a_view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                pass.set_pipeline(&self.down_pipe);
-                pass.set_bind_group(0, &down_bg, &[]);
-                pass.draw(0..3, 0..1);
+                render_fullscreen(
+                    enc,
+                    "pulsefx-down-pass",
+                    &t.blur_a_view,
+                    wgpu::Color::TRANSPARENT,
+                    &self.down_pipe,
+                    &down_bg,
+                );
             }
             let blur_h_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("pulsefx-zc-blur-h-bg"),
+                label: Some("pulsefx-blur-h-bg"),
                 layout: &self.blur_bgl,
                 entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&t.blur_a_view) },
-                    wgpu::BindGroupEntry { binding: 2, resource: self.blur_h_ubo.as_entire_binding() },
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&t.blur_a_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: self.blur_h_ubo.as_entire_binding(),
+                    },
                 ],
             });
             {
-                let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("pulsefx-zc-blur-h-pass"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &t.blur_b_view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                pass.set_pipeline(&self.blur_pipe);
-                pass.set_bind_group(0, &blur_h_bg, &[]);
-                pass.draw(0..3, 0..1);
+                render_fullscreen(
+                    enc,
+                    "pulsefx-blur-h-pass",
+                    &t.blur_b_view,
+                    wgpu::Color::TRANSPARENT,
+                    &self.blur_pipe,
+                    &blur_h_bg,
+                );
             }
             let blur_v_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("pulsefx-zc-blur-v-bg"),
+                label: Some("pulsefx-blur-v-bg"),
                 layout: &self.blur_bgl,
                 entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&t.blur_b_view) },
-                    wgpu::BindGroupEntry { binding: 2, resource: self.blur_v_ubo.as_entire_binding() },
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&t.blur_b_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: self.blur_v_ubo.as_entire_binding(),
+                    },
                 ],
             });
             {
-                let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("pulsefx-zc-blur-v-pass"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &t.blur_a_view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                pass.set_pipeline(&self.blur_pipe);
-                pass.set_bind_group(0, &blur_v_bg, &[]);
-                pass.draw(0..3, 0..1);
+                render_fullscreen(
+                    enc,
+                    "pulsefx-blur-v-pass",
+                    &t.blur_a_view,
+                    wgpu::Color::BLACK,
+                    &self.blur_pipe,
+                    &blur_v_bg,
+                );
             }
         }
 
@@ -1166,98 +1291,43 @@ impl GpuCompositor {
             &self.fallback_bg_view
         };
         let comp_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("pulsefx-zc-comp-bg"),
+            label: Some("pulsefx-comp-bg"),
             layout: &self.comp_bgl,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&t.cam_view) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(mask_view) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(bg_view) },
-                wgpu::BindGroupEntry { binding: 4, resource: self.comp_ubo.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&t.cam_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(mask_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(bg_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: self.comp_ubo.as_entire_binding(),
+                },
             ],
         });
         {
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("pulsefx-zc-comp-pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &t.out_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.comp_pipe);
-            pass.set_bind_group(0, &comp_bg, &[]);
-            pass.draw(0..3, 0..1);
+            render_fullscreen(
+                enc,
+                "pulsefx-comp-pass",
+                &t.out_view,
+                wgpu::Color::BLACK,
+                &self.comp_pipe,
+                &comp_bg,
+            );
         }
-
-        // Render directly into the CVPixelBuffer's IOSurface Y (R8Unorm) and UV (Rg8Unorm) planes.
-        let out_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("pulsefx-zc-out-bg"),
-            layout: &self.out_nv12_bgl,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&t.out_view) },
-            ],
-        });
-        {
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("pulsefx-zc-out-y"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: out_y_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.out_y_pipe);
-            pass.set_bind_group(0, &out_bg, &[]);
-            pass.draw(0..3, 0..1);
-        }
-        {
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("pulsefx-zc-out-uv"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: out_uv_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.out_uv_pipe);
-            pass.set_bind_group(0, &out_bg, &[]);
-            pass.draw(0..3, 0..1);
-        }
-
-        self.queue.submit(Some(enc.finish()));
-        let composite_ms = t0.elapsed().as_secs_f32() * 1000.0;
-
-        let t_wait = std::time::Instant::now();
-        self.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None })?;
-        let wait_ms = t_wait.elapsed().as_secs_f32() * 1000.0;
-        Ok((composite_ms, wait_ms))
     }
+
     #[allow(clippy::too_many_arguments)]
     pub fn composite_and_readback_i420(
         &mut self,
@@ -1346,54 +1416,50 @@ impl GpuCompositor {
         out_c0: &mut [u8],
         out_c1: Option<&mut [u8]>,
     ) -> Result<(f32, f32)> {
+        crate::frame::dimensions(width, height)?;
+        crate::frame::plane(out_y.len(), width, width, height)?;
+        crate::frame::plane(
+            out_c0.len(),
+            if use_nv12 { width } else { width / 2 },
+            if use_nv12 { width } else { width / 2 },
+            height / 2,
+        )?;
+        if !use_nv12 {
+            let out_v = out_c1
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("missing V plane"))?;
+            crate::frame::plane(out_v.len(), width / 2, width / 2, height / 2)?;
+        }
+        let groups = u64::from(width) * u64::from(height) * 3 / 2;
+        anyhow::ensure!(
+            groups.div_ceil(4).div_ceil(64)
+                <= u64::from(self.device.limits().max_compute_workgroups_per_dimension),
+            "frame exceeds GPU packing dispatch limit"
+        );
         let t0 = std::time::Instant::now();
         let plan = blur_plan(blur_strength);
         self.ensure_targets(width, height, plan.scale);
         let t = self.targets.as_ref().unwrap();
         let _ = (&t.cam_tex, &t.out_tex, &t.blur_a_tex, &t.blur_b_tex);
 
-        let down_ubo = DownUniform { window: [plan.scale, plan.scale], pad: [0.0; 2] };
-        self.queue.write_buffer(&self.down_ubo, 0, bytemuck::bytes_of(&down_ubo));
-
-        let blur_h = BlurUniform {
-            step: [1.0 / t.blur_w as f32, 0.0],
-            sigma: plan.sigma,
-            radius: plan.radius,
-            divide: 0.0,
-            pad: [0.0; 3],
-        };
-        let blur_v = BlurUniform {
-            step: [0.0, 1.0 / t.blur_h as f32],
-            sigma: plan.sigma,
-            radius: plan.radius,
-            divide: 1.0,
-            pad: [0.0; 3],
-        };
-        self.queue.write_buffer(&self.blur_h_ubo, 0, bytemuck::bytes_of(&blur_h));
-        self.queue.write_buffer(&self.blur_v_ubo, 0, bytemuck::bytes_of(&blur_v));
-
-        let ambient = match (mode, &self.image_bg) {
-            (0, _) => colour,
-            (3, Some((_, _, amb))) => *amb,
-            _ => [0.5, 0.5, 0.5],
-        };
-        let comp_ubo = CompositeUniform {
-            colour: [colour[0], colour[1], colour[2], 1.0],
-            mask_texel: [1.0 / mask_dims.0.max(1) as f32, 1.0 / mask_dims.1.max(1) as f32],
-            mode,
-            refine: u32::from(refine),
-            harmon: [ambient[0], ambient[1], ambient[2], harmonize.clamp(0.0, 1.0)],
-        };
-        self.queue.write_buffer(&self.comp_ubo, 0, bytemuck::bytes_of(&comp_ubo));
+        self.write_effect_uniforms(t, plan, mode, colour, mask_dims, refine, harmonize);
 
         let y_bytes = width * height;
         let uv_bytes = (width / 2) * (height / 2);
-        let dims_ubo = YuvPackDims { width, height, y_bytes, uv_bytes };
-        self.queue.write_buffer(&self.pack_ubo, 0, bytemuck::bytes_of(&dims_ubo));
+        let dims_ubo = YuvPackDims {
+            width,
+            height,
+            y_bytes,
+            uv_bytes,
+        };
+        self.queue
+            .write_buffer(&self.pack_ubo, 0, bytemuck::bytes_of(&dims_ubo));
 
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("pulsefx-composite"),
-        });
+        let mut enc = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("pulsefx-composite"),
+            });
 
         // 1. Planar YUV/NV12 -> RGBA camera texture (skipped when already rendered during ingest)
         if !cam_ready {
@@ -1402,213 +1468,81 @@ impl GpuCompositor {
                     label: Some("pulsefx-nv12-bg"),
                     layout: &self.nv12_bgl,
                     entries: &[
-                        wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&t.y_view) },
-                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&t.uv_view) },
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Sampler(&self.sampler),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::TextureView(&t.y_view),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: wgpu::BindingResource::TextureView(&t.uv_view),
+                        },
                     ],
                 });
-                let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("pulsefx-nv12-pass"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &t.cam_view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                pass.set_pipeline(&self.nv12_pipe);
-                pass.set_bind_group(0, &nv12_bg, &[]);
-                pass.draw(0..3, 0..1);
+                render_fullscreen(
+                    &mut enc,
+                    "pulsefx-nv12-pass",
+                    &t.cam_view,
+                    wgpu::Color::BLACK,
+                    &self.nv12_pipe,
+                    &nv12_bg,
+                );
             } else {
                 let yuv_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("pulsefx-yuv-bg"),
                     layout: &self.yuv_bgl,
                     entries: &[
-                        wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&t.y_view) },
-                        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&t.u_view) },
-                        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(&t.v_view) },
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Sampler(&self.sampler),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::TextureView(&t.y_view),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: wgpu::BindingResource::TextureView(&t.u_view),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 3,
+                            resource: wgpu::BindingResource::TextureView(&t.v_view),
+                        },
                     ],
                 });
-                let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("pulsefx-yuv-pass"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &t.cam_view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                pass.set_pipeline(&self.yuv_pipe);
-                pass.set_bind_group(0, &yuv_bg, &[]);
-                pass.draw(0..3, 0..1);
+                render_fullscreen(
+                    &mut enc,
+                    "pulsefx-yuv-pass",
+                    &t.cam_view,
+                    wgpu::Color::BLACK,
+                    &self.yuv_pipe,
+                    &yuv_bg,
+                );
             }
         }
 
-        // 2. Masked separable blur (when mode == 1)
-        if mode == 1 {
-            let down_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("pulsefx-down-bg"),
-                layout: &self.down_bgl,
-                entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&t.cam_view) },
-                    wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(mask_view) },
-                    wgpu::BindGroupEntry { binding: 3, resource: self.down_ubo.as_entire_binding() },
-                ],
-            });
-            {
-                let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("pulsefx-down-pass"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &t.blur_a_view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                pass.set_pipeline(&self.down_pipe);
-                pass.set_bind_group(0, &down_bg, &[]);
-                pass.draw(0..3, 0..1);
-            }
-
-            let blur_h_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("pulsefx-blur-h-bg"),
-                layout: &self.blur_bgl,
-                entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&t.blur_a_view) },
-                    wgpu::BindGroupEntry { binding: 2, resource: self.blur_h_ubo.as_entire_binding() },
-                ],
-            });
-            {
-                let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("pulsefx-blur-h-pass"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &t.blur_b_view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                pass.set_pipeline(&self.blur_pipe);
-                pass.set_bind_group(0, &blur_h_bg, &[]);
-                pass.draw(0..3, 0..1);
-            }
-
-            let blur_v_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("pulsefx-blur-v-bg"),
-                layout: &self.blur_bgl,
-                entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&t.blur_b_view) },
-                    wgpu::BindGroupEntry { binding: 2, resource: self.blur_v_ubo.as_entire_binding() },
-                ],
-            });
-            {
-                let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("pulsefx-blur-v-pass"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &t.blur_a_view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                pass.set_pipeline(&self.blur_pipe);
-                pass.set_bind_group(0, &blur_v_bg, &[]);
-                pass.draw(0..3, 0..1);
-            }
-        }
-
-        // 3. Final composite pass
-        let bg_view = if mode == 1 {
-            &t.blur_a_view
-        } else if mode == 3 {
-            self.image_bg
-                .as_ref()
-                .map(|(_, v, _)| v)
-                .unwrap_or(&self.fallback_bg_view)
-        } else {
-            &self.fallback_bg_view
-        };
-
-        let comp_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("pulsefx-comp-bg"),
-            layout: &self.comp_bgl,
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Sampler(&self.sampler) },
-                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&t.cam_view) },
-                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(mask_view) },
-                wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(bg_view) },
-                wgpu::BindGroupEntry { binding: 4, resource: self.comp_ubo.as_entire_binding() },
-            ],
-        });
-        {
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("pulsefx-comp-pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &t.out_view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.comp_pipe);
-            pass.set_bind_group(0, &comp_bg, &[]);
-            pass.draw(0..3, 0..1);
-        }
+        self.encode_effect(&mut enc, t, mask_view, mode);
 
         // 4. Pack RGBA -> tightly packed I420 compute pass
         let pack_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("pulsefx-pack-bg"),
             layout: &self.pack_bgl,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&t.out_view) },
-                wgpu::BindGroupEntry { binding: 1, resource: t.i420_gpu_buf.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 2, resource: self.pack_ubo.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&t.out_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: t.i420_gpu_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: self.pack_ubo.as_entire_binding(),
+                },
             ],
         });
         {
@@ -1616,7 +1550,11 @@ impl GpuCompositor {
                 label: Some("pulsefx-pack-pass"),
                 timestamp_writes: None,
             });
-            pass.set_pipeline(if use_nv12 { &self.pack_nv12_pipe } else { &self.pack_pipe });
+            pass.set_pipeline(if use_nv12 {
+                &self.pack_nv12_pipe
+            } else {
+                &self.pack_pipe
+            });
             pass.set_bind_group(0, &pack_bg, &[]);
             let num_words = (t.packed_bytes as u32).div_ceil(4);
             pass.dispatch_workgroups(num_words.div_ceil(64), 1, 1);
@@ -1634,8 +1572,11 @@ impl GpuCompositor {
         slice.map_async(wgpu::MapMode::Read, move |res| {
             *ready_cb.lock() = Some(res);
         });
-        self.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None })?;
-        let map_res = ready.lock().take().unwrap_or_else(|| Ok(()));
+        self.device.poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: None,
+        })?;
+        let map_res = ready.lock().take().unwrap_or(Ok(()));
         if let Err(e) = map_res {
             bail!("staging buffer map failed: {e}");
         }

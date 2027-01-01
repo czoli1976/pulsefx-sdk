@@ -1,0 +1,31 @@
+name: native
+
+on:
+  pull_request:
+    paths:
+      - 'native/**'
+      - 'shared/**'
+      - '.github/workflows/native.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - 'shared/**'
+      - '.github/workflows/native.yml'
+
+jobs:
+  native-tests:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - name: Check native code and Apple interop
+        run: cargo clippy --workspace --all-features --lib -- -D warnings
+      - name: Run native tests and GPU integration fixtures
+        run: cargo test --release --workspace --all-features --lib -- --test-threads=1

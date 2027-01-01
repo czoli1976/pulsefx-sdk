@@ -85,7 +85,7 @@ impl PulseModel {
 
     /// Build a streaming inverse STFT + overlap-add pulsed model using Tract's `Istft` op.
     pub fn build_istft(nfft: usize, hop: usize, window: IstftWindow, norm: IstftNorm) -> Result<Self> {
-        if hop == 0 || hop > nfft || nfft % 2 != 0 {
+        if hop == 0 || hop > nfft || !nfft.is_multiple_of(2) {
             bail!("invalid istft parameters: nfft={nfft}, hop={hop}");
         }
         let mut model = TypedModel::default();

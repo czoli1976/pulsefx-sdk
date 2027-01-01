@@ -15,4 +15,4 @@ log.workspace = true
 pulsefx-core.workspace = true
 pulsefx-audio.workspace = true
 pulsefx-video.workspace = true
-livekit = { git = "https://github.com/czoli1976/rust-sdks", rev = "f984b29d8e9da1ed00eb366713ce217266b31d1a" }
+livekit = { git = "https://github.com/czoli1976/rust-sdks", rev = "20228230bbcc9555ae0321cf58a32fed5d48588d" }
