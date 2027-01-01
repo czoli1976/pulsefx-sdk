@@ -1292,7 +1292,6 @@ mod tests {
         (y, u, v)
     }
 
-    #[cfg(target_os = "macos")]
     #[test]
     fn wait_ready_drains_obsolete_failure_before_loading_requested_model() {
         let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -1325,6 +1324,7 @@ mod tests {
         assert!(fx.failed_target.is_none());
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn explicit_metal_and_wgpu_switch_on_real_device() {
         let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");

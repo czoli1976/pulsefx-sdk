@@ -773,28 +773,7 @@ impl GpuCompositor {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("pulsefx-yuv-ingest"),
             });
-        let yuv_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("pulsefx-yuv-bg"),
-            layout: &self.yuv_bgl,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&t.y_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&t.u_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&t.v_view),
-                },
-            ],
-        });
+        let yuv_bg = self.yuv_bind_group(t);
         Ok(self.finish_ingest(enc, &self.yuv_pipe, &yuv_bg, scaled_dims.is_some()))
     }
 
@@ -886,24 +865,7 @@ impl GpuCompositor {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("pulsefx-nv12-ingest"),
             });
-        let nv12_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("pulsefx-nv12-bg"),
-            layout: &self.nv12_bgl,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&t.y_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&t.uv_view),
-                },
-            ],
-        });
+        let nv12_bg = self.nv12_bind_group(&t.y_view, &t.uv_view);
         Ok(self.finish_ingest(enc, &self.nv12_pipe, &nv12_bg, scaled_dims.is_some()))
     }
 
@@ -926,24 +888,7 @@ impl GpuCompositor {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("pulsefx-nv12-ext-ingest"),
             });
-        let nv12_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("pulsefx-nv12-ext-bg"),
-            layout: &self.nv12_bgl,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::Sampler(&self.sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(y_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(uv_view),
-                },
-            ],
-        });
+        let nv12_bg = self.nv12_bind_group(y_view, uv_view);
         self.finish_ingest(enc, &self.nv12_pipe, &nv12_bg, scaled_dims.is_some())
     }
 
@@ -981,24 +926,7 @@ impl GpuCompositor {
             });
 
         if !cam_ready {
-            let nv12_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("pulsefx-zc-nv12-bg"),
-                layout: &self.nv12_bgl,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::Sampler(&self.sampler),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(in_y_view),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(in_uv_view),
-                    },
-                ],
-            });
+            let nv12_bg = self.nv12_bind_group(in_y_view, in_uv_view);
             render_fullscreen(
                 &mut enc,
                 "pulsefx-zc-nv12-pass",
@@ -1058,6 +986,56 @@ impl GpuCompositor {
         let wait_ms = t_wait.elapsed().as_secs_f32() * 1000.0;
         Ok((composite_ms, wait_ms))
     }
+    fn yuv_bind_group(&self, t: &FrameTargets) -> wgpu::BindGroup {
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("pulsefx-yuv-bg"),
+            layout: &self.yuv_bgl,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&t.y_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&t.u_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&t.v_view),
+                },
+            ],
+        })
+    }
+
+    fn nv12_bind_group(
+        &self,
+        y_view: &wgpu::TextureView,
+        uv_view: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("pulsefx-nv12-bg"),
+            layout: &self.nv12_bgl,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(y_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(uv_view),
+                },
+            ],
+        })
+    }
+
     fn prepare_model_input(
         &mut self,
         width: u32,
@@ -1464,24 +1442,7 @@ impl GpuCompositor {
         // 1. Planar YUV/NV12 -> RGBA camera texture (skipped when already rendered during ingest)
         if !cam_ready {
             if use_nv12 {
-                let nv12_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("pulsefx-nv12-bg"),
-                    layout: &self.nv12_bgl,
-                    entries: &[
-                        wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: wgpu::BindingResource::Sampler(&self.sampler),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 1,
-                            resource: wgpu::BindingResource::TextureView(&t.y_view),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 2,
-                            resource: wgpu::BindingResource::TextureView(&t.uv_view),
-                        },
-                    ],
-                });
+                let nv12_bg = self.nv12_bind_group(&t.y_view, &t.uv_view);
                 render_fullscreen(
                     &mut enc,
                     "pulsefx-nv12-pass",
@@ -1491,28 +1452,7 @@ impl GpuCompositor {
                     &nv12_bg,
                 );
             } else {
-                let yuv_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("pulsefx-yuv-bg"),
-                    layout: &self.yuv_bgl,
-                    entries: &[
-                        wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: wgpu::BindingResource::Sampler(&self.sampler),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 1,
-                            resource: wgpu::BindingResource::TextureView(&t.y_view),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 2,
-                            resource: wgpu::BindingResource::TextureView(&t.u_view),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 3,
-                            resource: wgpu::BindingResource::TextureView(&t.v_view),
-                        },
-                    ],
-                });
+                let yuv_bg = self.yuv_bind_group(t);
                 render_fullscreen(
                     &mut enc,
                     "pulsefx-yuv-pass",
