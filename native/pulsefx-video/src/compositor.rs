@@ -766,26 +766,9 @@ impl GpuCompositor {
             y, y_stride, u, u_stride, v, v_stride, width, height, blur_scale,
         )?;
 
-        let scaled_dims = model_dims.filter(|&(mw, mh)| mw != width || mh != height);
-        if let Some((mw, mh)) = scaled_dims {
-            let need_alloc = self
-                .model_in
-                .as_ref()
-                .is_none_or(|(tw, th, _, _)| *tw != mw || *th != mh);
-            if need_alloc {
-                let (tex, view) = create_rgba_tex(
-                    &self.device,
-                    "pulsefx-model-in",
-                    mw,
-                    mh,
-                    wgpu::TextureUsages::empty(),
-                );
-                self.model_in = Some((mw, mh, tex, view));
-            }
-        }
-
+        let scaled_dims = self.prepare_model_input(width, height, model_dims);
         let t = self.targets.as_ref().unwrap();
-        let mut enc = self
+        let enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("pulsefx-yuv-ingest"),
@@ -812,35 +795,7 @@ impl GpuCompositor {
                 },
             ],
         });
-        {
-            render_fullscreen(
-                &mut enc,
-                "pulsefx-yuv-pass",
-                &t.cam_view,
-                wgpu::Color::BLACK,
-                &self.yuv_pipe,
-                &yuv_bg,
-            );
-        }
-        if scaled_dims.is_some() {
-            let (_, _, _, mview) = self.model_in.as_ref().unwrap();
-            render_fullscreen(
-                &mut enc,
-                "pulsefx-yuv-model-pass",
-                mview,
-                wgpu::Color::BLACK,
-                &self.yuv_pipe,
-                &yuv_bg,
-            );
-        }
-        self.queue.submit([enc.finish()]);
-
-        if scaled_dims.is_some() {
-            let (_, _, tex, view) = self.model_in.as_ref().unwrap();
-            Ok((tex, view))
-        } else {
-            Ok((&t.cam_tex, &t.cam_view))
-        }
+        Ok(self.finish_ingest(enc, &self.yuv_pipe, &yuv_bg, scaled_dims.is_some()))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -924,26 +879,9 @@ impl GpuCompositor {
     ) -> Result<(&wgpu::Texture, &wgpu::TextureView)> {
         self.upload_nv12(y, y_stride, uv, uv_stride, width, height, blur_scale)?;
 
-        let scaled_dims = model_dims.filter(|&(mw, mh)| mw != width || mh != height);
-        if let Some((mw, mh)) = scaled_dims {
-            let need_alloc = self
-                .model_in
-                .as_ref()
-                .is_none_or(|(tw, th, _, _)| *tw != mw || *th != mh);
-            if need_alloc {
-                let (tex, view) = create_rgba_tex(
-                    &self.device,
-                    "pulsefx-model-in",
-                    mw,
-                    mh,
-                    wgpu::TextureUsages::empty(),
-                );
-                self.model_in = Some((mw, mh, tex, view));
-            }
-        }
-
+        let scaled_dims = self.prepare_model_input(width, height, model_dims);
         let t = self.targets.as_ref().unwrap();
-        let mut enc = self
+        let enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("pulsefx-nv12-ingest"),
@@ -966,35 +904,7 @@ impl GpuCompositor {
                 },
             ],
         });
-        {
-            render_fullscreen(
-                &mut enc,
-                "pulsefx-nv12-pass",
-                &t.cam_view,
-                wgpu::Color::BLACK,
-                &self.nv12_pipe,
-                &nv12_bg,
-            );
-        }
-        if scaled_dims.is_some() {
-            let (_, _, _, mview) = self.model_in.as_ref().unwrap();
-            render_fullscreen(
-                &mut enc,
-                "pulsefx-nv12-model-pass",
-                mview,
-                wgpu::Color::BLACK,
-                &self.nv12_pipe,
-                &nv12_bg,
-            );
-        }
-        self.queue.submit([enc.finish()]);
-
-        if scaled_dims.is_some() {
-            let (_, _, tex, view) = self.model_in.as_ref().unwrap();
-            Ok((tex, view))
-        } else {
-            Ok((&t.cam_tex, &t.cam_view))
-        }
+        Ok(self.finish_ingest(enc, &self.nv12_pipe, &nv12_bg, scaled_dims.is_some()))
     }
 
     /// Zero-copy NV12 GPU ingest directly from externally wrapped `R8Unorm` Y and `Rg8Unorm` UV
@@ -1010,26 +920,8 @@ impl GpuCompositor {
     ) -> (&wgpu::Texture, &wgpu::TextureView) {
         self.ensure_targets(width, height, blur_scale);
 
-        let scaled_dims = model_dims.filter(|&(mw, mh)| mw != width || mh != height);
-        if let Some((mw, mh)) = scaled_dims {
-            let need_alloc = self
-                .model_in
-                .as_ref()
-                .is_none_or(|(tw, th, _, _)| *tw != mw || *th != mh);
-            if need_alloc {
-                let (tex, view) = create_rgba_tex(
-                    &self.device,
-                    "pulsefx-model-in",
-                    mw,
-                    mh,
-                    wgpu::TextureUsages::empty(),
-                );
-                self.model_in = Some((mw, mh, tex, view));
-            }
-        }
-
-        let t = self.targets.as_ref().unwrap();
-        let mut enc = self
+        let scaled_dims = self.prepare_model_input(width, height, model_dims);
+        let enc = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("pulsefx-nv12-ext-ingest"),
@@ -1052,35 +944,7 @@ impl GpuCompositor {
                 },
             ],
         });
-        {
-            render_fullscreen(
-                &mut enc,
-                "pulsefx-nv12-ext-pass",
-                &t.cam_view,
-                wgpu::Color::BLACK,
-                &self.nv12_pipe,
-                &nv12_bg,
-            );
-        }
-        if scaled_dims.is_some() {
-            let (_, _, _, mview) = self.model_in.as_ref().unwrap();
-            render_fullscreen(
-                &mut enc,
-                "pulsefx-nv12-ext-model-pass",
-                mview,
-                wgpu::Color::BLACK,
-                &self.nv12_pipe,
-                &nv12_bg,
-            );
-        }
-        self.queue.submit([enc.finish()]);
-
-        if scaled_dims.is_some() {
-            let (_, _, tex, view) = self.model_in.as_ref().unwrap();
-            (tex, view)
-        } else {
-            (&t.cam_tex, &t.cam_view)
-        }
+        self.finish_ingest(enc, &self.nv12_pipe, &nv12_bg, scaled_dims.is_some())
     }
 
     /// Zero-copy composite directly from external NV12 input plane views into external
@@ -1108,54 +972,7 @@ impl GpuCompositor {
         self.ensure_targets(width, height, plan.scale);
         let t = self.targets.as_ref().unwrap();
 
-        let down_ubo = DownUniform {
-            window: [plan.scale, plan.scale],
-            pad: [0.0; 2],
-        };
-        self.queue
-            .write_buffer(&self.down_ubo, 0, bytemuck::bytes_of(&down_ubo));
-
-        let blur_h = BlurUniform {
-            step: [1.0 / t.blur_w as f32, 0.0],
-            sigma: plan.sigma,
-            radius: plan.radius,
-            divide: 0.0,
-            pad: [0.0; 3],
-        };
-        let blur_v = BlurUniform {
-            step: [0.0, 1.0 / t.blur_h as f32],
-            sigma: plan.sigma,
-            radius: plan.radius,
-            divide: 1.0,
-            pad: [0.0; 3],
-        };
-        self.queue
-            .write_buffer(&self.blur_h_ubo, 0, bytemuck::bytes_of(&blur_h));
-        self.queue
-            .write_buffer(&self.blur_v_ubo, 0, bytemuck::bytes_of(&blur_v));
-
-        let ambient = match (mode, &self.image_bg) {
-            (0, _) => colour,
-            (3, Some((_, _, amb))) => *amb,
-            _ => [0.5, 0.5, 0.5],
-        };
-        let comp_ubo = CompositeUniform {
-            colour: [colour[0], colour[1], colour[2], 1.0],
-            mask_texel: [
-                1.0 / mask_dims.0.max(1) as f32,
-                1.0 / mask_dims.1.max(1) as f32,
-            ],
-            mode,
-            refine: u32::from(refine),
-            harmon: [
-                ambient[0],
-                ambient[1],
-                ambient[2],
-                harmonize.clamp(0.0, 1.0),
-            ],
-        };
-        self.queue
-            .write_buffer(&self.comp_ubo, 0, bytemuck::bytes_of(&comp_ubo));
+        self.write_effect_uniforms(t, plan, mode, colour, mask_dims, refine, harmonize);
 
         let mut enc = self
             .device
@@ -1241,6 +1058,130 @@ impl GpuCompositor {
         let wait_ms = t_wait.elapsed().as_secs_f32() * 1000.0;
         Ok((composite_ms, wait_ms))
     }
+    fn prepare_model_input(
+        &mut self,
+        width: u32,
+        height: u32,
+        model_dims: Option<(u32, u32)>,
+    ) -> Option<(u32, u32)> {
+        let scaled_dims = model_dims.filter(|&(mw, mh)| mw != width || mh != height);
+        if let Some((mw, mh)) = scaled_dims {
+            let need_alloc = self
+                .model_in
+                .as_ref()
+                .is_none_or(|(tw, th, _, _)| *tw != mw || *th != mh);
+            if need_alloc {
+                let (tex, view) = create_rgba_tex(
+                    &self.device,
+                    "pulsefx-model-in",
+                    mw,
+                    mh,
+                    wgpu::TextureUsages::empty(),
+                );
+                self.model_in = Some((mw, mh, tex, view));
+            }
+        }
+
+        scaled_dims
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn write_effect_uniforms(
+        &self,
+        t: &FrameTargets,
+        plan: BlurPlan,
+        mode: u32,
+        colour: [f32; 3],
+        mask_dims: (u32, u32),
+        refine: bool,
+        harmonize: f32,
+    ) {
+        let down_ubo = DownUniform {
+            window: [plan.scale, plan.scale],
+            pad: [0.0; 2],
+        };
+        self.queue
+            .write_buffer(&self.down_ubo, 0, bytemuck::bytes_of(&down_ubo));
+
+        let blur_h = BlurUniform {
+            step: [1.0 / t.blur_w as f32, 0.0],
+            sigma: plan.sigma,
+            radius: plan.radius,
+            divide: 0.0,
+            pad: [0.0; 3],
+        };
+        let blur_v = BlurUniform {
+            step: [0.0, 1.0 / t.blur_h as f32],
+            sigma: plan.sigma,
+            radius: plan.radius,
+            divide: 1.0,
+            pad: [0.0; 3],
+        };
+        self.queue
+            .write_buffer(&self.blur_h_ubo, 0, bytemuck::bytes_of(&blur_h));
+        self.queue
+            .write_buffer(&self.blur_v_ubo, 0, bytemuck::bytes_of(&blur_v));
+
+        let ambient = match (mode, &self.image_bg) {
+            (0, _) => colour,
+            (3, Some((_, _, amb))) => *amb,
+            _ => [0.5, 0.5, 0.5],
+        };
+        let comp_ubo = CompositeUniform {
+            colour: [colour[0], colour[1], colour[2], 1.0],
+            mask_texel: [
+                1.0 / mask_dims.0.max(1) as f32,
+                1.0 / mask_dims.1.max(1) as f32,
+            ],
+            mode,
+            refine: u32::from(refine),
+            harmon: [
+                ambient[0],
+                ambient[1],
+                ambient[2],
+                harmonize.clamp(0.0, 1.0),
+            ],
+        };
+        self.queue
+            .write_buffer(&self.comp_ubo, 0, bytemuck::bytes_of(&comp_ubo));
+    }
+
+    fn finish_ingest(
+        &self,
+        mut enc: wgpu::CommandEncoder,
+        pipeline: &wgpu::RenderPipeline,
+        group: &wgpu::BindGroup,
+        scaled: bool,
+    ) -> (&wgpu::Texture, &wgpu::TextureView) {
+        let t = self.targets.as_ref().unwrap();
+        render_fullscreen(
+            &mut enc,
+            "pulsefx-ingest",
+            &t.cam_view,
+            wgpu::Color::BLACK,
+            pipeline,
+            group,
+        );
+        if scaled {
+            let (_, _, _, view) = self.model_in.as_ref().unwrap();
+            render_fullscreen(
+                &mut enc,
+                "pulsefx-model-ingest",
+                view,
+                wgpu::Color::BLACK,
+                pipeline,
+                group,
+            );
+        }
+        self.queue.submit([enc.finish()]);
+        if scaled {
+            let (_, _, texture, view) = self.model_in.as_ref().unwrap();
+            (texture, view)
+        } else {
+            (&t.cam_tex, &t.cam_view)
+        }
+    }
+
     fn encode_effect(
         &self,
         enc: &mut wgpu::CommandEncoder,
@@ -1501,54 +1442,7 @@ impl GpuCompositor {
         let t = self.targets.as_ref().unwrap();
         let _ = (&t.cam_tex, &t.out_tex, &t.blur_a_tex, &t.blur_b_tex);
 
-        let down_ubo = DownUniform {
-            window: [plan.scale, plan.scale],
-            pad: [0.0; 2],
-        };
-        self.queue
-            .write_buffer(&self.down_ubo, 0, bytemuck::bytes_of(&down_ubo));
-
-        let blur_h = BlurUniform {
-            step: [1.0 / t.blur_w as f32, 0.0],
-            sigma: plan.sigma,
-            radius: plan.radius,
-            divide: 0.0,
-            pad: [0.0; 3],
-        };
-        let blur_v = BlurUniform {
-            step: [0.0, 1.0 / t.blur_h as f32],
-            sigma: plan.sigma,
-            radius: plan.radius,
-            divide: 1.0,
-            pad: [0.0; 3],
-        };
-        self.queue
-            .write_buffer(&self.blur_h_ubo, 0, bytemuck::bytes_of(&blur_h));
-        self.queue
-            .write_buffer(&self.blur_v_ubo, 0, bytemuck::bytes_of(&blur_v));
-
-        let ambient = match (mode, &self.image_bg) {
-            (0, _) => colour,
-            (3, Some((_, _, amb))) => *amb,
-            _ => [0.5, 0.5, 0.5],
-        };
-        let comp_ubo = CompositeUniform {
-            colour: [colour[0], colour[1], colour[2], 1.0],
-            mask_texel: [
-                1.0 / mask_dims.0.max(1) as f32,
-                1.0 / mask_dims.1.max(1) as f32,
-            ],
-            mode,
-            refine: u32::from(refine),
-            harmon: [
-                ambient[0],
-                ambient[1],
-                ambient[2],
-                harmonize.clamp(0.0, 1.0),
-            ],
-        };
-        self.queue
-            .write_buffer(&self.comp_ubo, 0, bytemuck::bytes_of(&comp_ubo));
+        self.write_effect_uniforms(t, plan, mode, colour, mask_dims, refine, harmonize);
 
         let y_bytes = width * height;
         let uv_bytes = (width / 2) * (height / 2);
