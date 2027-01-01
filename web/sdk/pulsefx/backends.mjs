@@ -7,7 +7,7 @@ const BACKENDS = {video: ['webgpu'], audio: ['wasm']};
 
 /** '' when video can start. A string is the reason it cannot. Audio-only calls do not need this. */
 export function support(win = globalThis) {
-  if (!win.navigator?.gpu) return 'This browser has no WebGPU, which the compositor and tract-wgpu need.';
+  if (!win.navigator?.gpu) return 'This browser has no WebGPU, which tract-wgpu video inference needs. The compositor can use WebGL2 when that is present.';
   if (!win.Worker || !win.HTMLCanvasElement?.prototype.transferControlToOffscreen) return 'This browser lacks OffscreenCanvas in workers.';
   if (!win.HTMLVideoElement?.prototype.requestVideoFrameCallback) return 'This browser lacks requestVideoFrameCallback.';
   return '';

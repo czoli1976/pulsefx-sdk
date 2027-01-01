@@ -29,6 +29,7 @@ and `pulsefx-video.test.mjs` fails when a working copy drifts from its recorded 
 | `pulsefx-video/compositor.js` | props: one new line between the composite and the overlay pass (`const props = view === 'mask' \|\| !this.props ? {enabled: false} : this.props.encode(encoder, this.context.getCurrentTexture());`); the `render()` return also carries `props`. All prop drawing lives in `pulsefx-compositor/prop-pass.mjs` |
 | `pulsefx-video/worker.js` | wasm cache: `wasm()` compiles `pkg/pulsefx_video_bg.wasm` with `pulsefx-core/load-wasm.mjs` (Cache Storage `fx-wasm`, key = `models.json` `wasm["pulsefx_video_bg.wasm"].sha256`, MIME-resilient streaming compile) and passes the `WebAssembly.Module` to the glue (`module_or_path` accepts a Module). The published glue is `pkg/pulsefx_video.js` |
 | `pulsefx-video/motion.js` | none |
+| `pulsefx-video/worker.js` | compositor backend: `init` accepts `compositorBackend` `webgpu` or `webgl2`; WebGL2 draws through `compositor-factory.mjs` and uploads the Tract mask by CPU readback |
 | `fx-inference/models.mjs` | the `MODELS` literal is built from `models.json` (`entryFromManifest`, deep-equal to PixelLab's table); adds `MANIFEST`, `MANIFEST_DEFAULT_ID`, `cacheKey`, `validateManifest`; every PixelLab function unchanged |
 
 ## Face props batch (29 Nov 2026): none

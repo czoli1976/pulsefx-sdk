@@ -136,7 +136,7 @@ test('a camera frame is not recycled while its mask is still being computed', as
 
 test('videoEffectsSupport names the missing browser feature', async () => {
   const {videoEffectsSupport} = await import('./video-effects.mjs');
-  assert.match(videoEffectsSupport({navigator: {}}), /WebGPU/);
+  assert.match(videoEffectsSupport({navigator: {}}), /WebGPU|WebGL2/);
   assert.match(videoEffectsSupport({navigator: {gpu: {}}, Worker: class {}, HTMLCanvasElement: {prototype: {}}}), /OffscreenCanvas/);
   const ok = {navigator: {gpu: {}}, Worker: class {}, HTMLCanvasElement: {prototype: {transferControlToOffscreen() {}}}, HTMLVideoElement: {prototype: {requestVideoFrameCallback() {}}}};
   assert.equal(videoEffectsSupport(ok), '');

@@ -2,7 +2,7 @@
 import {segmenterCovers} from './prepare.mjs';
 const stamp = new URL(import.meta.url).searchParams.get('stamp') || Date.now();
 // fx-sdk adaptation: PixelLab's flat file layout mapped onto the SDK packages (same files, different folders).
-const PATHS = {'models.mjs': '../fx-inference/models.mjs', 'pairing.mjs': '../pulsefx-compositor/pairing.mjs', 'firefox-poll.mjs': '../pulsefx-core/firefox-poll.mjs', 'cooperative.mjs': '../pulsefx-core/cooperative.mjs', 'compositor.js': './compositor.js', 'prop-pass.mjs': '../pulsefx-compositor/prop-pass.mjs'};
+const PATHS = {'models.mjs': '../fx-inference/models.mjs', 'pairing.mjs': '../pulsefx-compositor/pairing.mjs', 'firefox-poll.mjs': '../pulsefx-core/firefox-poll.mjs', 'cooperative.mjs': '../pulsefx-core/cooperative.mjs', 'compositor.js': './compositor.js', 'compositor-factory.mjs': './compositor-factory.mjs', 'prop-pass.mjs': '../pulsefx-compositor/prop-pass.mjs'};
 const stamped = file => import(`${PATHS[file]}?stamp=${stamp}`);
 // The page posts the first command as soon as the worker is created. A top-level
 // await yields before onmessage exists, and Chrome drops that message, so the
@@ -22,6 +22,7 @@ let tractPoll, compositePoll;
 let Compositor = null;
 let outputCanvas = null;
 let sharedDevice = false;
+let compositorBackend = 'webgpu';
 let segWidth = 0;
 let segHeight = 0;
 let recovering = null;
@@ -209,7 +210,10 @@ class MaskRelay {
       encoder.copyTextureToBuffer({texture: this.packed}, {buffer: this.staging, bytesPerRow: this.bytesPerRow}, [this.width, this.height]);
       tractDevice.queue.submit([encoder.finish()]);
       await tractPoll.track(this.staging.mapAsync(GPUMapMode.READ));
-      device.queue.writeTexture({texture: this.target}, this.staging.getMappedRange(), {bytesPerRow: this.bytesPerRow}, [this.width, this.height]);
+      const mapped = new Uint8Array(this.staging.getMappedRange());
+      mapped.stride = this.bytesPerRow;
+      if (compositorBackend === 'webgl2') composer.uploadMask(mapped, this.width, this.height);
+      else device.queue.writeTexture({texture: this.target}, mapped, {bytesPerRow: this.bytesPerRow}, [this.width, this.height]);
       this.staging.unmap();
       composer.setMaskFrame(this.frameId);
       post({mask: performance.now() - started});
@@ -270,7 +274,8 @@ function present(drawn) {
   lastDrawnView = shown?.view ?? lastDrawnView;
   const submitted = performance.now();
   gpuFrames++;
-  compositePoll.track(device.queue.onSubmittedWorkDone()).then(() => {
+  const done = typeof composer.submitted === 'function' ? composer.submitted() : compositePoll.track(device.queue.onSubmittedWorkDone());
+  Promise.resolve(done).then(() => {
     gpuFrames--;
     post({compositeMs: performance.now() - submitted, advanced, warped: drawn.warped, held: drawn.held, synced: drawn.synced, overlay: drawn.overlay, props: drawn.props});
   }, () => { gpuFrames--; });
@@ -435,19 +440,22 @@ async function recoverDevice(gpu, info) {
       if (!adapter) throw new Error('no WebGPU adapter after device loss');
       device = await adapter.requestDevice();
     }
-    compositePoll = device === tractDevice ? tractPoll : makePoll(device);
+    compositePoll = compositorBackend === 'webgl2' ? {track: promise => promise} : (device === tractDevice ? tractPoll : makePoll(device));
     // Loss during prepare, before the output canvas exists: the segmenter is rebound and init builds the compositor.
-    if (!composer || !Compositor || !outputCanvas) {
+    if (!composer || !outputCanvas) {
       post({device: 'rebound', message: info.message});
       return;
     }
     const previous = composer;
     if (sharedDevice || compositeLost || tractLost) {
-      const target = sharedDevice || device === tractDevice
-        ? segmenter.mask_texture()
-        : device.createTexture({size: [segWidth, segHeight], format: 'r8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
-      mask = (sharedDevice || device === tractDevice) ? new SharedMask() : new MaskRelay(segmenter.mask_texture(), target, segWidth, segHeight);
-      composer = await Compositor.create(device, target, outputCanvas);
+      const target = compositorBackend === 'webgl2'
+        ? {width: segWidth, height: segHeight}
+        : (sharedDevice || device === tractDevice
+          ? segmenter.mask_texture()
+          : device.createTexture({size: [segWidth, segHeight], format: 'r8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST}));
+      mask = (sharedDevice || (compositorBackend === 'webgpu' && device === tractDevice)) ? new SharedMask() : new MaskRelay(segmenter.mask_texture(), target, segWidth, segHeight);
+      const factory = await stamped('compositor-factory.mjs');
+      composer = await factory.createLiveCompositor({backend: compositorBackend, device, maskTexture: target, canvas: outputCanvas});
       restoreComposer(composer, previous);
       composer.props = null;
     } else if (tractLost) {
@@ -513,23 +521,26 @@ async function command(type, payload) {
     const m = model(payload.model);
     const canvasSize = {width: payload.canvas.width, height: payload.canvas.height};
     const covered = segmenterCovers(segmenterReady, {modelId: m.id, width: canvasSize.width, height: canvasSize.height, kind: m.kind});
-    const compositorP = stamped('compositor.js');
+    const compositorP = stamped('compositor-factory.mjs');
     if (!covered) await prepareSegmenter(payload, canvasSize);
     const compositorMod = await compositorP;
-    Compositor = compositorMod.Compositor;
     const {width, height, ratio, ops, knobsApplied} = segmenterReady;
-    const shared = payload.sharedDevice ?? sharesDeviceByDefault(m);
+    compositorBackend = payload.compositorBackend === 'webgl2' ? 'webgl2' : 'webgpu';
+    // WebGL2 cannot share Tract's WebGPU device or sample its mask texture.
+    const shared = compositorBackend === 'webgpu' && (payload.sharedDevice ?? sharesDeviceByDefault(m));
     sharedDevice = shared;
     segWidth = width;
     segHeight = height;
     outputCanvas = payload.canvas;
     device = shared
       ? tractDevice
-      : await (await navigator.gpu.requestAdapter({powerPreference: 'high-performance'})).requestDevice();
+      : compositorBackend === 'webgl2'
+        ? tractDevice
+        : await (await navigator.gpu.requestAdapter({powerPreference: 'high-performance'})).requestDevice();
     tractPoll = makePoll(tractDevice);
-    compositePoll = shared ? tractPoll : makePoll(device);
+    compositePoll = shared ? tractPoll : (compositorBackend === 'webgl2' ? {track: promise => promise} : makePoll(device));
     watchDevice(tractDevice);
-    watchDevice(device);
+    if (compositorBackend === 'webgpu') watchDevice(device);
     watchTractLoss(segmenter, tractDevice);
     let target;
     if (shared) {
@@ -537,11 +548,13 @@ async function command(type, payload) {
       mask = new SharedMask();
     } else {
       // The compositor samples mask `.r`; the relay packs to r8unorm before readback/upload.
-      target = device.createTexture({size: [width, height], format: 'r8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
+      target = compositorBackend === 'webgl2'
+        ? {width, height}
+        : device.createTexture({size: [width, height], format: 'r8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST});
       mask = new MaskRelay(segmenter.mask_texture(), target, width, height);
     }
-    post({prepare: 0.8, status: `Preparing ${m.name} on WebGPU…`});
-    composer = await Compositor.create(device, target, payload.canvas);
+    post({prepare: 0.8, status: `Preparing ${m.name} on ${compositorBackend === 'webgl2' ? 'WebGL2' : 'WebGPU'}…`});
+    composer = await compositorMod.createLiveCompositor({backend: compositorBackend, device, maskTexture: target, canvas: payload.canvas});
     post({prepare: 1, status: `Preparing ${m.name} on WebGPU…`});
     canHold = holdsUncertainMask(m);
     composer.setHold(canHold);
@@ -553,10 +566,10 @@ async function command(type, payload) {
     lastDrawnRefine = lastDrawnView = null;
     keepLatest(null);
     rvmSize = m.kind === 'rvm' ? {width, height} : null;
-    const videoFrames = await importsVideoFrames(tractDevice) && await importsVideoFrames(device);
+    const videoFrames = compositorBackend === 'webgpu' && await importsVideoFrames(tractDevice) && await importsVideoFrames(device);
     return {
       ops, ratio, f16: runsF16(m, payload.f16), cooperative: usesCooperative(tractDevice), sharedDevice: shared,
-      videoFrames, runFrame: typeof segmenter.run_frame === 'function', knobsApplied,
+      videoFrames, runFrame: typeof segmenter.run_frame === 'function', knobsApplied, compositorBackend,
     };
   }
   if (type === 'ratio') {

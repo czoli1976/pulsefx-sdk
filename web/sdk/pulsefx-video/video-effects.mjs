@@ -23,6 +23,7 @@ import {createFaceTracker} from './face-tracker.mjs';
 import {createAudioLevel, normaliseLevelOptions} from '../pulsefx-core/audio-level.mjs';
 import {VERSION, buildInfo, versionLine} from './version.mjs';
 import {resolveTractKnobs} from './tract-knobs.mjs';
+import {COMPOSITOR_BACKENDS, compositorSupport, hasWebGPU, resolveCompositorBackend} from './compositor-backend.mjs';
 import {INGEST_MODES, resolveIngest} from './ingest.mjs';
 import {createStallWatch} from './stall-watch.mjs';
 
@@ -207,7 +208,10 @@ async function waitForBackgroundVideo(el, timeoutMs = VIDEO_READY_TIMEOUT_MS) {
 }
 
 export function videoEffectsSupport(win = globalThis) {
-  if (!win.navigator?.gpu) return 'This browser has no WebGPU, which the compositor and tract-wgpu need.';
+  const compositor = compositorSupport(win);
+  if (compositor) return compositor;
+  // Tract video inference still needs WebGPU. WebGL2 is reported so the compositor can fall back.
+  if (!hasWebGPU(win)) return 'This browser has WebGL2 for the compositor. Video segmentation uses Tract WebGPU, which this browser lacks.';
   if (!win.Worker || !win.HTMLCanvasElement?.prototype.transferControlToOffscreen) return 'This browser lacks OffscreenCanvas in workers.';
   if (!win.HTMLVideoElement?.prototype.requestVideoFrameCallback) return 'This browser lacks requestVideoFrameCallback.';
   return '';
@@ -217,13 +221,15 @@ export async function createVideoEffects({
   track, model, shaderF16, background = {mode: 'blur', blur: 'high'}, width, height,
   refine, hold, view = 'final', motion = false, harmonize = false,
   f16 = false, sharedDevice, cooperative = false, onEvent = () => {}, canvas, frameRate = 30, switchable = true, logLevel, face = {},
-  ingest = 'auto', tractKnobs = {}, preloaded, stallTimeoutMs,
+  ingest = 'auto', tractKnobs = {}, preloaded, stallTimeoutMs, compositorBackend = 'auto',
 } = {}) {
   if (logLevel !== undefined) setLogLevel(logLevel);
   const unsupported = videoEffectsSupport();
   if (unsupported) throw new Error(unsupported);
   if (!track || track.kind !== 'video') throw new Error('createVideoEffects needs a video MediaStreamTrack');
   if (!VIEWS.includes(view)) throw new RangeError(`view must be one of ${VIEWS.join(', ')}`);
+  if (!COMPOSITOR_BACKENDS.includes(compositorBackend)) throw new RangeError(`compositorBackend must be one of ${COMPOSITOR_BACKENDS.join(', ')}`);
+  const resolvedCompositor = resolveCompositorBackend(compositorBackend);
   if (!INGEST_MODES.includes(ingest)) throw new RangeError(`ingest must be one of ${INGEST_MODES.join(', ')}, got ${JSON.stringify(ingest)}`);
   if (stallTimeoutMs !== undefined && !(Number.isFinite(stallTimeoutMs) && stallTimeoutMs >= 0)) {
     throw new RangeError('stallTimeoutMs must be a non-negative number of milliseconds (0 disables the watchdog)');
@@ -409,7 +415,7 @@ export async function createVideoEffects({
     holder.client = p.client;   // lets a newer setModel or stop() cancel this load mid-init
     if (holder.initial) active = p;
     if (f16 && !offersF16(entry)) log.warn(`${entry.name}: fp16 is ${entry.manifest?.features?.fp16 ?? 'unsupported'} for this model (models.json); the f16 request is ignored`);
-    p.prepared = await p.client.request('init', {canvas: offscreen, model: entry.id, ratio: 'auto', f16: offersF16(entry) && f16, cooperative, sharedDevice: sharedDevice ?? sharesDeviceByDefault(entry), knobs}, [offscreen], 180000);
+    p.prepared = await p.client.request('init', {canvas: offscreen, model: entry.id, ratio: 'auto', f16: offersF16(entry) && f16, cooperative, sharedDevice: resolvedCompositor === 'webgl2' ? false : (sharedDevice ?? sharesDeviceByDefault(entry)), knobs, compositorBackend: resolvedCompositor}, [offscreen], 180000);
     await backgroundTo(p);
     if (holdsUncertainMask(entry) && !opts.hold) await p.client.request('hold', {enabled: false});
     if (overlay) await overlayTo(p).catch(error => overlayError(error));
