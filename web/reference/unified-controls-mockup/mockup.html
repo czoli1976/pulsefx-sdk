@@ -211,95 +211,95 @@ label.row {
   <div id="board">
     <div class="frame" id="frame-a"><div class="frame-label"><h3>Frame A — Everything on, live</h3><p>Camera and audio running. Blur, FastEnhancer Tiny, voice gate and a prop are all live.</p></div><aside class="panel"><div class="panel-mark">Mockup — not the live page</div>
     <template data-template="camera-section"></template>
-    
+
     <section>
       <div class="eh"><h2>Background</h2><span class="sp" data-state="live">live</span></div>
       <div class="chips"><span class="">Off</span><span class="on">Blur</span><span class="">Solid colour</span><span class="">Media</span></div>
       <div class="settings">
         <div class="mrow"><span class="mlab">Model</span><div class="lb"><div class="lb-btn"><span class="lb-name">MODNet 512 × 288</span><span class="lb-caret">▾</span></div></div><span class="sp" data-state="live">live</span></div>
-        
+
         <template data-template="background-options"></template>
       </div>
     </section>
-    
+
     <template data-template="noise-suppression-section"></template>
-    
+
     <template data-template="voice-gate-section"></template>
-    
+
     <template data-template="props-section"></template>
-    
+
     <template data-template="logo-overlay-section"></template>
-    
+
     <template data-template="provider-section"></template>
     </aside></div><div class="frame" id="frame-b"><div class="frame-label"><h3>Frame B — Background Off, noise suppression on</h3><p>Segmentation and compositing are off. The source picture is unchanged. NS and the voice gate stay live.</p></div><aside class="panel"><div class="panel-mark">Mockup — not the live page</div>
     <template data-template="camera-section"></template>
-    
+
     <section>
       <div class="eh"><h2>Background</h2><span class="sp" data-state="off">off</span></div>
       <div class="chips"><span class="on">Off</span><span class="">Blur</span><span class="">Solid colour</span><span class="">Media</span></div>
       <p class="note">Segmentation and compositing are not applied. The source picture is shown as-is.</p>
     </section>
-        
+
     <template data-template="noise-suppression-section"></template>
-    
+
     <template data-template="voice-gate-section"></template>
-    
+
     <section>
       <div class="eh"><h2>Props <span class="tag">test page</span></h2><span class="sp" data-state="off">off</span></div>
       <div class="chips"><span class="on">Off</span><span class="">Party hat</span><span class="">Star glasses</span><span class="">Moustache</span><span class="">Crown</span><span class="">Glasses</span></div>
       <p class="note">Face tracking and prop drawing are off. The landmarker stays listed in the model list, unused.</p>
     </section>
-        
+
     <template data-template="logo-overlay-section"></template>
-    
+
     <template data-template="provider-section"></template>
     </aside></div><div class="frame" id="frame-c"><div class="frame-label"><h3>Frame C — Mid-switch, list closed</h3><p>PP-HumanSegV2 is loading. MODNet stays live on the output until the first new mask lands.</p></div><aside class="panel"><div class="panel-mark">Mockup — not the live page</div>
     <template data-template="camera-section"></template>
-    
+
     <section>
       <div class="eh"><h2>Background</h2><span class="sp" data-state="switching">switching</span></div>
       <div class="chips"><span class="">Off</span><span class="on">Blur</span><span class="">Solid colour</span><span class="">Media</span></div>
       <div class="settings">
         <div class="mrow"><span class="mlab">Model</span><div class="lb switching"><div class="lb-btn"><span class="lb-name">PP-HumanSegV2 256 × 144</span><span class="lb-caret">▾</span></div><div class="bar" title="example download progress"><i></i></div></div><span class="sp" data-state="loading">loading</span></div>
-        
+
       <p class="hint">MODNet is still live on the output until the first mask from the new model lands.</p>
-        
+
         <template data-template="background-options"></template>
       </div>
     </section>
-    
+
     <template data-template="noise-suppression-section"></template>
-    
+
     <template data-template="voice-gate-section"></template>
-    
+
     <template data-template="props-section"></template>
-    
+
     <template data-template="logo-overlay-section"></template>
-    
+
     <template data-template="provider-section"></template>
     </aside></div><div class="frame" id="frame-d"><div class="frame-label"><h3>Frame D — Model list open, all pill states</h3><p>Same mid-switch as C, with the custom listbox open. Landmarker is running for the prop.</p></div><aside class="panel"><div class="panel-mark">Mockup — not the live page</div>
     <template data-template="camera-section"></template>
-    
+
     <section>
       <div class="eh"><h2>Background</h2><span class="sp" data-state="switching">switching</span></div>
       <div class="chips"><span class="">Off</span><span class="on">Blur</span><span class="">Solid colour</span><span class="">Media</span></div>
       <div class="settings">
         <div class="lb-wrap switching"><div class="mrow"><span class="mlab">Model</span><div class="lb open switching"><div class="lb-btn"><span class="lb-name">PP-HumanSegV2 256 × 144</span><span class="lb-caret">▾</span></div><div class="bar" title="example download progress"><i></i></div></div><span class="sp" data-state="loading">loading</span></div><div class="lb-menu"><div class="lb-group">Segmentation</div><div class="lb-item"><span class="n">MediaPipe 256 × 256</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">MediaPipe 256 × 144</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item sel"><span class="n">PP-HumanSegV2 256 × 144</span><span class="sp" data-state="loading">loading</span></div><div class="lb-item live-row"><span class="n">MODNet 512 × 288</span><span class="sp" data-state="live">live</span></div><div class="lb-item"><span class="n">Longpipe xs 384 × 240</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">Longpipe small 384 × 224</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">Longpipe medium 512 × 320</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">Longpipe large 640 × 400</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">Longpipe xl 1280 × 768</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">RVM MobileNetV3 fp16</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">RVM MobileNetV3 fp32</span><span class="sp" data-state="ready">ready</span></div><div class="lb-group">Face landmarker · used for props</div><div class="lb-item"><span class="n">Fast (192 px)</span><span class="sp" data-state="running">running</span></div><div class="lb-item"><span class="n">Accurate (256 px)</span><span class="sp" data-state="ready">ready</span></div><div class="lb-foot">Custom listbox — a native &lt;select&gt; cannot host status pills.</div></div></div>
-        
+
       <p class="hint">MODNet is still live on the output until the first mask from the new model lands.</p>
-        
+
         <template data-template="background-options"></template>
       </div>
     </section>
-    
+
     <template data-template="noise-suppression-section"></template>
-    
+
     <template data-template="voice-gate-section"></template>
-    
+
     <template data-template="props-section"></template>
-    
+
     <template data-template="logo-overlay-section"></template>
-    
+
     <template data-template="provider-section"></template>
     </aside></div>
   </div>
@@ -365,7 +365,7 @@ label.row {
 <section>
       <div class="eh"><h2>Logo overlay</h2><span class="sp" data-state="off">off</span></div>
       <div class="chips"><span class="on">Off</span><span class="">On</span></div>
-      
+
     </section>
 </template>
 
