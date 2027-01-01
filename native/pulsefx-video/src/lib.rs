@@ -40,6 +40,18 @@ pub enum BackgroundMode {
     MaskDebug,
 }
 
+impl BackgroundMode {
+    fn composite_params(&self) -> (u32, [f32; 3], f32) {
+        match self {
+            BackgroundMode::None => (4u32, [0.0; 3], 24.0),
+            BackgroundMode::Color(c) => (0u32, *c, 24.0),
+            BackgroundMode::Blur { strength } => (1u32, [0.0; 3], *strength),
+            BackgroundMode::MaskDebug => (2u32, [0.0; 3], 24.0),
+            BackgroundMode::Image { .. } => (3u32, [0.0; 3], 24.0),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct VideoFxSettings {
     pub enabled: bool,
@@ -549,6 +561,37 @@ impl PulseFxVideo {
         }
     }
 
+    fn upload_background(&mut self, background: &BackgroundMode) -> Result<()> {
+        let comp = self.compositor.as_mut().unwrap();
+        if let BackgroundMode::Image {
+            rgba,
+            width: iw,
+            height: ih,
+            version,
+        } = background
+            && self.uploaded_img_version != Some(*version)
+        {
+            comp.set_background_image(rgba, *iw, *ih)?;
+            self.uploaded_img_version = Some(*version);
+        }
+        Ok(())
+    }
+
+    #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
+    fn ensure_vision(&mut self, quality: AppleVisionQuality) -> Result<()> {
+        let need_vision = self.vision.as_ref().is_none_or(|v| v.quality() != quality);
+        if need_vision {
+            let ctx = tract_wgpu::try_wgpu_context().context("initializing tract-wgpu context")?;
+            self.vision = Some(apple_vision::AppleVisionSegmenter::new(
+                quality,
+                ctx.device().clone(),
+                ctx.queue().clone(),
+            )?);
+        }
+
+        Ok(())
+    }
+
     /// Process an I420 frame in-place (writes tightly packed output planes).
     /// Returns `Ok(true)` if effects ran and wrote `out_y/out_u/out_v`, or `Ok(false)` on bypass.
     #[allow(clippy::too_many_arguments)]
@@ -652,13 +695,7 @@ impl PulseFxVideo {
             }
         };
 
-        let (mode, colour, blur_strength) = match &settings.background {
-            BackgroundMode::None => (4u32, [0.0; 3], 24.0),
-            BackgroundMode::Color(c) => (0u32, *c, 24.0),
-            BackgroundMode::Blur { strength } => (1u32, [0.0; 3], *strength),
-            BackgroundMode::MaskDebug => (2u32, [0.0; 3], 24.0),
-            BackgroundMode::Image { .. } => (3u32, [0.0; 3], 24.0),
-        };
+        let (mode, colour, blur_strength) = settings.background.composite_params();
         let plan = blur_plan(blur_strength);
 
         let t_total = Instant::now();
@@ -713,16 +750,7 @@ impl PulseFxVideo {
                 #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
                 {
                     self.ensure_compositor()?;
-                    let need_vision = self.vision.as_ref().is_none_or(|v| v.quality() != quality);
-                    if need_vision {
-                        let ctx = tract_wgpu::try_wgpu_context()
-                            .context("initializing tract-wgpu context")?;
-                        self.vision = Some(apple_vision::AppleVisionSegmenter::new(
-                            quality,
-                            ctx.device().clone(),
-                            ctx.queue().clone(),
-                        )?);
-                    }
+                    self.ensure_vision(quality)?;
                     let t_infer = Instant::now();
                     let vision = self.vision.as_mut().unwrap();
                     let (mw, mh) = match chroma {
@@ -774,18 +802,8 @@ impl PulseFxVideo {
             }
         };
 
+        self.upload_background(&settings.background)?;
         let comp = self.compositor.as_mut().unwrap();
-        if let BackgroundMode::Image {
-            rgba,
-            width: iw,
-            height: ih,
-            version,
-        } = &settings.background
-            && self.uploaded_img_version != Some(*version)
-        {
-            comp.set_background_image(rgba, *iw, *ih)?;
-            self.uploaded_img_version = Some(*version);
-        }
 
         if !cam_ready {
             match chroma {
@@ -918,13 +936,7 @@ impl PulseFxVideo {
             }
         };
 
-        let (mode, colour, blur_strength) = match &settings.background {
-            BackgroundMode::None => (4u32, [0.0; 3], 24.0),
-            BackgroundMode::Color(c) => (0u32, *c, 24.0),
-            BackgroundMode::Blur { strength } => (1u32, [0.0; 3], *strength),
-            BackgroundMode::MaskDebug => (2u32, [0.0; 3], 24.0),
-            BackgroundMode::Image { .. } => (3u32, [0.0; 3], 24.0),
-        };
+        let (mode, colour, blur_strength) = settings.background.composite_params();
         let plan = blur_plan(blur_strength);
 
         let t_total = Instant::now();
@@ -1029,16 +1041,7 @@ impl PulseFxVideo {
             SegmentationEngine::AppleVision { quality } => {
                 #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
                 {
-                    let need_vision = self.vision.as_ref().is_none_or(|v| v.quality() != quality);
-                    if need_vision {
-                        let ctx = tract_wgpu::try_wgpu_context()
-                            .context("initializing tract-wgpu context")?;
-                        self.vision = Some(apple_vision::AppleVisionSegmenter::new(
-                            quality,
-                            ctx.device().clone(),
-                            ctx.queue().clone(),
-                        )?);
-                    }
+                    self.ensure_vision(quality)?;
                     let t_infer = Instant::now();
                     let vision = self.vision.as_mut().unwrap();
                     let (mask_pb, mw, mh) =
@@ -1079,18 +1082,8 @@ impl PulseFxVideo {
             }
         };
 
+        self.upload_background(&settings.background)?;
         let comp = self.compositor.as_mut().unwrap();
-        if let BackgroundMode::Image {
-            rgba,
-            width: iw,
-            height: ih,
-            version,
-        } = &settings.background
-            && self.uploaded_img_version != Some(*version)
-        {
-            comp.set_background_image(rgba, *iw, *ih)?;
-            self.uploaded_img_version = Some(*version);
-        }
 
         let mask_view = match settings.engine {
             SegmentationEngine::TractWgpu => self.segmenter.as_ref().unwrap().mask_view(),
