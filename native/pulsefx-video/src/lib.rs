@@ -572,26 +572,49 @@ impl PulseFxVideo {
             SegmentationEngine::TractWgpu => {
                 // Allow retrying if a prior failure occurred and caller explicitly waits.
                 self.failed_target = None;
-                let _ =
+                let (_, mut wanted) = TractTarget::from_request(
+                    &settings.model_id,
+                    width,
+                    height,
+                    settings.rvm_ratio,
+                )?;
+                wanted.backend = settings.backend;
+                loop {
                     self.poll_tract_ready(&settings.model_id, width, height, settings.rvm_ratio)?;
-                if let Some(pending) = self.pending_load.take() {
-                    let res = pending
-                        .rx
-                        .recv()
-                        .map_err(|_| anyhow::anyhow!("video model loader thread terminated"))?;
-                    match res {
-                        Ok(loaded) => {
-                            if pending.generation == self.load_generation {
-                                self.install_loaded_tract(loaded);
-                            }
+                    if self
+                        .loaded_target
+                        .as_ref()
+                        .is_some_and(|target| target.matches(&wanted))
+                    {
+                        return Ok(());
+                    }
+                    let pending = self
+                        .pending_load
+                        .take()
+                        .ok_or_else(|| anyhow::anyhow!("requested video model is not loading"))?;
+                    let current = pending.generation == self.load_generation
+                        && pending.target.matches(&wanted);
+                    let result = pending.rx.recv();
+                    // A superseded worker must finish before starting another. Its result,
+                    // including failure or disconnection, has no bearing on this request.
+                    if !current {
+                        continue;
+                    }
+                    match result {
+                        Ok(Ok(loaded)) if loaded.target.matches(&wanted) => {
+                            self.install_loaded_tract(loaded)
                         }
-                        Err(err_msg) => {
+                        Ok(Ok(_)) => continue,
+                        Ok(Err(message)) => {
                             self.failed_target = Some(pending.target);
-                            anyhow::bail!("{err_msg}");
+                            anyhow::bail!("{message}");
+                        }
+                        Err(_) => {
+                            self.failed_target = Some(pending.target);
+                            anyhow::bail!("video model loader thread terminated");
                         }
                     }
                 }
-                Ok(())
             }
             SegmentationEngine::AppleVision { quality } => {
                 #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
@@ -976,6 +999,7 @@ impl PulseFxVideo {
         }
 
         let (width, height, is_nv12) = unsafe { apple_metal::cv_pixel_buffer_info(in_pb) }?;
+        crate::frame::dimensions(width, height)?;
         if !is_nv12 {
             anyhow::bail!(
                 "CVPixelBuffer must use video-range NV12 (420v); full-range 420f is unsupported"
@@ -1269,6 +1293,38 @@ mod tests {
     }
 
     #[cfg(target_os = "macos")]
+    #[test]
+    fn wait_ready_drains_obsolete_failure_before_loading_requested_model() {
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let settings = VideoFxSettings {
+            enabled: true,
+            backend: BackendChoice::Explicit(Backend::Wgpu),
+            background: BackgroundMode::Color([0.0; 3]),
+            ..Default::default()
+        };
+        let mut fx =
+            PulseFxVideo::new(repo.join("web/samples/playground/weights"), settings, false);
+        let (_, target) = TractTarget::from_request("rvm", 256, 144, None).unwrap();
+        let (tx, rx) = mpsc::channel();
+        fx.pending_load = Some(PendingLoad {
+            generation: 0,
+            target,
+            rx,
+        });
+        let worker = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            tx.send(Err("obsolete target failed".into())).unwrap();
+        });
+        fx.wait_ready(256, 144).unwrap();
+        worker.join().unwrap();
+        assert_eq!(
+            fx.loaded_target.as_ref().unwrap().model_id,
+            "mediapipe-landscape"
+        );
+        assert_eq!(fx.segmenter.as_ref().unwrap().backend(), Backend::Wgpu);
+        assert!(fx.failed_target.is_none());
+    }
+
     #[test]
     fn explicit_metal_and_wgpu_switch_on_real_device() {
         let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
