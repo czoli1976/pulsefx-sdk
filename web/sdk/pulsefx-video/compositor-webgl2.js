@@ -3,6 +3,7 @@
 // uploads it here. Shaders are GLSL ports of the live WGSL passes, including
 // hold, motion warp, bilateral refine, blur, and the logo overlay.
 import {presentationKey, ringSlot, shownPicture} from '../pulsefx-compositor/pairing.mjs';
+import {coverRect, nextRingSlot, parseHexColour} from './compositor-shared.mjs';
 import {BLEND_KEEP, CURVE_BIAS, CURVE_END, CURVE_START} from '../pulsefx-compositor/mask-hold.mjs';
 import {BLENDS, MAX_SIDE, OVERLAY_DEFAULTS, normaliseOverlay, overlayRect} from '../pulsefx-compositor/overlay.mjs';
 import {MotionWarpGL} from './motion-webgl2.js';
@@ -418,22 +419,18 @@ export class WebGL2Compositor {
   setNone() { this.mode = 'none'; }
 
   setColour(hex) {
-    const value = Number.parseInt(hex.slice(1), 16);
-    this.colour = [(value >> 16 & 255) / 255, (value >> 8 & 255) / 255, (value & 255) / 255];
+    this.colour = parseHexColour(hex);
     this.mode = 'colour';
   }
 
   setImage(bitmap, {video = false} = {}) {
     this.mode = 'image';
-    const readAmbient = !video || (this.videoFrames = (this.videoFrames ?? -1) + 1) % 15 === 0;
-    if (!video) this.videoFrames = -1;
-    if (!this.imageCanvas) this.imageCanvas = new OffscreenCanvas(this.width, this.height);
-    const ctx = this.imageCanvas.getContext('2d');
-    const scale = Math.max(this.width / bitmap.width, this.height / bitmap.height);
-    const width = this.width / scale;
-    const height = this.height / scale;
-    ctx.drawImage(bitmap, (bitmap.width - width) / 2, (bitmap.height - height) / 2, width, height, 0, 0, this.width, this.height);
-    if (!this.imageTexture) this.imageTexture = makeTexture(this.gl, this.width, this.height);
+    this.videoFrames = video ? (this.videoFrames ?? -1) + 1 : -1;
+    const readAmbient = !video || this.videoFrames % 15 === 0;
+    this.imageCanvas ??= new OffscreenCanvas(this.width, this.height);
+    const crop = coverRect(bitmap.width, bitmap.height, this.width, this.height);
+    this.imageCanvas.getContext('2d').drawImage(bitmap, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, this.width, this.height);
+    this.imageTexture ??= makeTexture(this.gl, this.width, this.height);
     uploadSource(this.gl, this.imageTexture, this.imageCanvas, this.width, this.height);
     if (readAmbient) this.imageAmbient = averageColour(this.imageCanvas);
   }
@@ -509,12 +506,7 @@ export class WebGL2Compositor {
   setInferenceFrame(frameId) { this.inferenceFrameId = frameId; }
 
   claimSlot(frameId) {
-    const keep = new Set([this.maskFrameId, this.inferenceFrameId].filter(id => id >= 0 && id !== frameId));
-    const index = ringSlot(this.ring.map(slot => slot.frameId), frameId, keep);
-    if (index < 0) return null;
-    const slot = this.ring[index];
-    slot.frameId = frameId;
-    return slot;
+    return nextRingSlot(this.ring, frameId, this.maskFrameId, this.inferenceFrameId, ringSlot);
   }
 
   uploadFrame(source, frameId = 0) {
@@ -589,12 +581,9 @@ export class WebGL2Compositor {
     const picture = shownPicture({
       warped, frameId, maskFrameId: this.maskFrameId, matched: Boolean(matched), heldFrameId: this.heldFrameId,
     });
-    const source = picture.live ? live : (matched && picture.id === this.maskFrameId ? matched : this.heldSource);
+    const source = picture.live ? live : (picture.id === this.maskFrameId && matched ? matched : this.heldSource);
     if (!source) throw new Error('The camera frame for this composite is gone.');
-    if (!picture.live && matched) {
-      this.heldSource = matched;
-      this.heldFrameId = this.maskFrameId;
-    }
+    if (!picture.live && matched) Object.assign(this, {heldSource: matched, heldFrameId: this.maskFrameId});
     const held = !picture.live && picture.id !== frameId;
     const synced = !warped && !held && this.maskFrameId === frameId;
     const flow = warped ? this.uploadFlow(this.motion.flowTexture) : this.noFlow;
