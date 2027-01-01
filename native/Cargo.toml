@@ -4,6 +4,7 @@ members = [
     "pulsefx-core",
     "pulsefx-tract",
     "pulsefx-audio",
+    "pulsefx-video",
 ]
 
 [workspace.package]
@@ -40,3 +41,4 @@ tract-wgpu = { git = "https://github.com/czoli1976/tract", rev = "56cfefe4c5b522
 pulsefx-core = { path = "pulsefx-core" }
 pulsefx-tract = { path = "pulsefx-tract" }
 pulsefx-audio = { path = "pulsefx-audio" }
+pulsefx-video = { path = "pulsefx-video" }

@@ -1,0 +1,35 @@
+name: native
+
+on:
+  pull_request:
+    paths:
+      - 'native/**'
+      - 'shared/**'
+      - '.github/workflows/native.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - 'shared/**'
+      - '.github/workflows/native.yml'
+
+jobs:
+  native-tests:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
+        with:
+          workspaces: native
+      - name: Check native code and Apple interop
+        run: cargo clippy --workspace --all-features --lib -- -D warnings
+      - name: Verify all eight Apple Vision mask orientations
+        run: |
+          clang -fobjc-arc pulsefx-video/tests/mask_orientation.m -framework Foundation -framework CoreVideo -framework Vision -framework ImageIO -framework Accelerate -framework VideoToolbox -o "$RUNNER_TEMP/mask-orientation"
+          "$RUNNER_TEMP/mask-orientation"
+      - name: Run native tests and GPU integration fixtures
+        run: cargo test --release --workspace --all-features --lib -- --test-threads=1
