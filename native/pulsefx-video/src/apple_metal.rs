@@ -99,10 +99,13 @@ pub fn with_locked_nv12_ro<R>(
             &mut h,
         )
     };
-    if rc != 0 || y_ptr.is_null() || uv_ptr.is_null() {
+    if rc != 0 {
         bail!("failed to lock NV12 CVPixelBuffer read-only (code {rc})");
     }
     let _unlock = UnlockGuard(pb);
+    if y_ptr.is_null() || uv_ptr.is_null() {
+        bail!("NV12 CVPixelBuffer plane base address is null");
+    }
     let y_len = (y_stride as usize) * (h as usize);
     let uv_len = (uv_stride as usize) * ((h / 2) as usize);
     let res = unsafe {

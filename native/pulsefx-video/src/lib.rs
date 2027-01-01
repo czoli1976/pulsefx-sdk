@@ -916,6 +916,15 @@ impl PulseFxVideo {
             true,
         )?;
         let out_pb = interop.alloc_output_nv12(width, height)?;
+        struct CvPixelBufferGuard(Option<*mut std::ffi::c_void>);
+        impl Drop for CvPixelBufferGuard {
+            fn drop(&mut self) {
+                if let Some(pb) = self.0.take() {
+                    apple_metal::cv_release(pb);
+                }
+            }
+        }
+        let mut out_pb_guard = CvPixelBufferGuard(Some(out_pb));
         let (out_y_tex, out_y_view) = interop.wrap_plane(
             &dev,
             out_pb,
@@ -1002,7 +1011,6 @@ impl PulseFxVideo {
                 #[cfg(not(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision")))]
                 {
                     let _ = quality;
-                    apple_metal::cv_release(out_pb);
                     anyhow::bail!(
                         "Apple Vision segmentation requires iOS/macOS built with feature `apple-vision`"
                     );
@@ -1075,6 +1083,7 @@ impl PulseFxVideo {
         st.readback_ms = wait_ms;
         st.total_ms = total_ms;
         st.frames_processed += 1;
+        out_pb_guard.0 = None;
         Ok(Some(out_pb))
     }
 
