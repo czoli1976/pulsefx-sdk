@@ -1,3 +1,4 @@
+import {readTar} from '/pulsefx-core/tar.mjs';
 // Downloads weights into the Cache Storage buckets the SDK reads.
 // Video: pixel-lab-models, key /__fx-models/<file> (fx-inference/models.mjs cacheKey).
 // Audio: pulsefx-audio-weights, key /__pulsefx-audio/<sha256> (pulsefx-audio-worker.mjs).
@@ -47,22 +48,7 @@ async function readBody(response, onFraction) {
   return out;
 }
 
-function readTar(bytes) {
-  const files = new Map();
-  const text = (a, b) => new TextDecoder().decode(bytes.subarray(a, b)).replace(/\0.*$/, '').trim();
-  let o = 0;
-  while (o + 512 <= bytes.length) {
-    if (bytes.subarray(o, o + 512).every(b => b === 0)) break;
-    const name = text(o, o + 100);
-    const size = parseInt(text(o + 124, o + 136), 8) || 0;
-    o += 512;
-    const data = bytes.slice(o, o + size);
-    files.set(name, data);
-    files.set(name.split('/').pop(), data);
-    o += Math.ceil(size / 512) * 512;
-  }
-  return files;
-}
+
 
 async function gunzipBytes(buf) {
   if (typeof DecompressionStream !== 'function') throw new Error('This browser cannot unpack a gzip archive');

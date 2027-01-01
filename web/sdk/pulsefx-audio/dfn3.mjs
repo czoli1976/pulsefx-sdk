@@ -1,3 +1,4 @@
+import {nonNegativeInteger} from '../pulsefx-core/numbers.mjs';
 // DeepFilterNet3 (Rikorose/DeepFilterNet, MIT OR Apache-2.0) streaming glue, ported line by line from libDF's tract runtime
 // (libDF/src/tract.rs DfTract::process / process_raw / df, and libDF/src/lib.rs DFState) at commit 7b14b89, read-only.
 // The three official ONNX graphs (enc, erb_dec, df_dec) run as tract-pulse models (S = 1, state kept inside tract) from
@@ -115,7 +116,7 @@ export class Dfn3Engine {
   process(frame) {
     const N = this.N, H = this.H, F = this.F, c = this.c, w = this.win;
     let e = 0; for (let i = N - H; i < N; i++) e = f(e + f(frame[i] * frame[i]));     // f32 like libDF: the 1e-7 decision is made at the threshold
-    const quiet = f(e / H) < f(1e-7), sk = this.params.silenceSkipFrames | 0;
+    const quiet = f(e / H) < f(1e-7), sk = nonNegativeInteger(this.params.silenceSkipFrames);
     if (quiet) this.skip++; else this.skip = 0;
     if (sk === 0 ? quiet : this.skip > sk) {
       // libDF writes zeros for this hop and does not run synthesis, so the pending overlap tail (kept in the Istft's op state) is

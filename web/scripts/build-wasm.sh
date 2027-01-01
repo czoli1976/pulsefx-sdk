@@ -143,6 +143,9 @@ PY
 record "bindgen pulsefx_full  $(bytes "$FULL_DIR/pulsefx_full.wasm")"
 rm -f "$FULL_DIR/pulsefx_full.pre.wasm" "$FULL_DIR/pulsefx_full.d.ts" "$FULL_DIR/pulsefx_full_bg.wasm.d.ts"
 
+# Replace the known Tract requestDevice eval with a static hook before recording JS hashes.
+node "$ROOT/scripts/harden-wasm-glue.mjs" "$ROOT/sdk/pulsefx-video/pkg/pulsefx_video.js" "$FULL_DIR/pulsefx_full.js"
+
 # Checksums, manifest hashes and pkg/BUILD.json. Rerun this alone after a later
 # Tract rebuild: node scripts/write-build-records.mjs
 TRACT_COMMIT="$TRACT_COMMIT" TRACT_DIR="$TRACT_DIR" node "$ROOT/scripts/write-build-records.mjs" | tee -a "$SIZELOG"

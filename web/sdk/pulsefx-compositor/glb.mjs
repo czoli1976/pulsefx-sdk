@@ -67,7 +67,13 @@ export function parseGlb(buffer) {
   while (offset + 8 <= bytes.byteLength) {
     const len = view.getUint32(offset, true), type = view.getUint32(offset + 4, true);
     const chunk = bytes.subarray(offset + 8, offset + 8 + len);
-    if (type === 0x4e4f534a) json = JSON.parse(new TextDecoder().decode(chunk).replace(/[\s\0]+$/, ''));   // the placeholders pad with NUL, not spaces
+    if (type === 0x4e4f534a) {
+      const text = new TextDecoder().decode(chunk);
+      let end = text.length;
+      // Some placeholder assets use NUL padding; standard GLB JSON uses spaces.
+      while (end > 0 && (text[end - 1] === '\0' || text[end - 1].trim() === '')) end--;
+      json = JSON.parse(text.slice(0, end));
+    }
     else if (type === 0x004e4942) bin = chunk;
     offset += 8 + len;
   }

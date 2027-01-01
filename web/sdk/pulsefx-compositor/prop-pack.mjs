@@ -33,7 +33,9 @@ export function parsePropPack(json, base) {
 export async function loadPropPack(url, {fetch: get = globalThis.fetch} = {}) {
   const response = await get(url);
   if (!response.ok) throw new Error(`prop pack ${url}: HTTP ${response.status}`);
-  return parsePropPack(await response.json(), String(url).replace(/[^/]*$/, ''));
+  const href = String(url);
+  const base = href.slice(0, href.lastIndexOf('/') + 1);
+  return parsePropPack(await response.json(), base);
 }
 
 /** Built-in props plus the props of any loaded packs, for a picker. */

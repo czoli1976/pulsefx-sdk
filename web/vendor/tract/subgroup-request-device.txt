@@ -1,0 +1,51 @@
+
+(() => {
+  const g = globalThis;
+  if (typeof GPUAdapter === "undefined" || GPUAdapter.prototype.__tractSubgroupsHook) return;
+  const orig = GPUAdapter.prototype.requestDevice;
+  GPUAdapter.prototype.__tractSubgroupsHook = true;
+  GPUAdapter.prototype.requestDevice = function (desc) {
+    const want = g.__tractWantSubgroups === true;
+    const features = [];
+    const listed = desc && desc.requiredFeatures ? desc.requiredFeatures : [];
+    for (const f of listed) features.push(f);
+    const has = (name) => !!(this.features && this.features.has && this.features.has(name));
+    const info = this.info || {};
+    const min = info.subgroupMinSize | 0;
+    const max = info.subgroupMaxSize | 0;
+    const hasSubgroups = has("subgroups");
+    const hasSize = has("subgroup-size-control");
+    const hasMatrix = has("chromium-experimental-subgroup-matrix");
+    if (want && hasSubgroups && features.indexOf("subgroups") < 0) features.push("subgroups");
+    if (want && hasSize && min > 0 && max > min && features.indexOf("subgroup-size-control") < 0) {
+      features.push("subgroup-size-control");
+    }
+    if (want && hasMatrix && features.indexOf("chromium-experimental-subgroup-matrix") < 0) {
+      features.push("chromium-experimental-subgroup-matrix");
+    }
+    const configs = [];
+    const raw = info.subgroupMatrixConfigs || info.subgroup_matrix_configs;
+    if (raw && raw.length) {
+      for (let i = 0; i < raw.length; i++) {
+        const c = raw[i] || {};
+        configs.push({
+          componentType: String(c.componentType || c.component_type || ""),
+          resultComponentType: String(c.resultComponentType || c.result_component_type || ""),
+          M: c.M | 0,
+          N: c.N | 0,
+          K: c.K | 0
+        });
+      }
+    }
+    g.__tractSubgroupInfo = { min: min, max: max, hasSubgroups: hasSubgroups, hasSize: hasSize, hasMatrix: hasMatrix, configs: configs };
+    const added = features.length !== listed.length;
+    const next = Object.assign({}, desc || {}, { requiredFeatures: features });
+    const pending = orig.call(this, next);
+    if (!want || !added) return pending;
+    return Promise.resolve(pending).catch((err) => {
+      console.warn("tract-wgpu: subgroup requestDevice failed; retrying without those features", err);
+      g.__tractSubgroupInfo = { min: min, max: max, hasSubgroups: false, hasSize: false, hasMatrix: false, configs: [] };
+      return orig.call(this, desc);
+    });
+  };
+})()

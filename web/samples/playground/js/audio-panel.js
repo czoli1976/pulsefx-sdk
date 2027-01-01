@@ -557,7 +557,7 @@ async function init() {
     return {x: Math.min(Math.max(x, minX), maxX), y: Math.min(Math.max(y, minY), maxY)};
   };
   const place = (f, x, y) => { const p = clampPos(f, x, y); Object.assign(f.style, {left: p.x + 'px', top: p.y + 'px', right: 'auto', bottom: 'auto'}); return p; };
-  const savePos = f => { try { localStorage.setItem(POS_KEY, JSON.stringify({x: parseFloat(f.style.left), y: parseFloat(f.style.top), w: f.offsetWidth, h: f.offsetHeight})); } catch {} };
+  const savePos = f => { try { localStorage.setItem(POS_KEY, JSON.stringify({x: Number.parseFloat(f.style.left), y: Number.parseFloat(f.style.top), w: f.offsetWidth, h: f.offsetHeight})); } catch {} };
   const closePop = () => {
     const f = $('fxaScopeFloat'); if (!f) return;
     f._ro?.disconnect(); removeEventListener('resize', f._onResize); $('fxaScopeHome').append($('fxaScope')); f.remove(); $('fxaPop').textContent = 'Pop out view';
@@ -589,7 +589,7 @@ async function init() {
     });
     f._onResize = () => {                              // keep it inside after a window resize: limit its size to the visible stage first, then its position
       const b = bounds(); f.style.maxHeight = Math.max(120, b.b - b.t) + 'px'; f.style.maxWidth = Math.max(240, b.r - b.l) + 'px';
-      place(f, parseFloat(f.style.left), parseFloat(f.style.top));
+      place(f, Number.parseFloat(f.style.left), Number.parseFloat(f.style.top));
     };       // keep it inside after a window resize
     addEventListener('resize', f._onResize);
     f._ro = new ResizeObserver(() => { f._onResize(); }); f._ro.observe(f);                        // and after the user resizes the float itself

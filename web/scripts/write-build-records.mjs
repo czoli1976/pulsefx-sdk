@@ -111,6 +111,7 @@ const buildJson = {
   wasmOpt,
   builtAt,
   modules: byName,
+  gluePostprocess: 'scripts/harden-wasm-glue.mjs: static dispatch for the pinned Tract subgroup hook; WASM unchanged',
 };
 writeFileSync(resolve(root, 'sdk/pulsefx-video/pkg/BUILD.json'), `${JSON.stringify(buildJson, null, 2)}\n`);
 

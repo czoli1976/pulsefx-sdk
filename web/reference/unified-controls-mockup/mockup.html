@@ -231,13 +231,13 @@ label.row {
         
         <div class="chips"><span class="">Low</span><span class="on">High</span><span class="">Custom</span></div>
         <p class="note">Background is blurred on the GPU. Low and High are fixed presets; Custom sets the strength.</p>
-        <label class="row">fp16 body <span class="switch"><i></i></span></label>
-        <label class="row">Shared GPU device <span class="switch"><i></i></span></label>
-        <label class="row">Cooperative matrices <span class="switch"><i></i></span></label>
-        <label class="row">Harmonise colours <span class="switch"><i></i></span></label>
-        <label class="row">Smooth mask edges <span class="switch"><i></i></span></label>
-        <label class="row">Hold uncertain mask <span class="switch on"><i></i></span></label>
-        <label class="row">Move mask with camera <span class="switch"><i></i></span></label>
+        <div class="row">fp16 body <span class="switch"><i></i></span></div>
+        <div class="row">Shared GPU device <span class="switch"><i></i></span></div>
+        <div class="row">Cooperative matrices <span class="switch"><i></i></span></div>
+        <div class="row">Harmonise colours <span class="switch"><i></i></span></div>
+        <div class="row">Smooth mask edges <span class="switch"><i></i></span></div>
+        <div class="row">Hold uncertain mask <span class="switch on"><i></i></span></div>
+        <div class="row">Move mask with camera <span class="switch"><i></i></span></div>
         <p class="note">All options apply live.</p>
       </div>
     </section>
@@ -247,8 +247,8 @@ label.row {
       <div class="chips"><span class="">Off</span><span class="on">FastEnhancer</span><span class="">DPDFNet</span><span class="">DFN3</span><span class="">GTCRN</span><span class="">Other</span></div>
       <div class="settings">
         <div class="mrow"><span class="mlab">Model</span><div class="lb"><div class="lb-btn"><span class="lb-name">FastEnhancer Tiny 48 kHz</span><span class="lb-caret">▾</span></div></div><span class="sp" data-state="live">live</span></div>
-        <label class="row">Runs in <div class="fake-select mini"><span>auto (models.json)</span><span class="caret">▾</span></div></label>
-        <label class="row">Attenuation limit <span class="note mono" style="margin:0">none (example)</span></label>
+        <div class="row">Runs in <div class="fake-select mini"><span>auto (models.json)</span><span class="caret">▾</span></div></div>
+        <div class="row">Attenuation limit <span class="note mono" style="margin:0">none (example)</span></div>
         <p class="note">The model list is grouped by family. A Light / Balanced / Strong preset row is the alternative (see notes).</p>
       </div>
     </section>
@@ -257,8 +257,8 @@ label.row {
       <div class="eh"><h2>Voice gate</h2><span class="sp" data-state="live">live</span></div>
       <div class="chips"><span class="">Off</span><span class="">Silero fixed</span><span class="on">Silero adaptive</span><span class="">Energy</span></div>
       <div class="settings">
-        <label class="row">Gate mode <div class="fake-select mini"><span>Adaptive</span><span class="caret">▾</span></div></label>
-        <label class="row">Compare with a second VAD <span class="switch"><i></i></span></label>
+        <div class="row">Gate mode <div class="fake-select mini"><span>Adaptive</span><span class="caret">▾</span></div></div>
+        <div class="row">Compare with a second VAD <span class="switch"><i></i></span></div>
         <p class="note">The gate only lowers the already-cleaned output; it never passes the raw input through.</p>
       </div>
     </section>
@@ -270,7 +270,7 @@ label.row {
         <div class="range-row"><span class="rk">Scale</span><span class="range"><i style="width:50%"></i></span><span class="rv">example 100%</span></div>
         <div class="range-row"><span class="rk">Offset down/up</span><span class="range"><i style="width:50%"></i></span><span class="rv">example 0</span></div>
         <div class="mrow"><span class="mlab">Landmarker</span><div class="lb"><div class="lb-btn"><span class="lb-name">Fast (192 px)</span><span class="lb-caret">▾</span></div></div><span class="sp" data-state="running">running</span></div>
-        <label class="row">Show face landmarks <span class="tag">debug</span> <span class="switch"><i></i></span></label>
+        <div class="row">Show face landmarks <span class="tag">debug</span> <span class="switch"><i></i></span></div>
         <p class="note">Face-tracking model for props, with the same status pills as the segmentation list.</p>
       </div>
     </section>
@@ -311,8 +311,8 @@ label.row {
       <div class="chips"><span class="">Off</span><span class="on">FastEnhancer</span><span class="">DPDFNet</span><span class="">DFN3</span><span class="">GTCRN</span><span class="">Other</span></div>
       <div class="settings">
         <div class="mrow"><span class="mlab">Model</span><div class="lb"><div class="lb-btn"><span class="lb-name">FastEnhancer Tiny 48 kHz</span><span class="lb-caret">▾</span></div></div><span class="sp" data-state="live">live</span></div>
-        <label class="row">Runs in <div class="fake-select mini"><span>auto (models.json)</span><span class="caret">▾</span></div></label>
-        <label class="row">Attenuation limit <span class="note mono" style="margin:0">none (example)</span></label>
+        <div class="row">Runs in <div class="fake-select mini"><span>auto (models.json)</span><span class="caret">▾</span></div></div>
+        <div class="row">Attenuation limit <span class="note mono" style="margin:0">none (example)</span></div>
         <p class="note">The model list is grouped by family. A Light / Balanced / Strong preset row is the alternative (see notes).</p>
       </div>
     </section>
@@ -321,8 +321,8 @@ label.row {
       <div class="eh"><h2>Voice gate</h2><span class="sp" data-state="live">live</span></div>
       <div class="chips"><span class="">Off</span><span class="">Silero fixed</span><span class="on">Silero adaptive</span><span class="">Energy</span></div>
       <div class="settings">
-        <label class="row">Gate mode <div class="fake-select mini"><span>Adaptive</span><span class="caret">▾</span></div></label>
-        <label class="row">Compare with a second VAD <span class="switch"><i></i></span></label>
+        <div class="row">Gate mode <div class="fake-select mini"><span>Adaptive</span><span class="caret">▾</span></div></div>
+        <div class="row">Compare with a second VAD <span class="switch"><i></i></span></div>
         <p class="note">The gate only lowers the already-cleaned output; it never passes the raw input through.</p>
       </div>
     </section>
@@ -368,13 +368,13 @@ label.row {
         
         <div class="chips"><span class="">Low</span><span class="on">High</span><span class="">Custom</span></div>
         <p class="note">Background is blurred on the GPU. Low and High are fixed presets; Custom sets the strength.</p>
-        <label class="row">fp16 body <span class="switch"><i></i></span></label>
-        <label class="row">Shared GPU device <span class="switch"><i></i></span></label>
-        <label class="row">Cooperative matrices <span class="switch"><i></i></span></label>
-        <label class="row">Harmonise colours <span class="switch"><i></i></span></label>
-        <label class="row">Smooth mask edges <span class="switch"><i></i></span></label>
-        <label class="row">Hold uncertain mask <span class="switch on"><i></i></span></label>
-        <label class="row">Move mask with camera <span class="switch"><i></i></span></label>
+        <div class="row">fp16 body <span class="switch"><i></i></span></div>
+        <div class="row">Shared GPU device <span class="switch"><i></i></span></div>
+        <div class="row">Cooperative matrices <span class="switch"><i></i></span></div>
+        <div class="row">Harmonise colours <span class="switch"><i></i></span></div>
+        <div class="row">Smooth mask edges <span class="switch"><i></i></span></div>
+        <div class="row">Hold uncertain mask <span class="switch on"><i></i></span></div>
+        <div class="row">Move mask with camera <span class="switch"><i></i></span></div>
         <p class="note">All options apply live.</p>
       </div>
     </section>
@@ -384,8 +384,8 @@ label.row {
       <div class="chips"><span class="">Off</span><span class="on">FastEnhancer</span><span class="">DPDFNet</span><span class="">DFN3</span><span class="">GTCRN</span><span class="">Other</span></div>
       <div class="settings">
         <div class="mrow"><span class="mlab">Model</span><div class="lb"><div class="lb-btn"><span class="lb-name">FastEnhancer Tiny 48 kHz</span><span class="lb-caret">▾</span></div></div><span class="sp" data-state="live">live</span></div>
-        <label class="row">Runs in <div class="fake-select mini"><span>auto (models.json)</span><span class="caret">▾</span></div></label>
-        <label class="row">Attenuation limit <span class="note mono" style="margin:0">none (example)</span></label>
+        <div class="row">Runs in <div class="fake-select mini"><span>auto (models.json)</span><span class="caret">▾</span></div></div>
+        <div class="row">Attenuation limit <span class="note mono" style="margin:0">none (example)</span></div>
         <p class="note">The model list is grouped by family. A Light / Balanced / Strong preset row is the alternative (see notes).</p>
       </div>
     </section>
@@ -394,8 +394,8 @@ label.row {
       <div class="eh"><h2>Voice gate</h2><span class="sp" data-state="live">live</span></div>
       <div class="chips"><span class="">Off</span><span class="">Silero fixed</span><span class="on">Silero adaptive</span><span class="">Energy</span></div>
       <div class="settings">
-        <label class="row">Gate mode <div class="fake-select mini"><span>Adaptive</span><span class="caret">▾</span></div></label>
-        <label class="row">Compare with a second VAD <span class="switch"><i></i></span></label>
+        <div class="row">Gate mode <div class="fake-select mini"><span>Adaptive</span><span class="caret">▾</span></div></div>
+        <div class="row">Compare with a second VAD <span class="switch"><i></i></span></div>
         <p class="note">The gate only lowers the already-cleaned output; it never passes the raw input through.</p>
       </div>
     </section>
@@ -407,7 +407,7 @@ label.row {
         <div class="range-row"><span class="rk">Scale</span><span class="range"><i style="width:50%"></i></span><span class="rv">example 100%</span></div>
         <div class="range-row"><span class="rk">Offset down/up</span><span class="range"><i style="width:50%"></i></span><span class="rv">example 0</span></div>
         <div class="mrow"><span class="mlab">Landmarker</span><div class="lb"><div class="lb-btn"><span class="lb-name">Fast (192 px)</span><span class="lb-caret">▾</span></div></div><span class="sp" data-state="running">running</span></div>
-        <label class="row">Show face landmarks <span class="tag">debug</span> <span class="switch"><i></i></span></label>
+        <div class="row">Show face landmarks <span class="tag">debug</span> <span class="switch"><i></i></span></div>
         <p class="note">Face-tracking model for props, with the same status pills as the segmentation list.</p>
       </div>
     </section>
@@ -447,13 +447,13 @@ label.row {
         
         <div class="chips"><span class="">Low</span><span class="on">High</span><span class="">Custom</span></div>
         <p class="note">Background is blurred on the GPU. Low and High are fixed presets; Custom sets the strength.</p>
-        <label class="row">fp16 body <span class="switch"><i></i></span></label>
-        <label class="row">Shared GPU device <span class="switch"><i></i></span></label>
-        <label class="row">Cooperative matrices <span class="switch"><i></i></span></label>
-        <label class="row">Harmonise colours <span class="switch"><i></i></span></label>
-        <label class="row">Smooth mask edges <span class="switch"><i></i></span></label>
-        <label class="row">Hold uncertain mask <span class="switch on"><i></i></span></label>
-        <label class="row">Move mask with camera <span class="switch"><i></i></span></label>
+        <div class="row">fp16 body <span class="switch"><i></i></span></div>
+        <div class="row">Shared GPU device <span class="switch"><i></i></span></div>
+        <div class="row">Cooperative matrices <span class="switch"><i></i></span></div>
+        <div class="row">Harmonise colours <span class="switch"><i></i></span></div>
+        <div class="row">Smooth mask edges <span class="switch"><i></i></span></div>
+        <div class="row">Hold uncertain mask <span class="switch on"><i></i></span></div>
+        <div class="row">Move mask with camera <span class="switch"><i></i></span></div>
         <p class="note">All options apply live.</p>
       </div>
     </section>
@@ -463,8 +463,8 @@ label.row {
       <div class="chips"><span class="">Off</span><span class="on">FastEnhancer</span><span class="">DPDFNet</span><span class="">DFN3</span><span class="">GTCRN</span><span class="">Other</span></div>
       <div class="settings">
         <div class="mrow"><span class="mlab">Model</span><div class="lb"><div class="lb-btn"><span class="lb-name">FastEnhancer Tiny 48 kHz</span><span class="lb-caret">▾</span></div></div><span class="sp" data-state="live">live</span></div>
-        <label class="row">Runs in <div class="fake-select mini"><span>auto (models.json)</span><span class="caret">▾</span></div></label>
-        <label class="row">Attenuation limit <span class="note mono" style="margin:0">none (example)</span></label>
+        <div class="row">Runs in <div class="fake-select mini"><span>auto (models.json)</span><span class="caret">▾</span></div></div>
+        <div class="row">Attenuation limit <span class="note mono" style="margin:0">none (example)</span></div>
         <p class="note">The model list is grouped by family. A Light / Balanced / Strong preset row is the alternative (see notes).</p>
       </div>
     </section>
@@ -473,8 +473,8 @@ label.row {
       <div class="eh"><h2>Voice gate</h2><span class="sp" data-state="live">live</span></div>
       <div class="chips"><span class="">Off</span><span class="">Silero fixed</span><span class="on">Silero adaptive</span><span class="">Energy</span></div>
       <div class="settings">
-        <label class="row">Gate mode <div class="fake-select mini"><span>Adaptive</span><span class="caret">▾</span></div></label>
-        <label class="row">Compare with a second VAD <span class="switch"><i></i></span></label>
+        <div class="row">Gate mode <div class="fake-select mini"><span>Adaptive</span><span class="caret">▾</span></div></div>
+        <div class="row">Compare with a second VAD <span class="switch"><i></i></span></div>
         <p class="note">The gate only lowers the already-cleaned output; it never passes the raw input through.</p>
       </div>
     </section>
@@ -486,7 +486,7 @@ label.row {
         <div class="range-row"><span class="rk">Scale</span><span class="range"><i style="width:50%"></i></span><span class="rv">example 100%</span></div>
         <div class="range-row"><span class="rk">Offset down/up</span><span class="range"><i style="width:50%"></i></span><span class="rv">example 0</span></div>
         <div class="mrow"><span class="mlab">Landmarker</span><div class="lb"><div class="lb-btn"><span class="lb-name">Fast (192 px)</span><span class="lb-caret">▾</span></div></div><span class="sp" data-state="running">running</span></div>
-        <label class="row">Show face landmarks <span class="tag">debug</span> <span class="switch"><i></i></span></label>
+        <div class="row">Show face landmarks <span class="tag">debug</span> <span class="switch"><i></i></span></div>
         <p class="note">Face-tracking model for props, with the same status pills as the segmentation list.</p>
       </div>
     </section>

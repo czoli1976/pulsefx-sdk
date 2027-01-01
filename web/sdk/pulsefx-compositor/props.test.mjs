@@ -103,3 +103,20 @@ test('multiply shaders write mix(1, colour, alpha) for a src*dst pipeline (white
   assert.equal(normaliseProp({id: 'angine-white-braids-back'}).blend, 'multiply');
   assert.equal(normaliseProp({id: 'angine-white-hat'}).blend, 'alpha');
 });
+
+test('GLB JSON accepts alternating whitespace and NUL padding', () => {
+  const model = {meshes: [{primitives: [{attributes: {POSITION: 0}}]}], accessors: [{bufferView: 0, count: 3, type: 'VEC3', componentType: 5126}], bufferViews: [{byteOffset: 0, byteLength: 36}]};
+  const text = JSON.stringify(model) + ' \0\t\0\n';
+  const json = new TextEncoder().encode(text.padEnd(Math.ceil(text.length / 4) * 4));
+  const bytes = new Uint8Array(12 + 8 + json.length + 8 + 36);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x46546c67, true);
+  view.setUint32(4, 2, true);
+  view.setUint32(8, bytes.length, true);
+  view.setUint32(12, json.length, true);
+  view.setUint32(16, 0x4e4f534a, true);
+  bytes.set(json, 20);
+  view.setUint32(20 + json.length, 36, true);
+  view.setUint32(24 + json.length, 0x004e4942, true);
+  assert.equal(parseGlb(bytes).parts[0].vertices.length, 24);
+});

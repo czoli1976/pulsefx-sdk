@@ -591,3 +591,23 @@ test('warmed pulsed hop allocates no JS heap buffers', {skip: !(fs.existsSync(ne
   if (pulse.exports.memory.buffer === mem) assert.equal(enc.input(0), vin, 'fx_reset detached the input view');
   enc.drop();
 });
+
+test('worklet count settings handle fractional, missing, negative, and non-finite values', async () => {
+  let Proc;
+  globalThis.AudioWorkletProcessor = class { constructor() { this.port = {postMessage() {}}; } };
+  globalThis.registerProcessor = (_, processor) => { Proc = processor; };
+  await import('./pulsefx-audio-worklet.js?counts');
+  const defaults = new Proc({processorOptions: {}});
+  assert.equal(defaults.A, 0);
+  assert.equal(defaults.extra, 0);
+  const p = new Proc({processorOptions: {latencySamples: 300.9, bufferSamples: 256.8, extraSamples: 10.9}});
+  assert.equal(p.A, 300);
+  assert.equal(p.buf.B, 256);
+  assert.equal(p.extra, 10);
+  for (const value of [-10, Infinity, NaN, undefined]) {
+    p.port.onmessage({data: {type: 'buffer', bufferSamples: value}});
+    p.port.onmessage({data: {type: 'extra', samples: value}});
+    assert.equal(p.buf.B, 0);
+    assert.equal(p.extra, 0);
+  }
+});
