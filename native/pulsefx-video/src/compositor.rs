@@ -16,6 +16,9 @@ const SHADER_RGBA_TO_YUV: &str = include_str!("../../../shared/shaders/rgba_to_y
 const SHADER_RGBA_TO_NV12: &str = include_str!("../../../shared/shaders/rgba_to_nv12.wgsl");
 const SHADER_RGBA_TO_NV12_Y: &str = include_str!("../../../shared/shaders/rgba_to_nv12_y.wgsl");
 const SHADER_RGBA_TO_NV12_UV: &str = include_str!("../../../shared/shaders/rgba_to_nv12_uv.wgsl");
+const SHADER_HOLD: &str = include_str!("../../../shared/shaders/hold.wgsl");
+const SHADER_MASK_WARP: &str = include_str!("../../../shared/shaders/mask_warp.wgsl");
+const SHADER_OVERLAY: &str = include_str!("../../../shared/shaders/overlay.wgsl");
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -41,6 +44,8 @@ struct CompositeUniform {
     mask_texel: [f32; 2],
     mode: u32,
     refine: u32,
+    held: u32,
+    pad: [u32; 3],
     harmon: [f32; 4],
 }
 
@@ -239,6 +244,25 @@ pub struct GpuCompositor {
     image_bg: Option<(wgpu::Texture, wgpu::TextureView, [f32; 3])>,
     model_in: Option<(u32, u32, wgpu::Texture, wgpu::TextureView)>,
     targets: Option<FrameTargets>,
+    hold_bgl: wgpu::BindGroupLayout,
+    hold_pipe: wgpu::RenderPipeline,
+    hold_ubo: wgpu::Buffer,
+    hold_tex: [Option<(wgpu::Texture, wgpu::TextureView)>; 2],
+    hold_read: usize,
+    hold_seeded: bool,
+    warp_bgl: wgpu::BindGroupLayout,
+    warp_pipe: wgpu::RenderPipeline,
+    warp_tex: Option<(wgpu::Texture, wgpu::TextureView)>,
+    overlay_bgl: wgpu::BindGroupLayout,
+    overlay_pipe: wgpu::RenderPipeline,
+    overlay_ubo: wgpu::Buffer,
+    overlay_logo: Option<(wgpu::Texture, wgpu::TextureView, u32, u32)>,
+    overlay_under: Option<(wgpu::Texture, u32, u32)>,
+    overlay: Option<crate::overlay::OverlayOptions>,
+    motion: crate::motion::MotionWarp,
+    frame_id: i64,
+    held: bool,
+    motion_enabled: bool,
 }
 
 unsafe impl Send for GpuCompositor {}
@@ -499,6 +523,45 @@ impl GpuCompositor {
             },
         );
 
+        let hold_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("pulsefx-hold-bgl"),
+            entries: &[tex_entry(0), tex_entry(1), ubo_entry(2)],
+        });
+        let hold_pipe = make_render_pipe("pulsefx-hold", SHADER_HOLD, &hold_bgl);
+        let hold_ubo = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("pulsefx-hold-ubo"),
+            size: 16,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let warp_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("pulsefx-warp-bgl"),
+            entries: &[samp_entry, tex_entry(1), tex_entry(2)],
+        });
+        let warp_pipe = make_render_pipe("pulsefx-warp", SHADER_MASK_WARP, &warp_bgl);
+        let overlay_ubo_entry = wgpu::BindGroupLayoutEntry {
+            binding: 3,
+            visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        };
+        let overlay_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("pulsefx-overlay-bgl"),
+            entries: &[samp_entry, tex_entry(1), tex_entry(2), overlay_ubo_entry],
+        });
+        let overlay_pipe = make_render_pipe("pulsefx-overlay", SHADER_OVERLAY, &overlay_bgl);
+        let overlay_ubo = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("pulsefx-overlay-ubo"),
+            size: 32,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let motion = crate::motion::MotionWarp::new(device.clone(), queue.clone());
+
         Self {
             device,
             queue,
@@ -528,6 +591,25 @@ impl GpuCompositor {
             image_bg: None,
             model_in: None,
             targets: None,
+            hold_bgl,
+            hold_pipe,
+            hold_ubo,
+            hold_tex: [None, None],
+            hold_read: 0,
+            hold_seeded: false,
+            warp_bgl,
+            warp_pipe,
+            warp_tex: None,
+            overlay_bgl,
+            overlay_pipe,
+            overlay_ubo,
+            overlay_logo: None,
+            overlay_under: None,
+            overlay: None,
+            motion,
+            frame_id: 0,
+            held: false,
+            motion_enabled: false,
         }
     }
 
@@ -601,6 +683,317 @@ impl GpuCompositor {
 
     pub fn clear_background_image(&mut self) {
         self.image_bg = None;
+    }
+
+    pub fn set_hold_motion(&mut self, hold: bool, motion: bool) {
+        if !hold {
+            self.hold_seeded = false;
+        }
+        self.held = hold;
+        self.motion_enabled = motion;
+    }
+
+    pub fn set_overlay(
+        &mut self,
+        rgba: Option<&[u8]>,
+        width: u32,
+        height: u32,
+        options: crate::overlay::OverlayOptions,
+    ) -> Result<()> {
+        if let Some(rgba) = rgba {
+            let (tex, view) = create_rgba_tex(
+                &self.device,
+                "pulsefx-overlay-logo",
+                width,
+                height,
+                wgpu::TextureUsages::empty(),
+            );
+            self.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &tex,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                rgba,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(width * 4),
+                    rows_per_image: Some(height),
+                },
+                wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+            );
+            self.overlay_logo = Some((tex, view, width, height));
+            self.overlay_under = None;
+        }
+        anyhow::ensure!(
+            self.overlay_logo.is_some(),
+            "setOverlay needs a logo bitmap first"
+        );
+        self.overlay = Some(options);
+        Ok(())
+    }
+
+    pub fn clear_overlay(&mut self) {
+        self.overlay_logo = None;
+        self.overlay_under = None;
+        self.overlay = None;
+    }
+
+    fn ensure_mask_target(
+        slot: &mut Option<(wgpu::Texture, wgpu::TextureView)>,
+        device: &wgpu::Device,
+        label: &str,
+        width: u32,
+        height: u32,
+    ) {
+        let rebuild = slot
+            .as_ref()
+            .is_none_or(|(tex, _)| tex.width() != width || tex.height() != height);
+        if rebuild {
+            *slot = Some(create_rgba_tex(
+                device,
+                label,
+                width,
+                height,
+                wgpu::TextureUsages::empty(),
+            ));
+        }
+    }
+
+    fn prepare_mask(
+        &mut self,
+        enc: &mut wgpu::CommandEncoder,
+        mask_view: &wgpu::TextureView,
+        mask_dims: (u32, u32),
+        camera_view: &wgpu::TextureView,
+    ) -> wgpu::TextureView {
+        self.frame_id += 1;
+        let mut current = mask_view.clone();
+        if self.held {
+            Self::ensure_mask_target(
+                &mut self.hold_tex[0],
+                &self.device,
+                "pulsefx-hold-a",
+                mask_dims.0,
+                mask_dims.1,
+            );
+            Self::ensure_mask_target(
+                &mut self.hold_tex[1],
+                &self.device,
+                "pulsefx-hold-b",
+                mask_dims.0,
+                mask_dims.1,
+            );
+            let dest = 1 - self.hold_read;
+            let prev_view = if self.hold_seeded {
+                self.hold_tex[self.hold_read].as_ref().unwrap().1.clone()
+            } else {
+                mask_view.clone()
+            };
+            self.queue.write_buffer(
+                &self.hold_ubo,
+                0,
+                bytemuck::bytes_of(&[u32::from(!self.hold_seeded), 0, 0, 0]),
+            );
+            let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("pulsefx-hold-bg"),
+                layout: &self.hold_bgl,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(mask_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::TextureView(&prev_view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: self.hold_ubo.as_entire_binding(),
+                    },
+                ],
+            });
+            render_fullscreen(
+                enc,
+                "pulsefx-hold-pass",
+                &self.hold_tex[dest].as_ref().unwrap().1,
+                wgpu::Color::TRANSPARENT,
+                &self.hold_pipe,
+                &group,
+            );
+            self.hold_read = dest;
+            self.hold_seeded = true;
+            current = self.hold_tex[self.hold_read].as_ref().unwrap().1.clone();
+        }
+        if self.motion_enabled {
+            self.motion.capture_key(self.frame_id, camera_view);
+            if self.motion.encode(enc, self.frame_id, camera_view) {
+                Self::ensure_mask_target(
+                    &mut self.warp_tex,
+                    &self.device,
+                    "pulsefx-warp-mask",
+                    mask_dims.0,
+                    mask_dims.1,
+                );
+                let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("pulsefx-warp-bg"),
+                    layout: &self.warp_bgl,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::Sampler(&self.sampler),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::TextureView(&current),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: wgpu::BindingResource::TextureView(
+                                &self
+                                    .motion
+                                    .flow_texture()
+                                    .create_view(&wgpu::TextureViewDescriptor::default()),
+                            ),
+                        },
+                    ],
+                });
+                render_fullscreen(
+                    enc,
+                    "pulsefx-warp-pass",
+                    &self.warp_tex.as_ref().unwrap().1,
+                    wgpu::Color::TRANSPARENT,
+                    &self.warp_pipe,
+                    &group,
+                );
+                current = self.warp_tex.as_ref().unwrap().1.clone();
+            }
+            self.motion.set_mask_frame(self.frame_id);
+        }
+        current
+    }
+
+    fn encode_overlay(&mut self, enc: &mut wgpu::CommandEncoder, width: u32, height: u32) {
+        let Some(options) = self.overlay else { return };
+        if !options.enabled {
+            return;
+        }
+        let Some((_, logo_view, logo_w, logo_h)) = self.overlay_logo.as_ref() else {
+            return;
+        };
+        let Ok(rect) = crate::overlay::overlay_rect(width, height, *logo_w, *logo_h, options)
+        else {
+            return;
+        };
+        let needs_under = self
+            .overlay_under
+            .as_ref()
+            .is_none_or(|(_, w, h)| *w != rect.width || *h != rect.height);
+        if needs_under {
+            let tex = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("pulsefx-overlay-under"),
+                size: wgpu::Extent3d {
+                    width: rect.width,
+                    height: rect.height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            });
+            self.overlay_under = Some((tex, rect.width, rect.height));
+        }
+        let mut params = [0u8; 32];
+        params[0..4].copy_from_slice(&(rect.x as f32).to_le_bytes());
+        params[4..8].copy_from_slice(&(rect.y as f32).to_le_bytes());
+        params[8..12].copy_from_slice(&(rect.width as f32).to_le_bytes());
+        params[12..16].copy_from_slice(&(rect.height as f32).to_le_bytes());
+        params[16..20].copy_from_slice(&(width as f32).to_le_bytes());
+        params[20..24].copy_from_slice(&(height as f32).to_le_bytes());
+        params[24..28].copy_from_slice(&options.blend.as_u32().to_le_bytes());
+        params[28..32].copy_from_slice(&options.opacity.to_le_bytes());
+        self.queue.write_buffer(&self.overlay_ubo, 0, &params);
+        let t = self.targets.as_ref().unwrap();
+        enc.copy_texture_to_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &t.out_tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d {
+                    x: rect.x,
+                    y: rect.y,
+                    z: 0,
+                },
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.overlay_under.as_ref().unwrap().0,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::Extent3d {
+                width: rect.width,
+                height: rect.height,
+                depth_or_array_layers: 1,
+            },
+        );
+        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("pulsefx-overlay-bg"),
+            layout: &self.overlay_bgl,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(
+                        &self
+                            .overlay_under
+                            .as_ref()
+                            .unwrap()
+                            .0
+                            .create_view(&wgpu::TextureViewDescriptor::default()),
+                    ),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(logo_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: self.overlay_ubo.as_entire_binding(),
+                },
+            ],
+        });
+        let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("pulsefx-overlay-pass"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &t.out_view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(&self.overlay_pipe);
+        pass.set_bind_group(0, &group, &[]);
+        pass.draw(0..6, 0..1);
     }
 
     fn ensure_targets(&mut self, width: u32, height: u32, blur_scale: f32) -> &FrameTargets {
@@ -937,7 +1330,14 @@ impl GpuCompositor {
             );
         }
 
-        self.encode_effect(&mut enc, t, mask_view, mode);
+        let cam_view = t.cam_view.clone();
+        let prepared = self.prepare_mask(&mut enc, mask_view, mask_dims, &cam_view);
+        {
+            let t = self.targets.as_ref().unwrap();
+            self.encode_effect(&mut enc, t, &prepared, mode);
+        }
+        self.encode_overlay(&mut enc, width, height);
+        let t = self.targets.as_ref().unwrap();
 
         // Render directly into the CVPixelBuffer's IOSurface Y (R8Unorm) and UV (Rg8Unorm) planes.
         let out_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -1113,6 +1513,8 @@ impl GpuCompositor {
             ],
             mode,
             refine: u32::from(refine),
+            held: u32::from(self.held),
+            pad: [0; 3],
             harmon: [
                 ambient[0],
                 ambient[1],
@@ -1464,7 +1866,14 @@ impl GpuCompositor {
             }
         }
 
-        self.encode_effect(&mut enc, t, mask_view, mode);
+        let cam_view = t.cam_view.clone();
+        let prepared = self.prepare_mask(&mut enc, mask_view, mask_dims, &cam_view);
+        {
+            let t = self.targets.as_ref().unwrap();
+            self.encode_effect(&mut enc, t, &prepared, mode);
+        }
+        self.encode_overlay(&mut enc, width, height);
+        let t = self.targets.as_ref().unwrap();
 
         // 4. Pack RGBA -> tightly packed I420 compute pass
         let pack_bg = self.device.create_bind_group(&wgpu::BindGroupDescriptor {

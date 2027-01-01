@@ -15,7 +15,7 @@ pub use pulsefx_core::{Backend, BackendChoice, BackendInfo};
 pub use pulsefx_video::apple_metal;
 pub use pulsefx_video::{
     AppleVisionQuality, BackgroundMode, PulseFxVideo, PulseFxVideoHandle, SegmentationEngine,
-    VideoFxSettings, apple_vision_supported, auto_rvm_ratio, format_r, rvm_scale,
+    VideoFxSettings, VideoView, apple_vision_supported, auto_rvm_ratio, format_r, rvm_scale,
 };
 pub use pulsefx_video::{default_video_backend, video_backends};
 

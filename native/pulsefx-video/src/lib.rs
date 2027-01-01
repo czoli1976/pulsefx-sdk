@@ -8,6 +8,8 @@ pub mod apple_metal;
 pub mod apple_vision;
 pub mod compositor;
 mod frame;
+mod motion;
+pub mod overlay;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -22,6 +24,7 @@ use pulsefx_tract::VideoSegmenter;
 
 pub use apple_vision::{AppleVisionQuality, SegmentationEngine, apple_vision_supported};
 pub use compositor::{GpuCompositor, blur_plan};
+pub use overlay::{OverlayAnchor, OverlayBlend, OverlayOptions, OverlayRelative, OverlaySize};
 pub use pulsefx_core::{Backend, BackendChoice, BackendInfo};
 pub use pulsefx_tract::{auto_rvm_ratio, format_r, rvm_scale};
 
@@ -49,6 +52,14 @@ pub enum BackgroundMode {
         version: u64,
     },
     MaskDebug,
+    Video,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VideoView {
+    #[default]
+    Final,
+    Mask,
 }
 
 impl BackgroundMode {
@@ -58,7 +69,7 @@ impl BackgroundMode {
             BackgroundMode::Color(c) => (0u32, *c, 24.0),
             BackgroundMode::Blur { strength } => (1u32, [0.0; 3], *strength),
             BackgroundMode::MaskDebug => (2u32, [0.0; 3], 24.0),
-            BackgroundMode::Image { .. } => (3u32, [0.0; 3], 24.0),
+            BackgroundMode::Image { .. } | BackgroundMode::Video => (3u32, [0.0; 3], 24.0),
         }
     }
 }
@@ -76,6 +87,11 @@ pub struct VideoFxSettings {
     pub rvm_ratio: Option<f32>,
     /// `CGImagePropertyOrientation` value (1 = upright) used by Apple Vision.
     pub orientation: u32,
+    /// Steady uncertain masks. Ignored for RVM, matching the web SDK.
+    pub hold: bool,
+    /// Warp the mask toward the current camera frame.
+    pub motion: bool,
+    pub view: VideoView,
 }
 
 impl Default for VideoFxSettings {
@@ -90,6 +106,9 @@ impl Default for VideoFxSettings {
             harmonize: 0.0,
             rvm_ratio: None,
             orientation: 1,
+            hold: true,
+            motion: false,
+            view: VideoView::Final,
         }
     }
 }
@@ -139,6 +158,18 @@ impl PulseFxVideoHandle {
 
     pub fn set_rvm_ratio(&self, ratio: Option<f32>) {
         self.settings.lock().rvm_ratio = ratio;
+    }
+
+    pub fn set_hold(&self, hold: bool) {
+        self.settings.lock().hold = hold;
+    }
+
+    pub fn set_motion(&self, motion: bool) {
+        self.settings.lock().motion = motion;
+    }
+
+    pub fn set_view(&self, view: VideoView) {
+        self.settings.lock().view = view;
     }
 
     pub fn stats(&self) -> VideoFxStats {
@@ -268,6 +299,10 @@ pub struct PulseFxVideo {
     metal_interop: Option<apple_metal::MetalCvInterop>,
     compositor: Option<GpuCompositor>,
     uploaded_img_version: Option<u64>,
+    video_frames: Vec<(Vec<u8>, u32, u32)>,
+    video_index: usize,
+    overlay_logo: Option<(Vec<u8>, u32, u32)>,
+    overlay: Option<OverlayOptions>,
 }
 
 fn load_on_first_working(
@@ -328,6 +363,10 @@ impl PulseFxVideo {
             metal_interop: None,
             compositor: None,
             uploaded_img_version: None,
+            video_frames: Vec::new(),
+            video_index: 0,
+            overlay_logo: None,
+            overlay: None,
         }
     }
 
@@ -646,6 +685,20 @@ impl PulseFxVideo {
     }
 
     fn upload_background(&mut self, background: &BackgroundMode) -> Result<()> {
+        if matches!(background, BackgroundMode::Video) {
+            anyhow::ensure!(
+                !self.video_frames.is_empty(),
+                "video background needs at least one RGBA frame"
+            );
+            let (rgba, width, height) =
+                self.video_frames[self.video_index % self.video_frames.len()].clone();
+            self.video_index = self.video_index.wrapping_add(1);
+            self.compositor
+                .as_mut()
+                .unwrap()
+                .set_background_image(&rgba, width, height)?;
+            return Ok(());
+        }
         let comp = self.compositor.as_mut().unwrap();
         if let BackgroundMode::Image {
             rgba,
@@ -659,6 +712,83 @@ impl PulseFxVideo {
             self.uploaded_img_version = Some(*version);
         }
         Ok(())
+    }
+
+    fn hold_for(settings: &VideoFxSettings) -> bool {
+        settings.hold && !settings.model_id.starts_with("rvm")
+    }
+
+    fn composite_mode(settings: &VideoFxSettings) -> u32 {
+        if settings.view == VideoView::Mask {
+            2
+        } else {
+            settings.background.composite_params().0
+        }
+    }
+
+    fn apply_pass_state(&mut self, settings: &VideoFxSettings) -> Result<()> {
+        let comp = self.compositor.as_mut().unwrap();
+        comp.set_hold_motion(Self::hold_for(settings), settings.motion);
+        if let (Some((rgba, w, h)), Some(options)) = (&self.overlay_logo, self.overlay) {
+            comp.set_overlay(Some(rgba), *w, *h, options)?;
+        } else {
+            comp.clear_overlay();
+        }
+        Ok(())
+    }
+
+    /// Replace the looping video background with RGBA frames. Each processed camera
+    /// frame advances to the next image and wraps at the end.
+    pub fn set_background_video(&mut self, frames: Vec<(Vec<u8>, u32, u32)>) -> Result<()> {
+        anyhow::ensure!(
+            !frames.is_empty(),
+            "video background needs at least one frame"
+        );
+        for (rgba, width, height) in &frames {
+            let expected = (*width as usize)
+                .checked_mul(*height as usize)
+                .and_then(|n| n.checked_mul(4))
+                .ok_or_else(|| anyhow::anyhow!("video background size overflow"))?;
+            anyhow::ensure!(
+                rgba.len() == expected,
+                "video background frame size mismatch"
+            );
+        }
+        self.video_frames = frames;
+        self.video_index = 0;
+        self.settings.lock().background = BackgroundMode::Video;
+        Ok(())
+    }
+
+    pub fn set_overlay_rgba(
+        &mut self,
+        rgba: Vec<u8>,
+        width: u32,
+        height: u32,
+        options: OverlayOptions,
+    ) -> Result<()> {
+        anyhow::ensure!(
+            rgba.len() == width as usize * height as usize * 4,
+            "overlay RGBA size mismatch"
+        );
+        anyhow::ensure!(
+            width.max(height) <= overlay::MAX_SIDE,
+            "the logo's longer side is capped at {} px",
+            overlay::MAX_SIDE
+        );
+        self.overlay_logo = Some((rgba, width, height));
+        self.overlay = Some(options);
+        Ok(())
+    }
+
+    pub fn set_overlay_bytes(&mut self, bytes: &[u8], options: OverlayOptions) -> Result<()> {
+        let (rgba, width, height) = overlay::decode_logo(bytes)?;
+        self.set_overlay_rgba(rgba, width, height, options)
+    }
+
+    pub fn clear_overlay(&mut self) {
+        self.overlay_logo = None;
+        self.overlay = None;
     }
 
     #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
@@ -780,7 +910,8 @@ impl PulseFxVideo {
             }
         };
 
-        let (mode, colour, blur_strength) = settings.background.composite_params();
+        let (_, colour, blur_strength) = settings.background.composite_params();
+        let mode = Self::composite_mode(&settings);
         let plan = blur_plan(blur_strength);
 
         let t_total = Instant::now();
@@ -888,6 +1019,7 @@ impl PulseFxVideo {
         };
 
         self.upload_background(&settings.background)?;
+        self.apply_pass_state(&settings)?;
         let comp = self.compositor.as_mut().unwrap();
 
         if !cam_ready {
@@ -1033,7 +1165,8 @@ impl PulseFxVideo {
             }
         };
 
-        let (mode, colour, blur_strength) = settings.background.composite_params();
+        let (_, colour, blur_strength) = settings.background.composite_params();
+        let mode = Self::composite_mode(&settings);
         let plan = blur_plan(blur_strength);
 
         let t_total = Instant::now();
@@ -1180,6 +1313,7 @@ impl PulseFxVideo {
         };
 
         self.upload_background(&settings.background)?;
+        self.apply_pass_state(&settings)?;
         let comp = self.compositor.as_mut().unwrap();
 
         let mask_view = match settings.engine {
@@ -1316,10 +1450,7 @@ mod tests {
         });
         fx.wait_ready(256, 144).unwrap();
         worker.join().unwrap();
-        assert_eq!(
-            fx.loaded_target.as_ref().unwrap().model_id,
-            "mediapipe-landscape"
-        );
+        assert_eq!(fx.loaded_target.as_ref().unwrap().model_id, "rvm");
         assert_eq!(fx.segmenter.as_ref().unwrap().backend(), Backend::Wgpu);
         assert!(fx.failed_target.is_none());
     }
