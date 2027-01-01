@@ -27,5 +27,9 @@ jobs:
           workspaces: native
       - name: Check native code and Apple interop
         run: cargo clippy --workspace --all-features --lib -- -D warnings
+      - name: Verify all eight Apple Vision mask orientations
+        run: |
+          clang -fobjc-arc pulsefx-video/tests/mask_orientation.m -framework Foundation -framework CoreVideo -framework Vision -framework ImageIO -framework Accelerate -framework VideoToolbox -o "$RUNNER_TEMP/mask-orientation"
+          "$RUNNER_TEMP/mask-orientation"
       - name: Run native tests and GPU integration fixtures
         run: cargo test --release --workspace --all-features --lib -- --test-threads=1
