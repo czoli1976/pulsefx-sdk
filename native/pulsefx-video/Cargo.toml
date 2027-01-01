@@ -21,6 +21,7 @@ pollster.workspace = true
 pulsefx-core.workspace = true
 pulsefx-tract.workspace = true
 tract-wgpu.workspace = true
+image.workspace = true
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 wgpu.workspace = true

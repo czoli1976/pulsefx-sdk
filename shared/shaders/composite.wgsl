@@ -19,6 +19,9 @@ struct Params {
   maskTexel: vec2f,
   mode: u32,    // 0 = colour, 1 = blur, 2 = mask, 3 = image, 4 = none
   refine: u32,
+  held: u32,
+  pad0: u32,
+  pad1: u32,
   harmon: vec4f, // rgb = ambient bg colour, w = strength [0..1]
 };
 
@@ -64,6 +67,7 @@ fn refinedAlpha(uv: vec2f, centre: vec3f) -> f32 {
 
   var alpha = textureSampleLevel(maskTex, linearSampler, in.uv, 0.0).r;
   if (params.refine != 0u) { alpha = refinedAlpha(in.uv, fg); }
+  if (params.held != 0u) { alpha = smoothstep(0.26, 0.72, alpha + 0.035); }
   if (params.mode == 2u) { return vec4f(vec3f(alpha), 1.0); }
 
   var bg = params.colour.rgb;

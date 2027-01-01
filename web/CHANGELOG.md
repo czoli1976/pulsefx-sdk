@@ -9,6 +9,7 @@ The browser SDK stays at `1.0.0-rc.1`. Native crates are `0.1.0` and landed afte
 - Native audio rejects every model except `dfn3-48k`.
 - Browser `PulseFX.destroy()` puts the caller's camera and microphone tracks back on `fx.stream` and does not stop those caller tracks.
 - GPU worker `{fatal}` messages are forwarded as the original object so the video session can report init and runtime failures.
+- Native adds looping video backgrounds, hold, motion, mask view, and logo overlay. Tract video defaults to RVM fp16.
 
 ## 1.0.0-rc.1
 

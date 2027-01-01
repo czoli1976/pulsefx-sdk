@@ -17,15 +17,16 @@ The browser entry remains `PulseFX.create` in `web/sdk/pulsefx/`. Native does no
 ## What Native runs today
 
 - Video models: the 12 ids in `shared/manifests/video-models.json`, including RVM. Default: `rvm`.
-- Backgrounds: blur, colour, still image. `BackgroundMode::None` or `enabled: false` bypasses processing.
-- Mask refine and colour correction (`harmonize`).
+- Backgrounds: blur, colour, still image, looping video (`set_background_video`). `BackgroundMode::None` or `enabled: false` bypasses processing.
+- Mask refine, colour correction (`harmonize`), uncertain-mask hold, motion warp, and mask view.
+- Logo overlay (`set_overlay_bytes` / `set_overlay_rgba`).
 - Backends: see [BACKENDS.md](BACKENDS.md). Apple defaults to Metal; other platforms use wgpu. Audio is CPU.
 - Optional Apple Vision person segmentation on macOS and iOS with `--features apple-vision`.
 - LiveKit adapters for processed video and audio tracks.
 
 ## What stays on the web SDK
 
-Props, face tracking, logo overlay, weather, looping video backgrounds, uncertain-mask hold, and motion warp are browser features. `shared/shaders/overlay.wgsl` is the web overlay shader; the Native compositor does not run it.
+Props, face tracking, and weather stay on the web SDK.
 
 Native audio loads only `dfn3-48k`. The other ids in `shared/manifests/audio-models.json` are the web catalogue. `PulseFxAudio::from_weights_dir` rejects them.
 

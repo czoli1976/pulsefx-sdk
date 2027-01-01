@@ -4,7 +4,7 @@
 
 Native is the post-RC.1 Rust workspace in `native/`. Current scope is the call path: I420, NV12, Apple `CVPixelBuffer`, Metal or wgpu inference, DeepFilterNet3 audio, and LiveKit adapters.
 
-Web-only for now: head-locked props, face tracking, logo overlay, weather, looping video backgrounds, uncertain-mask hold, motion warp, and the rest of the browser audio catalogue.
+Web-only for now: head-locked props, face tracking, weather, and the rest of the browser audio catalogue.
 
 Do not treat Native as a port of the whole web handle. Add a Native feature when a native caller needs it.
 

@@ -82,7 +82,7 @@ await fx.ready;
 
 Native is a Rust workspace, version `0.1.0`. It processes I420, NV12, and Apple `CVPixelBuffer` frames. Video inference uses Tract Metal on Apple and Tract wgpu elsewhere. Audio is DeepFilterNet3 on the CPU. `pulsefx-livekit` wraps those processors for LiveKit tracks.
 
-Native video can load the same 12 segmentation ids as the web catalogue, including RVM. The default model is `rvm`. Backgrounds are blur, a flat colour, or a still image. Refine and colour correction are available. Props, face tracking, logo overlay, weather, looping video backgrounds, hold, and motion warp stay on the web SDK for now.
+Native video can load the same 12 segmentation ids as the web catalogue, including RVM. The default model is `rvm` (RVM fp16) when Tract is the inference engine. Backgrounds are blur, a flat colour, a still image, or a looping video. Refine, colour correction, hold, motion, mask view, and logo overlay are available. Props, face tracking, and weather stay on the web SDK for now.
 
 Details: [`native/README.md`](native/README.md). Current Native scope and deferred work: [`ROADMAP.md`](ROADMAP.md).
 
