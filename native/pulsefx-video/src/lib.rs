@@ -297,8 +297,8 @@ impl PulseFxVideo {
     }
 
     fn cancel_pending_load(&mut self) {
-        if self.pending_load.take().is_some() {
-            // Drop the stale receiver and invalidate its result so a newer load can start.
+        if self.pending_load.is_some() {
+            // Retain the receiver until its worker finishes, bounding concurrency to one.
             self.load_generation = self.load_generation.wrapping_add(1);
         }
     }
@@ -458,8 +458,7 @@ impl PulseFxVideo {
             .pending_load
             .as_ref()
             .is_some_and(|p| p.target.matches(&target));
-        if !already_loading {
-            self.cancel_pending_load();
+        if !already_loading && self.pending_load.is_none() {
             self.spawn_tract_load(def, target.clone(), width, height, rvm_ratio);
         }
 
@@ -1757,21 +1756,23 @@ mod tests {
     }
 
     #[test]
-    fn changing_target_replaces_stale_pending_load() {
+    fn changing_target_waits_for_worker_and_discards_stale_errors() {
         let mut fx = PulseFxVideo::new(PathBuf::new(), VideoFxSettings::default(), false);
-
-        fx.poll_tract_ready("mediapipe-landscape", 640, 480, None)
-            .unwrap();
-        assert!(fx
-            .pending_load
-            .as_ref()
-            .is_some_and(|pending| pending.target.model_id == "mediapipe-landscape"));
-
+        let (_, target) = TractTarget::from_request("mediapipe-landscape", 640, 480, None).unwrap();
+        let (tx, rx) = mpsc::channel();
+        fx.pending_load = Some(PendingLoad {
+            generation: 0,
+            target,
+            rx,
+        });
         fx.poll_tract_ready("rvm", 640, 480, None).unwrap();
-        assert!(fx
-            .pending_load
-            .as_ref()
-            .is_some_and(|pending| pending.target.model_id == "rvm"));
+        assert_eq!(
+            fx.pending_load.as_ref().unwrap().target.model_id,
+            "mediapipe-landscape"
+        );
+        tx.send(Err("obsolete load failure".into())).unwrap();
+        fx.poll_tract_ready("rvm", 640, 480, None).unwrap();
+        assert_eq!(fx.pending_load.as_ref().unwrap().target.model_id, "rvm");
     }
 
     #[test]

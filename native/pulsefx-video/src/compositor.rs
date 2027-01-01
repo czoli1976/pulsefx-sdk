@@ -576,7 +576,7 @@ impl GpuCompositor {
         let mut sum = [0f64; 3];
         let step = ((width * height) as usize / 256).max(1);
         let mut count = 0f64;
-        for px in rgba.chunks_exact(4).step_by(step) {
+        for px in rgba.as_chunks::<4>().0.iter().step_by(step) {
             sum[0] += px[0] as f64 / 255.0;
             sum[1] += px[1] as f64 / 255.0;
             sum[2] += px[2] as f64 / 255.0;
