@@ -75,6 +75,23 @@ fn calc_norm_alpha(sr: u32, hop: usize, tau: f32) -> f32 {
     a as f32
 }
 
+fn noisy_frame_idx(df_order: usize, lookahead: usize) -> usize {
+    df_order.saturating_sub(lookahead).saturating_sub(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::noisy_frame_idx;
+
+    #[test]
+    fn noisy_frame_idx_saturates_when_lookahead_reaches_df_order() {
+        assert_eq!(noisy_frame_idx(4, 4), 0);
+        assert_eq!(noisy_frame_idx(3, 4), 0);
+        assert_eq!(noisy_frame_idx(5, 4), 0);
+        assert_eq!(noisy_frame_idx(6, 4), 1);
+    }
+}
+
 /// Vorbis power-complementary analysis window.
 pub fn vorbis_window(n: usize) -> Vec<f32> {
     (0..n)
@@ -391,7 +408,7 @@ impl Dfn3Engine {
         self.ybuf.push_back(y);
         self.xbuf.push_back(x);
 
-        let noisy_idx = self.lookahead.max(self.cfg.df_order) - self.lookahead - 1;
+        let noisy_idx = noisy_frame_idx(self.cfg.df_order, self.lookahead);
         let t0 = Instant::now();
 
         if self.atten_lim == Some(1.0) {
