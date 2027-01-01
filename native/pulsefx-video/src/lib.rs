@@ -1448,7 +1448,7 @@ mod tests {
         };
         let mut fx =
             PulseFxVideo::new(repo.join("web/samples/playground/weights"), settings, false);
-        let (_, target) = TractTarget::from_request("rvm", 256, 144, None).unwrap();
+        let (_, target) = TractTarget::from_request("mediapipe-landscape", 256, 144, None).unwrap();
         let (tx, rx) = mpsc::channel();
         fx.pending_load = Some(PendingLoad {
             generation: 0,
@@ -1461,7 +1461,10 @@ mod tests {
         });
         fx.wait_ready(256, 144).unwrap();
         worker.join().unwrap();
-        assert_eq!(fx.loaded_target.as_ref().unwrap().model_id, "rvm");
+        assert_eq!(
+            fx.loaded_target.as_ref().unwrap().model_id,
+            "rvm"
+        );
         assert_eq!(fx.segmenter.as_ref().unwrap().backend(), Backend::Wgpu);
         assert!(fx.failed_target.is_none());
     }
