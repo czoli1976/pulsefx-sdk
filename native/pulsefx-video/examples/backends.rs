@@ -54,6 +54,10 @@ fn main() -> Result<()> {
                 total.push(stats.total_ms);
             }
         }
+        if infer.is_empty() {
+            println!("{model} on {}: no measured frames", fx.stats().backend);
+            continue;
+        }
         infer.sort_by(f32::total_cmp);
         total.sort_by(f32::total_cmp);
         println!(

@@ -673,7 +673,7 @@ impl PulseFxVideo {
         let out_pb = interop.alloc_output_nv12(width, height)?;
         let (out_y_tex, out_y_view) = interop.wrap_plane(
             &dev,
-            out_pb,
+            out_pb.as_ptr(),
             0,
             wgpu::TextureFormat::R8Unorm,
             width,
@@ -685,7 +685,7 @@ impl PulseFxVideo {
         )?;
         let (out_uv_tex, out_uv_view) = interop.wrap_plane(
             &dev,
-            out_pb,
+            out_pb.as_ptr(),
             1,
             wgpu::TextureFormat::Rg8Unorm,
             width / 2,
@@ -776,7 +776,6 @@ impl PulseFxVideo {
                 #[cfg(not(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision")))]
                 {
                     let _ = quality;
-                    apple_metal::cv_release(out_pb);
                     anyhow::bail!(
                         "Apple Vision segmentation requires iOS/macOS built with feature `apple-vision`"
                     );
@@ -848,7 +847,7 @@ impl PulseFxVideo {
         st.readback_ms = wait_ms;
         st.total_ms = total_ms;
         st.frames_processed += 1;
-        Ok(Some(out_pb))
+        Ok(Some(out_pb.into_raw()))
     }
 
     pub fn stats(&self) -> VideoFxStats {
@@ -1237,7 +1236,7 @@ mod tests {
         // Allocate an IOSurface NV12 input CVPixelBuffer and populate it once.
         let ctx = shared_wgpu_context().unwrap();
         let mut interop = apple_metal::MetalCvInterop::new(ctx.device()).unwrap();
-        let in_pb = interop.alloc_output_nv12(w, h).unwrap();
+        let in_pb = interop.alloc_output_nv12(w, h).unwrap().into_raw();
         unsafe extern "C" {
             fn CVPixelBufferLockBaseAddress(pb: *mut std::ffi::c_void, flags: u64) -> i32;
             fn CVPixelBufferUnlockBaseAddress(pb: *mut std::ffi::c_void, flags: u64) -> i32;

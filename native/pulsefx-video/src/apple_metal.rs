@@ -69,6 +69,34 @@ pub fn cv_release(pb: *mut c_void) {
     unsafe { pfx_cv_release(pb) }
 }
 
+pub(crate) struct CvPixelBuffer(*mut c_void);
+
+impl CvPixelBuffer {
+    pub(crate) fn as_ptr(&self) -> *mut c_void {
+        self.0
+    }
+
+    pub(crate) fn into_raw(self) -> *mut c_void {
+        let pb = self.0;
+        std::mem::forget(self);
+        pb
+    }
+}
+
+impl Drop for CvPixelBuffer {
+    fn drop(&mut self) {
+        cv_release(self.0);
+    }
+}
+
+struct CvPixelBufferReadLock(*mut c_void);
+
+impl Drop for CvPixelBufferReadLock {
+    fn drop(&mut self) {
+        unsafe { pfx_cv_unlock_ro(self.0) };
+    }
+}
+
 /// Borrow NV12 planes of a `CVPixelBufferRef` read-only for the duration of `f` (e.g. UI preview).
 pub fn with_locked_nv12_ro<R>(
     pb: *mut c_void,
@@ -88,17 +116,20 @@ pub fn with_locked_nv12_ro<R>(
             &mut h,
         )
     };
-    if rc != 0 || y_ptr.is_null() || uv_ptr.is_null() {
+    if rc != 0 {
         bail!("failed to lock NV12 CVPixelBuffer read-only (code {rc})");
     }
+    let _lock = CvPixelBufferReadLock(pb);
+    if y_ptr.is_null() || uv_ptr.is_null() {
+        bail!("NV12 CVPixelBuffer plane pointer is null");
+    }
     let y_len = (y_stride as usize) * (h as usize);
-    let uv_len = (uv_stride as usize) * ((h / 2) as usize);
+    let uv_len = (uv_stride as usize) * (h.div_ceil(2) as usize);
     let res = unsafe {
         let y = std::slice::from_raw_parts(y_ptr, y_len);
         let uv = std::slice::from_raw_parts(uv_ptr, uv_len);
         f(y, y_stride, uv, uv_stride, w, h)
     };
-    unsafe { pfx_cv_unlock_ro(pb) };
     Ok(res)
 }
 
@@ -233,7 +264,7 @@ impl MetalCvInterop {
     }
 
     /// Allocate a pooled `IOSurface` NV12 `CVPixelBufferRef` (`+1` retain owned by caller).
-    pub fn alloc_output_nv12(&mut self, width: u32, height: u32) -> Result<*mut c_void> {
+    pub fn alloc_output_nv12(&mut self, width: u32, height: u32) -> Result<CvPixelBuffer> {
         let need_new = self.pool.is_none_or(|(pw, ph, _)| pw != width || ph != height);
         if need_new {
             if let Some((_, _, old)) = self.pool.take() {
@@ -250,7 +281,7 @@ impl MetalCvInterop {
         if pb.is_null() {
             bail!("CVPixelBufferPoolCreatePixelBuffer({width}x{height}) failed");
         }
-        Ok(pb)
+        Ok(CvPixelBuffer(pb))
     }
 
     pub fn flush(&self) {

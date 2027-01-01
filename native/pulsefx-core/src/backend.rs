@@ -81,7 +81,7 @@ impl FromStr for Backend {
 
 /// What the caller asks for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(try_from = "String", into = "String")]
 pub enum BackendChoice {
     /// The default for this platform, or the next one in the list if it cannot run.
     #[default]
@@ -93,6 +93,23 @@ pub enum BackendChoice {
 impl From<Backend> for BackendChoice {
     fn from(backend: Backend) -> Self {
         Self::Explicit(backend)
+    }
+}
+
+impl From<BackendChoice> for String {
+    fn from(choice: BackendChoice) -> Self {
+        match choice {
+            BackendChoice::Auto => "auto".to_string(),
+            BackendChoice::Explicit(backend) => backend.as_str().to_string(),
+        }
+    }
+}
+
+impl TryFrom<String> for BackendChoice {
+    type Error = anyhow::Error;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        value.parse()
     }
 }
 
@@ -133,6 +150,21 @@ mod tests {
         }
         assert_eq!("auto".parse::<BackendChoice>().unwrap(), BackendChoice::Auto);
         assert!("webgl".parse::<BackendChoice>().is_err());
+    }
+
+    #[test]
+    fn backend_choice_serde_uses_string_names() {
+        for (choice, name) in [
+            (BackendChoice::Auto, "auto"),
+            (BackendChoice::Explicit(Backend::Metal), "metal"),
+            (BackendChoice::Explicit(Backend::Wgpu), "wgpu"),
+            (BackendChoice::Explicit(Backend::Cpu), "cpu"),
+        ] {
+            let json = serde_json::to_string(&choice).unwrap();
+            assert_eq!(json, serde_json::to_string(name).unwrap());
+            assert_eq!(serde_json::from_str::<BackendChoice>(&json).unwrap(), choice);
+        }
+        assert!(serde_json::from_str::<BackendChoice>("\"webgl\"").is_err());
     }
 
     #[test]
