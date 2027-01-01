@@ -17,7 +17,7 @@ for b in video_backends() {
 }
 let default = default_video_backend()?;
 
-// At start, or live: the next frame reloads the model on the new backend.
+// At start, or live: the next frame starts loading the model on the new backend.
 let settings = VideoFxSettings { backend: Backend::Wgpu.into(), ..Default::default() };
 handle.set_backend(Backend::Wgpu);
 handle.set_backend(BackendChoice::Auto);
@@ -34,3 +34,14 @@ With `metal`, the input and the mask cross to the compositor through host memory
 To list and time the video backends of a machine: `cargo run --release -p pulsefx-video --example backends -- rvm`.
 
 The browser API has the same shape: see "Backends" in `web/sdk/pulsefx/LLM-api.md`.
+
+Validation on Apple M1 Pro (macOS, January 2027): the native integration suite
+runs Apple Vision, NV12 and CVPixelBuffer paths. An explicit Metal → wgpu → Metal
+switch test loads MediaPipe Landscape and processes frames on all three selections,
+asserting the reported backend and absence of fallback. This confirms execution;
+it is not a cross-platform or comparative performance claim.
+
+Model changes are loaded asynchronously by one worker per processor. While that
+worker runs, settings changes coalesce to the newest requested target. Results
+for obsolete targets are discarded. The timing example waits for actual processed
+frames before warmup and measurement, excluding loading passthrough frames.

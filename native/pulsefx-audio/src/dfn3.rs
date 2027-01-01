@@ -79,18 +79,6 @@ fn noisy_frame_idx(df_order: usize, lookahead: usize) -> usize {
     df_order.saturating_sub(lookahead).saturating_sub(1)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::noisy_frame_idx;
-
-    #[test]
-    fn noisy_frame_idx_saturates_when_lookahead_reaches_df_order() {
-        assert_eq!(noisy_frame_idx(4, 4), 0);
-        assert_eq!(noisy_frame_idx(3, 4), 0);
-        assert_eq!(noisy_frame_idx(5, 4), 0);
-        assert_eq!(noisy_frame_idx(6, 4), 1);
-    }
-}
 
 /// Vorbis power-complementary analysis window.
 pub fn vorbis_window(n: usize) -> Vec<f32> {
@@ -511,5 +499,18 @@ impl Dfn3Engine {
         output.copy_from_slice(&ola_out[..self.h]);
         self.out.copy_from_slice(output);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::noisy_frame_idx;
+
+    #[test]
+    fn noisy_frame_idx_saturates_when_lookahead_reaches_df_order() {
+        assert_eq!(noisy_frame_idx(4, 4), 0);
+        assert_eq!(noisy_frame_idx(3, 4), 0);
+        assert_eq!(noisy_frame_idx(5, 4), 0);
+        assert_eq!(noisy_frame_idx(6, 4), 1);
     }
 }

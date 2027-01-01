@@ -102,8 +102,8 @@ pub struct PulseFxVideoHandle {
 }
 
 impl PulseFxVideoHandle {
-    pub fn set_backend(&self, backend: BackendChoice) {
-        self.settings.lock().backend = backend;
+    pub fn set_backend(&self, backend: impl Into<BackendChoice>) {
+        self.settings.lock().backend = backend.into();
     }
     pub fn update(&self, settings: VideoFxSettings) {
         *self.settings.lock() = settings;
@@ -932,8 +932,15 @@ impl PulseFxVideo {
         let total_ms = t_total.elapsed().as_secs_f32() * 1000.0;
 
         let mut st = self.stats.lock();
-        st.inference_backend = self.segmenter.as_ref().map(|seg| seg.backend());
-        st.backend_fallback = self.backend_fallback.clone();
+        st.inference_backend = self
+            .segmenter
+            .as_ref()
+            .filter(|_| settings.engine == SegmentationEngine::TractWgpu)
+            .map(|seg| seg.backend());
+        st.backend_fallback = self
+            .backend_fallback
+            .clone()
+            .filter(|_| settings.engine == SegmentationEngine::TractWgpu);
         st.enabled = true;
         st.loading = tract_loading_label.is_some();
         st.loading_model_id = tract_loading_label.unwrap_or_default();
@@ -1197,8 +1204,15 @@ impl PulseFxVideo {
 
         let total_ms = t_total.elapsed().as_secs_f32() * 1000.0;
         let mut st = self.stats.lock();
-        st.inference_backend = self.segmenter.as_ref().map(|seg| seg.backend());
-        st.backend_fallback = self.backend_fallback.clone();
+        st.inference_backend = self
+            .segmenter
+            .as_ref()
+            .filter(|_| settings.engine == SegmentationEngine::TractWgpu)
+            .map(|seg| seg.backend());
+        st.backend_fallback = self
+            .backend_fallback
+            .clone()
+            .filter(|_| settings.engine == SegmentationEngine::TractWgpu);
         st.enabled = true;
         st.loading = tract_loading_label.is_some();
         st.loading_model_id = tract_loading_label.unwrap_or_default();

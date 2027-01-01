@@ -16,7 +16,10 @@ const H: u32 = 720;
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let model = args.next().unwrap_or_else(|| "mediapipe-landscape".into());
-    let frames: usize = args.next().map_or(Ok(200), |n| n.parse()).context("frames")?;
+    let frames: usize = args
+        .next()
+        .map_or(Ok(200), |n| n.parse())
+        .context("frames")?;
 
     for info in video_backends() {
         println!("{info:?}");
@@ -44,15 +47,26 @@ fn main() -> Result<()> {
         let mut fx =
             PulseFxVideo::new(repo.join("web/samples/playground/weights"), settings, false);
         let (mut infer, mut total) = (Vec::new(), Vec::new());
-        for frame in 0..frames + 10 {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+        let mut processed = 0usize;
+        while processed < frames.saturating_add(10) {
             let half = W / 2;
-            fx.process_i420(&y, W, &chroma, half, &chroma, half, W, H, &mut oy, &mut ou, &mut ov)?;
-            // The first frames load the model and compile pipelines.
-            if frame >= 10 {
+            if !fx.process_i420(
+                &y, W, &chroma, half, &chroma, half, W, H, &mut oy, &mut ou, &mut ov,
+            )? {
+                anyhow::ensure!(
+                    std::time::Instant::now() < deadline,
+                    "model loading timed out"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                continue;
+            }
+            if processed >= 10 && frames > 0 {
                 let stats = fx.stats();
                 infer.push(stats.infer_ms);
                 total.push(stats.total_ms);
             }
+            processed += 1;
         }
         if infer.is_empty() {
             println!("{model} on {}: no measured frames", fx.stats().backend);

@@ -80,7 +80,12 @@ fn rvm_state_shapes(width: u32, height: u32, ratio: f32) -> [[usize; 4]; 4] {
     let down_h = ((height as f32 * ratio) as usize).max(1);
     let down_w = ((width as f32 * ratio) as usize).max(1);
     [(16usize, 2usize), (20, 4), (40, 8), (64, 16)].map(|(channels, stride)| {
-        [1, channels, down_h.div_ceil(stride), down_w.div_ceil(stride)]
+        [
+            1,
+            channels,
+            down_h.div_ceil(stride),
+            down_w.div_ceil(stride),
+        ]
     })
 }
 
@@ -143,7 +148,14 @@ impl VideoSegmenter {
         frame_width: u32,
         frame_height: u32,
     ) -> Result<Self> {
-        Self::load_with_ratio(backend, model_def, nnef_bytes, frame_width, frame_height, None)
+        Self::load_with_ratio(
+            backend,
+            model_def,
+            nnef_bytes,
+            frame_width,
+            frame_height,
+            None,
+        )
     }
 
     /// Load a video segmentation/matting NNEF archive onto `backend`, optionally
@@ -215,7 +227,9 @@ impl VideoSegmenter {
                     .with_pulse()
                     .model_for_read(&mut Cursor::new(nnef_bytes))
                     .context("loading fixed segmenter NNEF archive")?;
-                loaded.declutter().context("decluttering fixed segmenter graph")?;
+                loaded
+                    .declutter()
+                    .context("decluttering fixed segmenter graph")?;
                 let in_f16 = loaded.input_fact(0)?.datum_type == DatumType::F16;
                 (loaded, w, h, 0usize, None, false, in_f16)
             };
@@ -238,12 +252,17 @@ impl VideoSegmenter {
                 anyhow::ensure!(
                     missing.is_empty(),
                     "tract-metal has no kernel for: {}",
-                    missing.iter().map(|u| u.op.as_str()).collect::<Vec<_>>().join(", ")
+                    missing
+                        .iter()
+                        .map(|u| u.op.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 );
             }
         }
-        let mut state =
-            runnable.spawn().with_context(|| format!("spawning tract {backend} state"))?;
+        let mut state = runnable
+            .spawn()
+            .with_context(|| format!("spawning tract {backend} state"))?;
 
         let recurrent = if let Some(ratio) = rvm_ratio {
             let shapes = rvm_state_shapes(model_w, model_h, ratio);
@@ -273,10 +292,16 @@ impl VideoSegmenter {
         let mask_view = mask_texture.create_view(&wgpu::TextureViewDescriptor::default());
 
         // Compile the pipelines during load instead of on frame 1.
-        let input_dt = if input_f16 { DatumType::F16 } else { DatumType::F32 };
+        let input_dt = if input_f16 {
+            DatumType::F16
+        } else {
+            DatumType::F32
+        };
         let input_shape = [1, 3, model_h as usize, model_w as usize];
         let dummy_src = if on_wgpu {
-            DeviceTensor::uninitialized_dt(input_dt, &input_shape)?.into_tensor().into_tvalue()
+            DeviceTensor::uninitialized_dt(input_dt, &input_shape)?
+                .into_tensor()
+                .into_tvalue()
         } else {
             Tensor::zero_dt(input_dt, &input_shape)?.into_tvalue()
         };
@@ -305,7 +330,9 @@ impl VideoSegmenter {
             .context("precompiling tract-wgpu shaders")?;
         } else {
             // The recurrent states are inputs, so this leaves nothing behind for frame 1.
-            state.run(dummy_inputs).with_context(|| format!("warming up tract {backend}"))?;
+            state
+                .run(dummy_inputs)
+                .with_context(|| format!("warming up tract {backend}"))?;
         }
         drop(active);
 
@@ -406,14 +433,19 @@ impl VideoSegmenter {
             self.model_w,
             self.model_h
         );
-        let norm = Normalization { mean: self.model_def.mean, std: self.model_def.std };
+        let norm = Normalization {
+            mean: self.model_def.mean,
+            std: self.model_def.std,
+        };
         if !self.shares_compositor_device() {
             let src = {
                 let _wgpu = enter(Backend::Wgpu)?;
                 tensor_from_texture(texture, view, width, height, norm)?.to_host()?
             };
             let src = if self.input_f16 {
-                src.cast_to::<tract_data::half::f16>()?.into_owned().into_tvalue()
+                src.cast_to::<tract_data::half::f16>()?
+                    .into_owned()
+                    .into_tvalue()
             } else {
                 src.into_tvalue()
             };
@@ -457,7 +489,10 @@ impl VideoSegmenter {
             && !self.input_f16
         {
             let _active = enter(Backend::Wgpu)?;
-            let norm = Normalization { mean: self.model_def.mean, std: self.model_def.std };
+            let norm = Normalization {
+                mean: self.model_def.mean,
+                std: self.model_def.std,
+            };
             tensor_from_rgba8_normalized(width, height, rgba, norm)?
                 .into_tensor()
                 .into_tvalue()
@@ -470,7 +505,10 @@ impl VideoSegmenter {
     fn run_with_src_tensor(&mut self, mut src_tensor: TValue) -> Result<()> {
         // Ensure recurrent models match input order [src, r1i, r2i, r3i, r4i].
         let mut inputs: TVec<TValue> = TVec::new();
-        inputs.push(std::mem::replace(&mut src_tensor, Tensor::default().into_tvalue()));
+        inputs.push(std::mem::replace(
+            &mut src_tensor,
+            Tensor::default().into_tvalue(),
+        ));
         inputs.extend(self.recurrent.iter().cloned());
 
         let active = enter(self.backend)?;
@@ -535,7 +573,9 @@ impl VideoSegmenter {
 
         let t = Tensor::from_shape(&[1, 3, mh, mw], &self.nchw_buf)?;
         if self.input_f16 {
-            Ok(t.cast_to::<tract_data::half::f16>()?.into_owned().into_tvalue())
+            Ok(t.cast_to::<tract_data::half::f16>()?
+                .into_owned()
+                .into_tvalue())
         } else {
             Ok(t.into_tvalue())
         }
@@ -581,11 +621,18 @@ mod tests {
         let still = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../web/sdk/public/fixtures/still.jpg");
         let still = image::open(still).unwrap().to_rgba8();
-        for (id, w, h) in [("mediapipe-landscape", 256u32, 144u32), ("rvm-fp32", 320, 180)] {
+        for (id, w, h) in [
+            ("mediapipe-landscape", 256u32, 144u32),
+            ("rvm-fp32", 320, 180),
+        ] {
             let def = pulsefx_core::find_video_model(id).unwrap();
             let bytes = std::fs::read(def.weight_path(&weights)).unwrap();
             let rgba = image::imageops::resize(&still, w, h, image::imageops::FilterType::Triangle);
-            let size = wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 };
+            let size = wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            };
             let frame = ctx.device().create_texture(&wgpu::TextureDescriptor {
                 label: None,
                 size,
@@ -624,13 +671,23 @@ mod tests {
                 .unwrap()
                 .to_host()
                 .unwrap();
-                mask.try_as_plain_ram().unwrap().as_slice::<f32>().unwrap().to_vec()
+                mask.try_as_plain_ram()
+                    .unwrap()
+                    .as_slice::<f32>()
+                    .unwrap()
+                    .to_vec()
             });
-            let worst =
-                masks[0].iter().zip(&masks[1]).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+            let worst = masks[0]
+                .iter()
+                .zip(&masks[1])
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0, f32::max);
             let spread = masks[0].iter().fold(0.0f32, |m, v| m.max(*v));
             println!("{id}: worst difference {worst:.4}, mask peak {spread:.3}");
-            assert!(spread > 0.9, "{id}: no person found, so the comparison says nothing");
+            assert!(
+                spread > 0.9,
+                "{id}: no person found, so the comparison says nothing"
+            );
             assert!(worst < 0.02, "{id}: host path is {worst} away from wgpu");
         }
     }
