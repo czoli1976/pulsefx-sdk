@@ -7,6 +7,7 @@
 pub mod apple_metal;
 pub mod apple_vision;
 pub mod compositor;
+mod frame;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -26,9 +27,16 @@ pub use pulsefx_tract::{auto_rvm_ratio, format_r, rvm_scale};
 pub enum BackgroundMode {
     #[default]
     None,
-    Blur { strength: f32 },
+    Blur {
+        strength: f32,
+    },
     Color([f32; 3]),
-    Image { rgba: Arc<Vec<u8>>, width: u32, height: u32, version: u64 },
+    Image {
+        rgba: Arc<Vec<u8>>,
+        width: u32,
+        height: u32,
+        version: u64,
+    },
     MaskDebug,
 }
 
@@ -131,7 +139,11 @@ impl TractTarget {
         let def = find_video_model(model_id)?;
         let (rvm_dims, resolved_ratio, label) = if def.is_rvm() {
             let r = pulsefx_tract::rvm_scale(width, height, rvm_ratio)?;
-            (Some((width, height)), Some(r), format!("{model_id} (R={})", format_r(r)))
+            (
+                Some((width, height)),
+                Some(r),
+                format!("{model_id} (R={})", format_r(r)),
+            )
         } else {
             (None, None, model_id.to_string())
         };
@@ -191,6 +203,20 @@ enum TractReadiness {
     FailedPassthrough,
 }
 
+#[derive(Clone, Copy)]
+enum Chroma<'a> {
+    I420 {
+        u: &'a [u8],
+        u_stride: u32,
+        v: &'a [u8],
+        v_stride: u32,
+    },
+    Nv12 {
+        uv: &'a [u8],
+        uv_stride: u32,
+    },
+}
+
 pub struct PulseFxVideo {
     weights_dir: PathBuf,
     verify_sha256: bool,
@@ -210,7 +236,11 @@ pub struct PulseFxVideo {
 }
 
 impl PulseFxVideo {
-    pub fn new(weights_dir: impl Into<PathBuf>, initial: VideoFxSettings, verify_sha256: bool) -> Self {
+    pub fn new(
+        weights_dir: impl Into<PathBuf>,
+        initial: VideoFxSettings,
+        verify_sha256: bool,
+    ) -> Self {
         let stats = VideoFxStats {
             enabled: false,
             model_id: initial.model_id.clone(),
@@ -246,14 +276,17 @@ impl PulseFxVideo {
     fn ensure_compositor(&mut self) -> Result<()> {
         if self.compositor.is_none() {
             let ctx = tract_wgpu::try_wgpu_context().context("initializing tract-wgpu context")?;
-            self.compositor = Some(GpuCompositor::new(ctx.device().clone(), ctx.queue().clone()));
+            self.compositor = Some(GpuCompositor::new(
+                ctx.device().clone(),
+                ctx.queue().clone(),
+            ));
         }
         Ok(())
     }
 
     fn cancel_pending_load(&mut self) {
         if self.pending_load.is_some() {
-            self.pending_load = None;
+            // Keep the receiver until the worker finishes; only one loader may run.
             self.load_generation = self.load_generation.wrapping_add(1);
         }
     }
@@ -261,7 +294,10 @@ impl PulseFxVideo {
     fn install_loaded_tract(&mut self, loaded: LoadedTract) {
         if self.compositor.is_none() {
             let ctx = loaded.segmenter.context();
-            self.compositor = Some(GpuCompositor::new(ctx.device().clone(), ctx.queue().clone()));
+            self.compositor = Some(GpuCompositor::new(
+                ctx.device().clone(),
+                ctx.queue().clone(),
+            ));
         }
         self.loaded_target = Some(loaded.target);
         self.segmenter = Some(loaded.segmenter);
@@ -289,12 +325,19 @@ impl PulseFxVideo {
             .spawn(move || {
                 let res = (|| -> Result<LoadedTract> {
                     let path = def.weight_path(&weights_dir);
-                    let expected = if verify_sha256 { Some(def.sha256.as_str()) } else { None };
+                    let expected = if verify_sha256 {
+                        Some(def.sha256.as_str())
+                    } else {
+                        None
+                    };
                     let bytes = load_verified_bytes(&path, expected)
                         .with_context(|| format!("loading video model {}", def.id))?;
                     let segmenter =
                         VideoSegmenter::load_with_ratio(def, &bytes, width, height, rvm_ratio)?;
-                    Ok(LoadedTract { target: target_for_thread, segmenter })
+                    Ok(LoadedTract {
+                        target: target_for_thread,
+                        segmenter,
+                    })
                 })()
                 .map_err(|e| format!("{e:#}"));
                 let _ = tx_thread.send(res);
@@ -302,11 +345,19 @@ impl PulseFxVideo {
 
         match spawned {
             Ok(_) => {
-                self.pending_load = Some(PendingLoad { generation, target, rx });
+                self.pending_load = Some(PendingLoad {
+                    generation,
+                    target,
+                    rx,
+                });
             }
             Err(e) => {
                 let _ = tx.send(Err(format!("spawning video model loader thread: {e}")));
-                self.pending_load = Some(PendingLoad { generation, target, rx });
+                self.pending_load = Some(PendingLoad {
+                    generation,
+                    target,
+                    rx,
+                });
             }
         }
     }
@@ -332,7 +383,7 @@ impl PulseFxVideo {
                 Ok(Ok(loaded)) => {
                     let pending_gen = pending.generation;
                     self.pending_load = None;
-                    if pending_gen == self.load_generation {
+                    if pending_gen == self.load_generation && loaded.target.matches(&target) {
                         self.install_loaded_tract(loaded);
                     }
                 }
@@ -340,7 +391,7 @@ impl PulseFxVideo {
                     let pending_gen = pending.generation;
                     let failed = pending.target.clone();
                     self.pending_load = None;
-                    if pending_gen == self.load_generation {
+                    if pending_gen == self.load_generation && failed.matches(&target) {
                         self.failed_target = Some(failed);
                         anyhow::bail!("{err_msg}");
                     }
@@ -350,7 +401,7 @@ impl PulseFxVideo {
                     let pending_gen = pending.generation;
                     let failed = pending.target.clone();
                     self.pending_load = None;
-                    if pending_gen == self.load_generation {
+                    if pending_gen == self.load_generation && failed.matches(&target) {
                         self.failed_target = Some(failed);
                         anyhow::bail!("video model loader thread terminated unexpectedly");
                     }
@@ -360,21 +411,32 @@ impl PulseFxVideo {
 
         // 2. If the currently loaded segmenter already matches the target, we're ready.
         if self.segmenter.is_some()
-            && self.loaded_target.as_ref().is_some_and(|t| t.matches(&target))
+            && self
+                .loaded_target
+                .as_ref()
+                .is_some_and(|t| t.matches(&target))
         {
             self.cancel_pending_load();
-            return Ok(TractReadiness::Ready { loading_label: None });
+            return Ok(TractReadiness::Ready {
+                loading_label: None,
+            });
         }
 
         // 3. Avoid spin-retrying the exact same failed target every frame.
-        if self.failed_target.as_ref().is_some_and(|t| t.matches(&target)) {
+        if self
+            .failed_target
+            .as_ref()
+            .is_some_and(|t| t.matches(&target))
+        {
             if self.segmenter.is_some()
                 && self
                     .loaded_target
                     .as_ref()
                     .is_some_and(|t| t.compatible_with_frame(width, height))
             {
-                return Ok(TractReadiness::Ready { loading_label: None });
+                return Ok(TractReadiness::Ready {
+                    loading_label: None,
+                });
             }
             return Ok(TractReadiness::FailedPassthrough);
         }
@@ -384,7 +446,7 @@ impl PulseFxVideo {
             .pending_load
             .as_ref()
             .is_some_and(|p| p.target.matches(&target));
-        if !already_loading {
+        if !already_loading && self.pending_load.is_none() {
             self.spawn_tract_load(def, target.clone(), width, height, rvm_ratio);
         }
 
@@ -396,9 +458,13 @@ impl PulseFxVideo {
                 .as_ref()
                 .is_some_and(|t| t.compatible_with_frame(width, height))
         {
-            Ok(TractReadiness::Ready { loading_label: Some(target.label) })
+            Ok(TractReadiness::Ready {
+                loading_label: Some(target.label),
+            })
         } else {
-            Ok(TractReadiness::Loading { label: target.label })
+            Ok(TractReadiness::Loading {
+                label: target.label,
+            })
         }
     }
 
@@ -432,12 +498,8 @@ impl PulseFxVideo {
             SegmentationEngine::TractWgpu => {
                 // Allow retrying if a prior failure occurred and caller explicitly waits.
                 self.failed_target = None;
-                let _ = self.poll_tract_ready(
-                    &settings.model_id,
-                    width,
-                    height,
-                    settings.rvm_ratio,
-                )?;
+                let _ =
+                    self.poll_tract_ready(&settings.model_id, width, height, settings.rvm_ratio)?;
                 if let Some(pending) = self.pending_load.take() {
                     let res = pending
                         .rx
@@ -472,7 +534,10 @@ impl PulseFxVideo {
                     }
                     Ok(())
                 }
-                #[cfg(not(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision")))]
+                #[cfg(not(all(
+                    any(target_os = "ios", target_os = "macos"),
+                    feature = "apple-vision"
+                )))]
                 {
                     let _ = quality;
                     anyhow::bail!(
@@ -500,168 +565,24 @@ impl PulseFxVideo {
         out_u: &mut [u8],
         out_v: &mut [u8],
     ) -> Result<bool> {
-        let settings = self.settings.lock().clone();
-        if !settings.enabled || matches!(settings.background, BackgroundMode::None) {
-            self.cancel_pending_load();
-            self.record_bypass_stats(None);
-            return Ok(false);
-        }
-
-        let tract_loading_label = match settings.engine {
-            SegmentationEngine::TractWgpu => {
-                match self.poll_tract_ready(&settings.model_id, width, height, settings.rvm_ratio)? {
-                    TractReadiness::Ready { loading_label } => loading_label,
-                    TractReadiness::Loading { label } => {
-                        self.record_bypass_stats(Some(&label));
-                        return Ok(false);
-                    }
-                    TractReadiness::FailedPassthrough => {
-                        self.record_bypass_stats(None);
-                        return Ok(false);
-                    }
-                }
-            }
-            SegmentationEngine::AppleVision { .. } => {
-                self.cancel_pending_load();
-                None
-            }
-        };
-
-        let (mode, colour, blur_strength) = match &settings.background {
-            BackgroundMode::None => (4u32, [0.0; 3], 24.0),
-            BackgroundMode::Color(c) => (0u32, *c, 24.0),
-            BackgroundMode::Blur { strength } => (1u32, [0.0; 3], *strength),
-            BackgroundMode::MaskDebug => (2u32, [0.0; 3], 24.0),
-            BackgroundMode::Image { .. } => (3u32, [0.0; 3], 24.0),
-        };
-        let plan = blur_plan(blur_strength);
-
-        let t_total = Instant::now();
-        let (mask_dims, model_label, backend, infer_ms, cam_ready) = match settings.engine {
-            SegmentationEngine::TractWgpu => {
-                let (mw, mh) = self.segmenter.as_ref().unwrap().model_dims();
-                let (in_tex, in_view) = self.compositor.as_mut().unwrap().upload_i420_to_rgba(
-                    y,
-                    y_stride,
-                    u,
-                    u_stride,
-                    v,
-                    v_stride,
-                    width,
-                    height,
-                    plan.scale,
-                    Some((mw, mh)),
-                );
-
-                let t_infer = Instant::now();
-                let seg = self.segmenter.as_mut().unwrap();
-                seg.infer_texture_to_mask(in_tex, in_view, mw, mh)?;
-                let infer_ms = t_infer.elapsed().as_secs_f32() * 1000.0;
-                let model_label = self.loaded_target.as_ref().unwrap().label.clone();
-                ((mw, mh), model_label, seg.backend_name().to_string(), infer_ms, true)
-            }
-            SegmentationEngine::AppleVision { quality } => {
-                #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
-                {
-                    self.ensure_compositor()?;
-                    let need_vision = self
-                        .vision
-                        .as_ref()
-                        .is_none_or(|v| v.quality() != quality);
-                    if need_vision {
-                        let ctx = tract_wgpu::try_wgpu_context()
-                            .context("initializing tract-wgpu context")?;
-                        self.vision = Some(apple_vision::AppleVisionSegmenter::new(
-                            quality,
-                            ctx.device().clone(),
-                            ctx.queue().clone(),
-                        )?);
-                    }
-                    let t_infer = Instant::now();
-                    let vision = self.vision.as_mut().unwrap();
-                    let (mw, mh) = vision.infer_i420_to_mask(
-                        y,
-                        y_stride,
-                        u,
-                        u_stride,
-                        v,
-                        v_stride,
-                        width,
-                        height,
-                        settings.orientation,
-                    )?;
-                    let infer_ms = t_infer.elapsed().as_secs_f32() * 1000.0;
-                    ((mw, mh), quality.model_id().to_string(), vision.backend_name().to_string(), infer_ms, false)
-                }
-                #[cfg(not(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision")))]
-                {
-                    let _ = quality;
-                    anyhow::bail!(
-                        "Apple Vision segmentation requires iOS/macOS built with feature `apple-vision`"
-                    );
-                }
-            }
-        };
-
-        let comp = self.compositor.as_mut().unwrap();
-        if let BackgroundMode::Image { rgba, width: iw, height: ih, version } = &settings.background
-            && self.uploaded_img_version != Some(*version)
-        {
-            comp.set_background_image(rgba, *iw, *ih);
-            self.uploaded_img_version = Some(*version);
-        }
-
-        if !cam_ready {
-            comp.upload_i420(y, y_stride, u, u_stride, v, v_stride, width, height, plan.scale);
-        }
-        let mask_view = match settings.engine {
-            SegmentationEngine::TractWgpu => self.segmenter.as_ref().unwrap().mask_view(),
-            SegmentationEngine::AppleVision { .. } => {
-                #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
-                {
-                    self.vision.as_ref().unwrap().mask_view()
-                }
-                #[cfg(not(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision")))]
-                {
-                    unreachable!()
-                }
-            }
-        };
-        let (composite_ms, readback_ms) = comp.composite_and_readback_i420(
+        self.process_planes(
+            y,
+            y_stride,
+            Chroma::I420 {
+                u,
+                u_stride,
+                v,
+                v_stride,
+            },
             width,
             height,
-            mask_view,
-            mask_dims,
-            mode,
-            colour,
-            blur_strength,
-            settings.refine,
-            settings.harmonize,
-            cam_ready,
             out_y,
             out_u,
-            out_v,
-        )?;
-        let total_ms = t_total.elapsed().as_secs_f32() * 1000.0;
-
-        let mut st = self.stats.lock();
-        st.enabled = true;
-        st.loading = tract_loading_label.is_some();
-        st.loading_model_id = tract_loading_label.unwrap_or_default();
-        st.model_id = model_label;
-        st.backend = backend;
-        st.width = width;
-        st.height = height;
-        st.infer_ms = infer_ms;
-        st.composite_ms = composite_ms;
-        st.readback_ms = readback_ms;
-        st.total_ms = total_ms;
-        st.frames_processed += 1;
-        Ok(true)
+            Some(out_v),
+        )
     }
 
-    /// Process an NV12 frame natively (writes tightly packed output Y and interleaved UV planes)
-    /// with zero NV12↔I420 conversion. Returns `Ok(true)` if effects ran, or `Ok(false)` on bypass.
+    /// Process NV12 without converting its interleaved chroma to I420.
     #[allow(clippy::too_many_arguments)]
     pub fn process_nv12(
         &mut self,
@@ -674,6 +595,30 @@ impl PulseFxVideo {
         out_y: &mut [u8],
         out_uv: &mut [u8],
     ) -> Result<bool> {
+        self.process_planes(
+            y,
+            y_stride,
+            Chroma::Nv12 { uv, uv_stride },
+            width,
+            height,
+            out_y,
+            out_uv,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn process_planes(
+        &mut self,
+        y: &[u8],
+        y_stride: u32,
+        chroma: Chroma<'_>,
+        width: u32,
+        height: u32,
+        out_y: &mut [u8],
+        out_c0: &mut [u8],
+        out_c1: Option<&mut [u8]>,
+    ) -> Result<bool> {
         let settings = self.settings.lock().clone();
         if !settings.enabled || matches!(settings.background, BackgroundMode::None) {
             self.cancel_pending_load();
@@ -683,7 +628,12 @@ impl PulseFxVideo {
 
         let tract_loading_label = match settings.engine {
             SegmentationEngine::TractWgpu => {
-                match self.poll_tract_ready(&settings.model_id, width, height, settings.rvm_ratio)? {
+                match self.poll_tract_ready(
+                    &settings.model_id,
+                    width,
+                    height,
+                    settings.rvm_ratio,
+                )? {
                     TractReadiness::Ready { loading_label } => loading_label,
                     TractReadiness::Loading { label } => {
                         self.record_bypass_stats(Some(&label));
@@ -714,32 +664,55 @@ impl PulseFxVideo {
         let (mask_dims, model_label, backend, infer_ms, cam_ready) = match settings.engine {
             SegmentationEngine::TractWgpu => {
                 let (mw, mh) = self.segmenter.as_ref().unwrap().model_dims();
-                let (in_tex, in_view) = self.compositor.as_mut().unwrap().upload_nv12_to_rgba(
-                    y,
-                    y_stride,
-                    uv,
-                    uv_stride,
-                    width,
-                    height,
-                    plan.scale,
-                    Some((mw, mh)),
-                );
+                let comp = self.compositor.as_mut().unwrap();
+                let (in_tex, in_view) = match chroma {
+                    Chroma::I420 {
+                        u,
+                        u_stride,
+                        v,
+                        v_stride,
+                    } => comp.upload_i420_to_rgba(
+                        y,
+                        y_stride,
+                        u,
+                        u_stride,
+                        v,
+                        v_stride,
+                        width,
+                        height,
+                        plan.scale,
+                        Some((mw, mh)),
+                    )?,
+                    Chroma::Nv12 { uv, uv_stride } => comp.upload_nv12_to_rgba(
+                        y,
+                        y_stride,
+                        uv,
+                        uv_stride,
+                        width,
+                        height,
+                        plan.scale,
+                        Some((mw, mh)),
+                    )?,
+                };
 
                 let t_infer = Instant::now();
                 let seg = self.segmenter.as_mut().unwrap();
                 seg.infer_texture_to_mask(in_tex, in_view, mw, mh)?;
                 let infer_ms = t_infer.elapsed().as_secs_f32() * 1000.0;
                 let model_label = self.loaded_target.as_ref().unwrap().label.clone();
-                ((mw, mh), model_label, seg.backend_name().to_string(), infer_ms, true)
+                (
+                    (mw, mh),
+                    model_label,
+                    seg.backend_name().to_string(),
+                    infer_ms,
+                    true,
+                )
             }
             SegmentationEngine::AppleVision { quality } => {
                 #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
                 {
                     self.ensure_compositor()?;
-                    let need_vision = self
-                        .vision
-                        .as_ref()
-                        .is_none_or(|v| v.quality() != quality);
+                    let need_vision = self.vision.as_ref().is_none_or(|v| v.quality() != quality);
                     if need_vision {
                         let ctx = tract_wgpu::try_wgpu_context()
                             .context("initializing tract-wgpu context")?;
@@ -751,19 +724,46 @@ impl PulseFxVideo {
                     }
                     let t_infer = Instant::now();
                     let vision = self.vision.as_mut().unwrap();
-                    let (mw, mh) = vision.infer_nv12_to_mask(
-                        y,
-                        y_stride,
-                        uv,
-                        uv_stride,
-                        width,
-                        height,
-                        settings.orientation,
-                    )?;
+                    let (mw, mh) = match chroma {
+                        Chroma::I420 {
+                            u,
+                            u_stride,
+                            v,
+                            v_stride,
+                        } => vision.infer_i420_to_mask(
+                            y,
+                            y_stride,
+                            u,
+                            u_stride,
+                            v,
+                            v_stride,
+                            width,
+                            height,
+                            settings.orientation,
+                        )?,
+                        Chroma::Nv12 { uv, uv_stride } => vision.infer_nv12_to_mask(
+                            y,
+                            y_stride,
+                            uv,
+                            uv_stride,
+                            width,
+                            height,
+                            settings.orientation,
+                        )?,
+                    };
                     let infer_ms = t_infer.elapsed().as_secs_f32() * 1000.0;
-                    ((mw, mh), quality.model_id().to_string(), vision.backend_name().to_string(), infer_ms, false)
+                    (
+                        (mw, mh),
+                        quality.model_id().to_string(),
+                        vision.backend_name().to_string(),
+                        infer_ms,
+                        false,
+                    )
                 }
-                #[cfg(not(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision")))]
+                #[cfg(not(all(
+                    any(target_os = "ios", target_os = "macos"),
+                    feature = "apple-vision"
+                )))]
                 {
                     let _ = quality;
                     anyhow::bail!(
@@ -774,15 +774,32 @@ impl PulseFxVideo {
         };
 
         let comp = self.compositor.as_mut().unwrap();
-        if let BackgroundMode::Image { rgba, width: iw, height: ih, version } = &settings.background
+        if let BackgroundMode::Image {
+            rgba,
+            width: iw,
+            height: ih,
+            version,
+        } = &settings.background
             && self.uploaded_img_version != Some(*version)
         {
-            comp.set_background_image(rgba, *iw, *ih);
+            comp.set_background_image(rgba, *iw, *ih)?;
             self.uploaded_img_version = Some(*version);
         }
 
         if !cam_ready {
-            comp.upload_nv12(y, y_stride, uv, uv_stride, width, height, plan.scale);
+            match chroma {
+                Chroma::I420 {
+                    u,
+                    u_stride,
+                    v,
+                    v_stride,
+                } => comp.upload_i420(
+                    y, y_stride, u, u_stride, v, v_stride, width, height, plan.scale,
+                )?,
+                Chroma::Nv12 { uv, uv_stride } => {
+                    comp.upload_nv12(y, y_stride, uv, uv_stride, width, height, plan.scale)?
+                }
+            }
         }
         let mask_view = match settings.engine {
             SegmentationEngine::TractWgpu => self.segmenter.as_ref().unwrap().mask_view(),
@@ -791,26 +808,46 @@ impl PulseFxVideo {
                 {
                     self.vision.as_ref().unwrap().mask_view()
                 }
-                #[cfg(not(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision")))]
+                #[cfg(not(all(
+                    any(target_os = "ios", target_os = "macos"),
+                    feature = "apple-vision"
+                )))]
                 {
                     unreachable!()
                 }
             }
         };
-        let (composite_ms, readback_ms) = comp.composite_and_readback_nv12(
-            width,
-            height,
-            mask_view,
-            mask_dims,
-            mode,
-            colour,
-            blur_strength,
-            settings.refine,
-            settings.harmonize,
-            cam_ready,
-            out_y,
-            out_uv,
-        )?;
+        let (composite_ms, readback_ms) = match chroma {
+            Chroma::I420 { .. } => comp.composite_and_readback_i420(
+                width,
+                height,
+                mask_view,
+                mask_dims,
+                mode,
+                colour,
+                blur_strength,
+                settings.refine,
+                settings.harmonize,
+                cam_ready,
+                out_y,
+                out_c0,
+                out_c1.expect("I420 V output"),
+            )?,
+            Chroma::Nv12 { .. } => comp.composite_and_readback_nv12(
+                width,
+                height,
+                mask_view,
+                mask_dims,
+                mode,
+                colour,
+                blur_strength,
+                settings.refine,
+                settings.harmonize,
+                cam_ready,
+                out_y,
+                out_c0,
+            )?,
+        };
         let total_ms = t_total.elapsed().as_secs_f32() * 1000.0;
 
         let mut st = self.stats.lock();
@@ -835,7 +872,9 @@ impl PulseFxVideo {
     /// directly on the GPU/ANE, and renders the composited output directly into a pooled
     /// NV12 `CVPixelBufferRef` (`+1` retain owned by caller). Returns `Ok(None)` on bypass.
     #[cfg(any(target_os = "macos", target_os = "ios"))]
-    pub fn process_cv_pixel_buffer(
+    /// # Safety
+    /// `in_pb` must be a live CVPixelBuffer retained for the duration of this call.
+    pub unsafe fn process_cv_pixel_buffer(
         &mut self,
         in_pb: *mut std::ffi::c_void,
     ) -> Result<Option<*mut std::ffi::c_void>> {
@@ -846,7 +885,7 @@ impl PulseFxVideo {
             return Ok(None);
         }
 
-        let (width, height, is_nv12) = apple_metal::cv_pixel_buffer_info(in_pb)?;
+        let (width, height, is_nv12) = unsafe { apple_metal::cv_pixel_buffer_info(in_pb) }?;
         if !is_nv12 {
             anyhow::bail!("CVPixelBuffer is not NV12 (420v/420f)");
         }
@@ -855,7 +894,12 @@ impl PulseFxVideo {
         // so passthrough frames return immediately with zero GPU overhead.
         let tract_loading_label = match settings.engine {
             SegmentationEngine::TractWgpu => {
-                match self.poll_tract_ready(&settings.model_id, width, height, settings.rvm_ratio)? {
+                match self.poll_tract_ready(
+                    &settings.model_id,
+                    width,
+                    height,
+                    settings.rvm_ratio,
+                )? {
                     TractReadiness::Ready { loading_label } => loading_label,
                     TractReadiness::Loading { label } => {
                         self.record_bypass_stats(Some(&label));
@@ -920,7 +964,7 @@ impl PulseFxVideo {
         impl Drop for CvPixelBufferGuard {
             fn drop(&mut self) {
                 if let Some(pb) = self.0.take() {
-                    apple_metal::cv_release(pb);
+                    unsafe { apple_metal::cv_release(pb) };
                 }
             }
         }
@@ -956,28 +1000,35 @@ impl PulseFxVideo {
         let (mask_dims, model_label, backend, infer_ms, cam_ready) = match settings.engine {
             SegmentationEngine::TractWgpu => {
                 let (mw, mh) = self.segmenter.as_ref().unwrap().model_dims();
-                let (in_tex, in_view) = self.compositor.as_mut().unwrap().prepare_nv12_views_to_rgba(
-                    &in_y_view,
-                    &in_uv_view,
-                    width,
-                    height,
-                    plan.scale,
-                    Some((mw, mh)),
-                );
+                let (in_tex, in_view) = self
+                    .compositor
+                    .as_mut()
+                    .unwrap()
+                    .prepare_nv12_views_to_rgba(
+                        &in_y_view,
+                        &in_uv_view,
+                        width,
+                        height,
+                        plan.scale,
+                        Some((mw, mh)),
+                    );
                 let t_infer = Instant::now();
                 let seg = self.segmenter.as_mut().unwrap();
                 seg.infer_texture_to_mask(in_tex, in_view, mw, mh)?;
                 let infer_ms = t_infer.elapsed().as_secs_f32() * 1000.0;
                 let model_label = self.loaded_target.as_ref().unwrap().label.clone();
-                ((mw, mh), model_label, format!("{}-zc", seg.backend_name()), infer_ms, true)
+                (
+                    (mw, mh),
+                    model_label,
+                    format!("{}-zc", seg.backend_name()),
+                    infer_ms,
+                    true,
+                )
             }
             SegmentationEngine::AppleVision { quality } => {
                 #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
                 {
-                    let need_vision = self
-                        .vision
-                        .as_ref()
-                        .is_none_or(|v| v.quality() != quality);
+                    let need_vision = self.vision.as_ref().is_none_or(|v| v.quality() != quality);
                     if need_vision {
                         let ctx = tract_wgpu::try_wgpu_context()
                             .context("initializing tract-wgpu context")?;
@@ -1006,9 +1057,18 @@ impl PulseFxVideo {
                     )?;
                     vision_mask_holder = Some(wrapped);
                     let infer_ms = t_infer.elapsed().as_secs_f32() * 1000.0;
-                    ((mw, mh), quality.model_id().to_string(), format!("{}-zc", vision.backend_name()), infer_ms, false)
+                    (
+                        (mw, mh),
+                        quality.model_id().to_string(),
+                        format!("{}-zc", vision.backend_name()),
+                        infer_ms,
+                        false,
+                    )
                 }
-                #[cfg(not(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision")))]
+                #[cfg(not(all(
+                    any(target_os = "ios", target_os = "macos"),
+                    feature = "apple-vision"
+                )))]
                 {
                     let _ = quality;
                     anyhow::bail!(
@@ -1019,10 +1079,15 @@ impl PulseFxVideo {
         };
 
         let comp = self.compositor.as_mut().unwrap();
-        if let BackgroundMode::Image { rgba, width: iw, height: ih, version } = &settings.background
+        if let BackgroundMode::Image {
+            rgba,
+            width: iw,
+            height: ih,
+            version,
+        } = &settings.background
             && self.uploaded_img_version != Some(*version)
         {
-            comp.set_background_image(rgba, *iw, *ih);
+            comp.set_background_image(rgba, *iw, *ih)?;
             self.uploaded_img_version = Some(*version);
         }
 
@@ -1033,7 +1098,10 @@ impl PulseFxVideo {
                 {
                     &vision_mask_holder.as_ref().unwrap().1
                 }
-                #[cfg(not(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision")))]
+                #[cfg(not(all(
+                    any(target_os = "ios", target_os = "macos"),
+                    feature = "apple-vision"
+                )))]
                 {
                     unreachable!()
                 }
@@ -1112,7 +1180,8 @@ mod tests {
                 let r = rgba[i] as f32;
                 let g = rgba[i + 1] as f32;
                 let b = rgba[i + 2] as f32;
-                y[py * wu + px] = (16.0 + 0.257 * r + 0.504 * g + 0.098 * b).clamp(0.0, 255.0) as u8;
+                y[py * wu + px] =
+                    (16.0 + 0.257 * r + 0.504 * g + 0.098 * b).clamp(0.0, 255.0) as u8;
                 if py % 2 == 0 && px % 2 == 0 {
                     let ci = (py / 2) * (wu / 2) + (px / 2);
                     u[ci] = (128.0 - 0.148 * r - 0.291 * g + 0.439 * b).clamp(0.0, 255.0) as u8;
@@ -1156,21 +1225,49 @@ mod tests {
         };
         let mut fx = PulseFxVideo::new(&weights, settings, false);
         fx.wait_ready(w, h).unwrap();
-        assert!(fx.process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov).unwrap());
+        assert!(
+            fx.process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov)
+                .unwrap()
+        );
 
         let fg_px = oy.iter().filter(|&&b| b > 128).count();
         let frac = fg_px as f32 / oy.len() as f32;
-        println!("MediaPipe mask coverage: {:.1}%, {:?}", frac * 100.0, fx.stats());
-        assert!(frac > 0.02 && frac < 0.98, "degenerate mask coverage: {frac}");
+        println!(
+            "MediaPipe mask coverage: {:.1}%, {:?}",
+            frac * 100.0,
+            fx.stats()
+        );
+        assert!(
+            frac > 0.02 && frac < 0.98,
+            "degenerate mask coverage: {frac}"
+        );
 
-        fx.handle().set_background(BackgroundMode::Blur { strength: 32.0 });
-        assert!(fx.process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov).unwrap());
+        fx.handle()
+            .set_background(BackgroundMode::Blur { strength: 32.0 });
+        assert!(
+            fx.process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov)
+                .unwrap()
+        );
         let blur_stats = fx.stats();
-        println!("MediaPipe blur: infer={:.2}ms comp={:.2}ms read={:.2}ms total={:.2}ms", blur_stats.infer_ms, blur_stats.composite_ms, blur_stats.readback_ms, blur_stats.total_ms);
+        println!(
+            "MediaPipe blur: infer={:.2}ms comp={:.2}ms read={:.2}ms total={:.2}ms",
+            blur_stats.infer_ms,
+            blur_stats.composite_ms,
+            blur_stats.readback_ms,
+            blur_stats.total_ms
+        );
 
-        fx.handle().set_background(BackgroundMode::Color([0.0, 0.8, 0.2]));
-        assert!(fx.process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov).unwrap());
-        let diff: u64 = y.iter().zip(oy.iter()).map(|(&a, &b)| a.abs_diff(b) as u64).sum();
+        fx.handle()
+            .set_background(BackgroundMode::Color([0.0, 0.8, 0.2]));
+        assert!(
+            fx.process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov)
+                .unwrap()
+        );
+        let diff: u64 = y
+            .iter()
+            .zip(oy.iter())
+            .map(|(&a, &b)| a.abs_diff(b) as u64)
+            .sum();
         assert!(diff > 1000, "color replacement did not alter frame pixels");
     }
 
@@ -1209,20 +1306,35 @@ mod tests {
         fx.wait_ready(w, h).unwrap();
         let mut sts = Vec::new();
         for _ in 0..5 {
-            assert!(fx.process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov).unwrap());
+            assert!(
+                fx.process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov)
+                    .unwrap()
+            );
             sts.push(fx.stats());
         }
         println!(
             "RVM fp16 {w}x{h} frame1: infer={:.2}ms total={:.2}ms | frame2: infer={:.2}ms comp={:.2}ms read={:.2}ms total={:.2}ms | frame5: infer={:.2}ms comp={:.2}ms read={:.2}ms total={:.2}ms",
-            sts[0].infer_ms, sts[0].total_ms,
-            sts[1].infer_ms, sts[1].composite_ms, sts[1].readback_ms, sts[1].total_ms,
-            sts[4].infer_ms, sts[4].composite_ms, sts[4].readback_ms, sts[4].total_ms,
+            sts[0].infer_ms,
+            sts[0].total_ms,
+            sts[1].infer_ms,
+            sts[1].composite_ms,
+            sts[1].readback_ms,
+            sts[1].total_ms,
+            sts[4].infer_ms,
+            sts[4].composite_ms,
+            sts[4].readback_ms,
+            sts[4].total_ms,
         );
-        let diff: u64 = y.iter().zip(oy.iter()).map(|(&a, &b)| a.abs_diff(b) as u64).sum();
+        let diff: u64 = y
+            .iter()
+            .zip(oy.iter())
+            .map(|(&a, &b)| a.abs_diff(b) as u64)
+            .sum();
         assert!(diff > 500, "RVM blur did not alter frame pixels");
 
         // Also benchmark 1280x720 (720p) steady-state RVM latency.
-        let resized = image::imageops::resize(&img, 1280, 720, image::imageops::FilterType::Triangle);
+        let resized =
+            image::imageops::resize(&img, 1280, 720, image::imageops::FilterType::Triangle);
         let (w7, h7) = (1280u32, 720u32);
         let (y7, u7, v7) = rgba_to_i420(resized.as_raw(), w7, h7);
         let mut oy7 = vec![0u8; y7.len()];
@@ -1231,14 +1343,36 @@ mod tests {
         fx.wait_ready(w7, h7).unwrap();
         let mut sts7 = Vec::new();
         for _ in 0..5 {
-            assert!(fx.process_i420(&y7, w7, &u7, w7 / 2, &v7, w7 / 2, w7, h7, &mut oy7, &mut ou7, &mut ov7).unwrap());
+            assert!(
+                fx.process_i420(
+                    &y7,
+                    w7,
+                    &u7,
+                    w7 / 2,
+                    &v7,
+                    w7 / 2,
+                    w7,
+                    h7,
+                    &mut oy7,
+                    &mut ou7,
+                    &mut ov7
+                )
+                .unwrap()
+            );
             sts7.push(fx.stats());
         }
         println!(
             "RVM fp16 {w7}x{h7} frame1: infer={:.2}ms total={:.2}ms | frame2: infer={:.2}ms comp={:.2}ms read={:.2}ms total={:.2}ms | frame5: infer={:.2}ms comp={:.2}ms read={:.2}ms total={:.2}ms",
-            sts7[0].infer_ms, sts7[0].total_ms,
-            sts7[1].infer_ms, sts7[1].composite_ms, sts7[1].readback_ms, sts7[1].total_ms,
-            sts7[4].infer_ms, sts7[4].composite_ms, sts7[4].readback_ms, sts7[4].total_ms,
+            sts7[0].infer_ms,
+            sts7[0].total_ms,
+            sts7[1].infer_ms,
+            sts7[1].composite_ms,
+            sts7[1].readback_ms,
+            sts7[1].total_ms,
+            sts7[4].infer_ms,
+            sts7[4].composite_ms,
+            sts7[4].readback_ms,
+            sts7[4].total_ms,
         );
     }
 
@@ -1274,25 +1408,44 @@ mod tests {
             ..Default::default()
         };
         let mut fx = PulseFxVideo::new("", settings, false);
-        assert!(fx.process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov).unwrap());
+        assert!(
+            fx.process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov)
+                .unwrap()
+        );
 
         let fg_px = oy.iter().filter(|&&b| b > 128).count();
         let frac = fg_px as f32 / oy.len() as f32;
-        println!("Apple Vision mask coverage: {:.1}%, {:?}", frac * 100.0, fx.stats());
-        assert!(frac > 0.02 && frac < 0.98, "degenerate Apple Vision mask coverage: {frac}");
+        println!(
+            "Apple Vision mask coverage: {:.1}%, {:?}",
+            frac * 100.0,
+            fx.stats()
+        );
+        assert!(
+            frac > 0.02 && frac < 0.98,
+            "degenerate Apple Vision mask coverage: {frac}"
+        );
 
-        fx.handle().set_background(BackgroundMode::Blur { strength: 32.0 });
-        assert!(fx.process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov).unwrap());
+        fx.handle()
+            .set_background(BackgroundMode::Blur { strength: 32.0 });
+        assert!(
+            fx.process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov)
+                .unwrap()
+        );
         let st = fx.stats();
         println!(
             "Apple Vision blur: infer={:.2}ms comp={:.2}ms read={:.2}ms total={:.2}ms",
             st.infer_ms, st.composite_ms, st.readback_ms, st.total_ms
         );
-        let diff: u64 = y.iter().zip(oy.iter()).map(|(&a, &b)| a.abs_diff(b) as u64).sum();
+        let diff: u64 = y
+            .iter()
+            .zip(oy.iter())
+            .map(|(&a, &b)| a.abs_diff(b) as u64)
+            .sum();
         assert!(diff > 500, "Apple Vision blur did not alter frame pixels");
 
         // Benchmark 1280x720 with vImage downscale + Accelerate NV12 interleave.
-        let resized = image::imageops::resize(&img, 1280, 720, image::imageops::FilterType::Triangle);
+        let resized =
+            image::imageops::resize(&img, 1280, 720, image::imageops::FilterType::Triangle);
         let (w7, h7) = (1280u32, 720u32);
         let (y7, u7, v7) = rgba_to_i420(resized.as_raw(), w7, h7);
         let mut oy7 = vec![0u8; y7.len()];
@@ -1303,11 +1456,27 @@ mod tests {
             ("Fast+refine", AppleVisionQuality::Fast, true),
             ("Balanced", AppleVisionQuality::Balanced, false),
         ] {
-            fx.handle().set_engine(SegmentationEngine::AppleVision { quality });
+            fx.handle()
+                .set_engine(SegmentationEngine::AppleVision { quality });
             fx.handle().set_refine(refine);
             let mut last = fx.stats();
             for _ in 0..3 {
-                assert!(fx.process_i420(&y7, w7, &u7, w7 / 2, &v7, w7 / 2, w7, h7, &mut oy7, &mut ou7, &mut ov7).unwrap());
+                assert!(
+                    fx.process_i420(
+                        &y7,
+                        w7,
+                        &u7,
+                        w7 / 2,
+                        &v7,
+                        w7 / 2,
+                        w7,
+                        h7,
+                        &mut oy7,
+                        &mut ou7,
+                        &mut ov7
+                    )
+                    .unwrap()
+                );
                 last = fx.stats();
             }
             println!(
@@ -1328,11 +1497,13 @@ mod tests {
                 let r = rgba[i] as f32;
                 let g = rgba[i + 1] as f32;
                 let b = rgba[i + 2] as f32;
-                y[py * wu + px] = (16.0 + 0.257 * r + 0.504 * g + 0.098 * b).clamp(0.0, 255.0) as u8;
+                y[py * wu + px] =
+                    (16.0 + 0.257 * r + 0.504 * g + 0.098 * b).clamp(0.0, 255.0) as u8;
                 if py % 2 == 0 && px % 2 == 0 {
                     let ci = (py / 2) * wu + px;
                     uv[ci] = (128.0 - 0.148 * r - 0.291 * g + 0.439 * b).clamp(0.0, 255.0) as u8;
-                    uv[ci + 1] = (128.0 + 0.439 * r - 0.368 * g - 0.071 * b).clamp(0.0, 255.0) as u8;
+                    uv[ci + 1] =
+                        (128.0 + 0.439 * r - 0.368 * g - 0.071 * b).clamp(0.0, 255.0) as u8;
                 }
             }
         }
@@ -1349,7 +1520,8 @@ mod tests {
             return;
         }
         let img = image::open(&still).expect("decode still.jpg").to_rgba8();
-        let resized = image::imageops::resize(&img, 1280, 720, image::imageops::FilterType::Triangle);
+        let resized =
+            image::imageops::resize(&img, 1280, 720, image::imageops::FilterType::Triangle);
         let (w, h) = (1280u32, 720u32);
         let (y, uv) = rgba_to_nv12(resized.as_raw(), w, h);
         let mut oy = vec![0u8; y.len()];
@@ -1366,14 +1538,21 @@ mod tests {
             fx.wait_ready(w, h).unwrap();
             let mut last = fx.stats();
             for _ in 0..4 {
-                assert!(fx.process_nv12(&y, w, &uv, w, w, h, &mut oy, &mut ouv).unwrap());
+                assert!(
+                    fx.process_nv12(&y, w, &uv, w, w, h, &mut oy, &mut ouv)
+                        .unwrap()
+                );
                 last = fx.stats();
             }
             println!(
                 "NV12 RVM fp16 1280x720 (frame4): infer={:.2}ms comp={:.2}ms read={:.2}ms total={:.2}ms",
                 last.infer_ms, last.composite_ms, last.readback_ms, last.total_ms
             );
-            let diff: u64 = y.iter().zip(oy.iter()).map(|(&a, &b)| a.abs_diff(b) as u64).sum();
+            let diff: u64 = y
+                .iter()
+                .zip(oy.iter())
+                .map(|(&a, &b)| a.abs_diff(b) as u64)
+                .sum();
             assert!(diff > 500, "NV12 RVM blur did not alter frame pixels");
         }
 
@@ -1393,15 +1572,25 @@ mod tests {
                 let mut fx = PulseFxVideo::new("", settings, false);
                 let mut last = fx.stats();
                 for _ in 0..3 {
-                    assert!(fx.process_nv12(&y, w, &uv, w, w, h, &mut oy, &mut ouv).unwrap());
+                    assert!(
+                        fx.process_nv12(&y, w, &uv, w, w, h, &mut oy, &mut ouv)
+                            .unwrap()
+                    );
                     last = fx.stats();
                 }
                 println!(
                     "NV12 Apple Vision {label} 1280x720 (frame3): infer={:.2}ms comp={:.2}ms read={:.2}ms total={:.2}ms",
                     last.infer_ms, last.composite_ms, last.readback_ms, last.total_ms
                 );
-                let diff: u64 = y.iter().zip(oy.iter()).map(|(&a, &b)| a.abs_diff(b) as u64).sum();
-                assert!(diff > 500, "NV12 Apple Vision {label} blur did not alter frame pixels");
+                let diff: u64 = y
+                    .iter()
+                    .zip(oy.iter())
+                    .map(|(&a, &b)| a.abs_diff(b) as u64)
+                    .sum();
+                assert!(
+                    diff > 500,
+                    "NV12 Apple Vision {label} blur did not alter frame pixels"
+                );
             }
         }
     }
@@ -1417,7 +1606,8 @@ mod tests {
             return;
         }
         let img = image::open(&still).expect("decode still.jpg").to_rgba8();
-        let resized = image::imageops::resize(&img, 1280, 720, image::imageops::FilterType::Triangle);
+        let resized =
+            image::imageops::resize(&img, 1280, 720, image::imageops::FilterType::Triangle);
         let (w, h) = (1280u32, 720u32);
         let (y, uv) = rgba_to_nv12(resized.as_raw(), w, h);
 
@@ -1428,20 +1618,32 @@ mod tests {
         unsafe extern "C" {
             fn CVPixelBufferLockBaseAddress(pb: *mut std::ffi::c_void, flags: u64) -> i32;
             fn CVPixelBufferUnlockBaseAddress(pb: *mut std::ffi::c_void, flags: u64) -> i32;
-            fn CVPixelBufferGetBaseAddressOfPlane(pb: *mut std::ffi::c_void, plane: usize) -> *mut u8;
-            fn CVPixelBufferGetBytesPerRowOfPlane(pb: *mut std::ffi::c_void, plane: usize) -> usize;
+            fn CVPixelBufferGetBaseAddressOfPlane(
+                pb: *mut std::ffi::c_void,
+                plane: usize,
+            ) -> *mut u8;
+            fn CVPixelBufferGetBytesPerRowOfPlane(pb: *mut std::ffi::c_void, plane: usize)
+            -> usize;
         }
         unsafe {
             assert_eq!(CVPixelBufferLockBaseAddress(in_pb, 0), 0);
             let dy = CVPixelBufferGetBaseAddressOfPlane(in_pb, 0);
             let dys = CVPixelBufferGetBytesPerRowOfPlane(in_pb, 0);
             for row in 0..h as usize {
-                std::ptr::copy_nonoverlapping(y[row * w as usize..].as_ptr(), dy.add(row * dys), w as usize);
+                std::ptr::copy_nonoverlapping(
+                    y[row * w as usize..].as_ptr(),
+                    dy.add(row * dys),
+                    w as usize,
+                );
             }
             let duv = CVPixelBufferGetBaseAddressOfPlane(in_pb, 1);
             let duvs = CVPixelBufferGetBytesPerRowOfPlane(in_pb, 1);
             for row in 0..(h / 2) as usize {
-                std::ptr::copy_nonoverlapping(uv[row * w as usize..].as_ptr(), duv.add(row * duvs), w as usize);
+                std::ptr::copy_nonoverlapping(
+                    uv[row * w as usize..].as_ptr(),
+                    duv.add(row * duvs),
+                    w as usize,
+                );
             }
             assert_eq!(CVPixelBufferUnlockBaseAddress(in_pb, 0), 0);
         }
@@ -1458,9 +1660,11 @@ mod tests {
             let mut last_pb: *mut std::ffi::c_void = std::ptr::null_mut();
             for _ in 0..4 {
                 if !last_pb.is_null() {
-                    apple_metal::cv_release(last_pb);
+                    unsafe { apple_metal::cv_release(last_pb) };
                 }
-                last_pb = fx.process_cv_pixel_buffer(in_pb).unwrap().unwrap();
+                last_pb = unsafe { fx.process_cv_pixel_buffer(in_pb) }
+                    .unwrap()
+                    .unwrap();
             }
             let st = fx.stats();
             assert_eq!(st.model_id, "rvm (R=0.4)");
@@ -1468,16 +1672,20 @@ mod tests {
                 "ZC-CVPB {} 1280x720 (frame4): infer={:.2}ms comp={:.2}ms wait={:.2}ms total={:.2}ms",
                 st.model_id, st.infer_ms, st.composite_ms, st.readback_ms, st.total_ms
             );
-            let diff = apple_metal::with_locked_nv12_ro(last_pb, |oy, oys, _, _, ow, oh| {
-                let mut sum = 0u64;
-                for row in 0..oh as usize {
-                    for col in 0..ow as usize {
-                        sum += y[row * w as usize + col].abs_diff(oy[row * oys as usize + col]) as u64;
+            let diff = unsafe {
+                apple_metal::with_locked_nv12_ro(last_pb, |oy, oys, _, _, ow, oh| {
+                    let mut sum = 0u64;
+                    for row in 0..oh as usize {
+                        for col in 0..ow as usize {
+                            sum += y[row * w as usize + col].abs_diff(oy[row * oys as usize + col])
+                                as u64;
+                        }
                     }
-                }
-                sum
-            }).unwrap();
-            apple_metal::cv_release(last_pb);
+                    sum
+                })
+            }
+            .unwrap();
+            unsafe { apple_metal::cv_release(last_pb) };
             assert!(diff > 500, "ZC RVM blur did not alter pixels (diff={diff})");
 
             // Also verify explicit R=0.25 override reloads cleanly and runs faster.
@@ -1486,9 +1694,11 @@ mod tests {
             let mut last_pb: *mut std::ffi::c_void = std::ptr::null_mut();
             for _ in 0..4 {
                 if !last_pb.is_null() {
-                    apple_metal::cv_release(last_pb);
+                    unsafe { apple_metal::cv_release(last_pb) };
                 }
-                last_pb = fx.process_cv_pixel_buffer(in_pb).unwrap().unwrap();
+                last_pb = unsafe { fx.process_cv_pixel_buffer(in_pb) }
+                    .unwrap()
+                    .unwrap();
             }
             let st2 = fx.stats();
             assert_eq!(st2.model_id, "rvm (R=0.25)");
@@ -1496,7 +1706,7 @@ mod tests {
                 "ZC-CVPB {} 1280x720 (frame4): infer={:.2}ms comp={:.2}ms wait={:.2}ms total={:.2}ms",
                 st2.model_id, st2.infer_ms, st2.composite_ms, st2.readback_ms, st2.total_ms
             );
-            apple_metal::cv_release(last_pb);
+            unsafe { apple_metal::cv_release(last_pb) };
         }
 
         #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
@@ -1516,30 +1726,40 @@ mod tests {
                 let mut last_pb: *mut std::ffi::c_void = std::ptr::null_mut();
                 for _ in 0..3 {
                     if !last_pb.is_null() {
-                        apple_metal::cv_release(last_pb);
+                        unsafe { apple_metal::cv_release(last_pb) };
                     }
-                    last_pb = fx.process_cv_pixel_buffer(in_pb).unwrap().unwrap();
+                    last_pb = unsafe { fx.process_cv_pixel_buffer(in_pb) }
+                        .unwrap()
+                        .unwrap();
                 }
                 let st = fx.stats();
                 println!(
                     "ZC-CVPB Apple Vision {label} 1280x720 (frame3): infer={:.2}ms comp={:.2}ms wait={:.2}ms total={:.2}ms",
                     st.infer_ms, st.composite_ms, st.readback_ms, st.total_ms
                 );
-                let diff = apple_metal::with_locked_nv12_ro(last_pb, |oy, oys, _, _, ow, oh| {
-                    let mut sum = 0u64;
-                    for row in 0..oh as usize {
-                        for col in 0..ow as usize {
-                            sum += y[row * w as usize + col].abs_diff(oy[row * oys as usize + col]) as u64;
+                let diff = unsafe {
+                    apple_metal::with_locked_nv12_ro(last_pb, |oy, oys, _, _, ow, oh| {
+                        let mut sum = 0u64;
+                        for row in 0..oh as usize {
+                            for col in 0..ow as usize {
+                                sum += y[row * w as usize + col]
+                                    .abs_diff(oy[row * oys as usize + col])
+                                    as u64;
+                            }
                         }
-                    }
-                    sum
-                }).unwrap();
-                apple_metal::cv_release(last_pb);
-                assert!(diff > 500, "ZC Apple Vision {label} blur did not alter pixels (diff={diff})");
+                        sum
+                    })
+                }
+                .unwrap();
+                unsafe { apple_metal::cv_release(last_pb) };
+                assert!(
+                    diff > 500,
+                    "ZC Apple Vision {label} blur did not alter pixels (diff={diff})"
+                );
             }
         }
 
-        apple_metal::cv_release(in_pb);
+        unsafe { apple_metal::cv_release(in_pb) };
     }
 
     #[test]
@@ -1582,7 +1802,10 @@ mod tests {
             .process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov)
             .unwrap();
         let first_call_ms = t0.elapsed().as_secs_f32() * 1000.0;
-        assert!(!processed, "first call should pass raw frame through while loading");
+        assert!(
+            !processed,
+            "first call should pass raw frame through while loading"
+        );
         assert!(
             first_call_ms < 50.0,
             "first call should not block on model load, took {first_call_ms:.1} ms"
@@ -1603,7 +1826,10 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        assert!(became_ready, "mediapipe-landscape never finished background load");
+        assert!(
+            became_ready,
+            "mediapipe-landscape never finished background load"
+        );
         let st = fx.stats();
         assert!(st.enabled && !st.loading && st.model_id == "mediapipe-landscape");
 
@@ -1612,7 +1838,10 @@ mod tests {
         let kept_running = fx
             .process_i420(&y, w, &u, w / 2, &v, w / 2, w, h, &mut oy, &mut ou, &mut ov)
             .unwrap();
-        assert!(kept_running, "live model switch must keep previous model producing frames");
+        assert!(
+            kept_running,
+            "live model switch must keep previous model producing frames"
+        );
         let st = fx.stats();
         assert!(st.enabled && st.loading && st.model_id == "mediapipe-landscape");
         assert!(st.loading_model_id.starts_with("rvm"));

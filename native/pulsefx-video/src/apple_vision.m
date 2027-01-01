@@ -26,10 +26,12 @@
 
 @implementation PfxVisionHandle
 - (void)dealloc {
-    if (vt_session != NULL) {
+    if (@available(macOS 12.0, iOS 16.0, *)) {
+      if (vt_session != NULL) {
         VTPixelTransferSessionInvalidate(vt_session);
         CFRelease(vt_session);
         vt_session = NULL;
+    }
     }
     if (nv12_buf != NULL) {
         CVPixelBufferRelease(nv12_buf);
@@ -103,6 +105,50 @@ static int32_t ensure_nv12_buf(
     return 0;
 }
 
+// Vision returns an oriented mask. Undo EXIF orientation before consumers sample
+// the unchanged camera buffer. Upright buffers retain the zero-copy fast path.
+static CVPixelBufferRef camera_space_mask(CVPixelBufferRef input, uint32_t orientation) {
+    if (input == NULL) return NULL;
+    if (orientation < 2 || orientation > 8) return CVPixelBufferRetain(input);
+    size_t sw = CVPixelBufferGetWidth(input), sh = CVPixelBufferGetHeight(input);
+    BOOL swapped = orientation >= 5;
+    size_t dw = swapped ? sh : sw, dh = swapped ? sw : sh;
+    NSDictionary *attrs = @{ (id)kCVPixelBufferIOSurfacePropertiesKey: @{},
+                              (id)kCVPixelBufferMetalCompatibilityKey: @YES };
+    CVPixelBufferRef output = NULL;
+    if (CVPixelBufferCreate(kCFAllocatorDefault, dw, dh, kCVPixelFormatType_OneComponent8,
+                           (__bridge CFDictionaryRef)attrs, &output) != kCVReturnSuccess) return NULL;
+    if (CVPixelBufferLockBaseAddress(input, kCVPixelBufferLock_ReadOnly) != kCVReturnSuccess) {
+        CVPixelBufferRelease(output); return NULL;
+    }
+    if (CVPixelBufferLockBaseAddress(output, 0) != kCVReturnSuccess) {
+        CVPixelBufferUnlockBaseAddress(input, kCVPixelBufferLock_ReadOnly);
+        CVPixelBufferRelease(output); return NULL;
+    }
+    const uint8_t *src = CVPixelBufferGetBaseAddress(input);
+    uint8_t *dst = CVPixelBufferGetBaseAddress(output);
+    size_t ss = CVPixelBufferGetBytesPerRow(input), ds = CVPixelBufferGetBytesPerRow(output);
+    if (src != NULL && dst != NULL) {
+        for (size_t y = 0; y < dh; ++y) for (size_t x = 0; x < dw; ++x) {
+            size_t sx = x, sy = y;
+            switch (orientation) {
+                case 2: sx = sw - 1 - x; break;
+                case 3: sx = sw - 1 - x; sy = sh - 1 - y; break;
+                case 4: sy = sh - 1 - y; break;
+                case 5: sx = y; sy = x; break;
+                case 6: sx = sw - 1 - y; sy = x; break;
+                case 7: sx = sw - 1 - y; sy = sh - 1 - x; break;
+                case 8: sx = y; sy = sh - 1 - x; break;
+            }
+            dst[y * ds + x] = src[sy * ss + sx];
+        }
+    }
+    CVPixelBufferUnlockBaseAddress(output, 0);
+    CVPixelBufferUnlockBaseAddress(input, kCVPixelBufferLock_ReadOnly);
+    if (src == NULL || dst == NULL) { CVPixelBufferRelease(output); return NULL; }
+    return output;
+}
+
 static int32_t run_vision_and_read_mask(
     PfxVisionHandle *h,
     uint32_t cg_orientation,
@@ -129,7 +175,9 @@ static int32_t run_vision_and_read_mask(
     if (obs == nil) {
         return -6;
     }
-    CVPixelBufferRef mask_pb = obs.pixelBuffer;
+    CVPixelBufferRef aligned = camera_space_mask(obs.pixelBuffer, cg_orientation);
+    id mask_owner = CFBridgingRelease(aligned);
+    CVPixelBufferRef mask_pb = (__bridge CVPixelBufferRef)mask_owner;
     if (mask_pb == NULL) {
         return -7;
     }
@@ -413,6 +461,7 @@ int32_t pfx_vision_segment_cvpb(
             uint32_t in_w = (uint32_t)CVPixelBufferGetWidth(pb);
             uint32_t in_h = (uint32_t)CVPixelBufferGetHeight(pb);
             CVPixelBufferRef vision_pb = pb;
+            if (@available(macOS 12.0, iOS 16.0, *)) {
             if (h->quality != 2 && (in_w > 640 || in_h > 640)) {
                 uint32_t dst_w = 0, dst_h = 0;
                 if (ensure_nv12_buf(h, in_w & ~1u, in_h & ~1u, &dst_w, &dst_h) == 0) {
@@ -427,6 +476,7 @@ int32_t pfx_vision_segment_cvpb(
                         vision_pb = h->nv12_buf;
                     }
                 }
+            }
             }
             CGImagePropertyOrientation ori =
                 (cg_orientation >= 1 && cg_orientation <= 8)
@@ -452,9 +502,11 @@ int32_t pfx_vision_segment_cvpb(
             if (mw == 0 || mh == 0) {
                 return -8;
             }
-            *out_mask_cvpb = (void *)CVPixelBufferRetain(mask_pb);
-            *out_w = mw;
-            *out_h = mh;
+            CVPixelBufferRef aligned = camera_space_mask(mask_pb, cg_orientation);
+            if (aligned == NULL) return -9;
+            *out_mask_cvpb = (void *)aligned;
+            *out_w = (uint32_t)CVPixelBufferGetWidth(aligned);
+            *out_h = (uint32_t)CVPixelBufferGetHeight(aligned);
             return 0;
         }
         return -11;

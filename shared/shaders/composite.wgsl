@@ -67,8 +67,15 @@ fn refinedAlpha(uv: vec2f, centre: vec3f) -> f32 {
   if (params.mode == 2u) { return vec4f(vec3f(alpha), 1.0); }
 
   var bg = params.colour.rgb;
-  if (params.mode == 1u || params.mode == 3u) {
+  if (params.mode == 1u) {
     bg = textureSampleLevel(bgTex, linearSampler, in.uv, 0.0).rgb;
+  } else if (params.mode == 3u) {
+    let frameSize = vec2f(textureDimensions(frameTex));
+    let imageSize = vec2f(textureDimensions(bgTex));
+    let coverScale = max(frameSize.x / imageSize.x, frameSize.y / imageSize.y);
+    let uvScale = frameSize / (imageSize * coverScale);
+    let imageUv = (in.uv - vec2f(0.5)) * uvScale + vec2f(0.5);
+    bg = textureSampleLevel(bgTex, linearSampler, imageUv, 0.0).rgb;
   }
   let soft = alpha > 0.0 && alpha < 1.0;
   let coverage = select(alpha, clamp(alpha + FOREGROUND_BIAS, 0.0, 1.0), soft);
