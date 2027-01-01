@@ -68,14 +68,16 @@ impl VideoTrackProcessor for PulseFxVideoProcessor {
     ) -> Result<Option<VideoFrame<livekit::webrtc::video_frame::native::NativeBuffer>>, String> {
         let in_pb = frame.buffer.get_cv_pixel_buffer();
         let fx = self.fx.get_mut().map_err(|_| "video processor mutex poisoned".to_string())?;
-        match fx.process_cv_pixel_buffer(in_pb) {
+        // LiveKit retains the input buffer for the duration of the callback.
+        match unsafe { fx.process_cv_pixel_buffer(in_pb) } {
             Ok(Some(out_pb)) => {
-                if let Some(cb) = &self.on_frame {
-                    cb(PreviewFrame::CvPixelBuffer(out_pb));
-                }
+                // Transfer ownership before calling user code, so unwinding releases the buffer.
                 let out_buf = unsafe {
                     livekit::webrtc::video_frame::native::NativeBuffer::from_cv_pixel_buffer(out_pb)
                 };
+                if let Some(cb) = &self.on_frame {
+                    cb(PreviewFrame::CvPixelBuffer(out_pb));
+                }
                 Ok(Some(VideoFrame {
                     rotation: frame.rotation,
                     timestamp_us: frame.timestamp_us,
