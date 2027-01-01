@@ -14,7 +14,7 @@ struct VsOut { @builtin(position) position: vec4f, @location(0) uv: vec2f };
 
 @fragment fn fs(in: VsOut) -> @location(0) vec4f {
   let y = textureSampleLevel(yTex, linearSampler, in.uv, 0.0).r;
-  let uv = textureSampleLevel(uvTex, linearSampler, in.uv, 0.0).rg - vec2f(0.5, 0.5);
+  let uv = textureSampleLevel(uvTex, linearSampler, in.uv, 0.0).rg - vec2f(128.0 / 255.0);
   let yc = 1.16438356 * (y - 16.0 / 255.0);
   let r = yc + 1.59602678 * uv.y;
   let g = yc - 0.39176229 * uv.x - 0.81296764 * uv.y;

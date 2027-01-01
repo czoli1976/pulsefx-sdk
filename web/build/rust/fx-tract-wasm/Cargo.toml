@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 [features]
 default = ["c-exports"]
 c-exports = []
+pulsed = []
 
 [dependencies]
 # sonos/tract v0.23.12 0a2327ccc9747ff19729e57322647a4ad85d3044 (18 Dec 2026).
