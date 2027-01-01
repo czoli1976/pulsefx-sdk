@@ -198,8 +198,8 @@ export class MotionWarpGL {
     const outW = Math.min(FLOW_WIDTH, width);
     this.keys.set(frameId, {rgba: rgba.slice(), width, height, pyramid: pyramid(downscaleRgba(rgba, width, height, outW))});
     if (this.keys.size > 8) {
-      const oldest = [...this.keys.keys()].sort((a, b) => a - b)[0];
-      if (oldest !== this.maskFrameId) this.keys.delete(oldest);
+      const victim = [...this.keys.keys()].filter(id => id !== this.maskFrameId).sort((a, b) => a - b)[0];
+      if (victim !== undefined) this.keys.delete(victim);
     }
   }
 

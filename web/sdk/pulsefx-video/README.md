@@ -85,7 +85,7 @@ straight to the worker) and `setModel` throws. The copy cost has not been measur
 
 ## Needs
 * `pkg/` (tract-wgpu `Segmenter`, wasm-bindgen): `cargo build --release -p pixel-lab-web --target wasm32-unknown-unknown` then `wasm-bindgen --target web --out-dir pulsefx-video/pkg` (see tract `examples/pixel-lab/web/build.sh`). Not committed (27 MB).
-* WebGPU in workers for Tract video inference. The live compositor uses WebGPU by default and can draw on WebGL2 (`compositorBackend: 'webgl2'`, or `auto` when WebGPU is absent). WebGL2 cannot sample Tract's WebGPU mask, so the worker reads the mask back and uploads it. `pulsefx-compositor/` demo sessions stay unused by pulsefx-video.
+* WebGPU in workers for Tract video inference. The live compositor uses WebGPU by default. `compositorBackend: 'webgl2'` draws on WebGL2, and still needs WebGPU for Tract. `auto` does not start video without WebGPU. WebGL2 cannot sample Tract's WebGPU mask, so the worker reads the mask back and uploads it. `pulsefx-compositor/` demo sessions stay unused by pulsefx-video.
 * Model files: every shipped `url` is a local Tract NNEF archive (`models/*.nnef.tgz`), fetched relative to `pulsefx-video/worker.js` and served from `samples/playground/weights/`. ONNX stays the provenance source. Cache API name `pixel-lab-models`.
 
 ## Head-locked props

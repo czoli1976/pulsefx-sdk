@@ -210,8 +210,8 @@ async function waitForBackgroundVideo(el, timeoutMs = VIDEO_READY_TIMEOUT_MS) {
 export function videoEffectsSupport(win = globalThis) {
   const compositor = compositorSupport(win);
   if (compositor) return compositor;
-  // Tract video inference still needs WebGPU. WebGL2 is reported so the compositor can fall back.
-  if (!hasWebGPU(win)) return 'This browser has WebGL2 for the compositor. Video segmentation uses Tract WebGPU, which this browser lacks.';
+  // Live video cannot start without WebGPU: Tract segmentation needs it, even when the compositor can draw on WebGL2.
+  if (!hasWebGPU(win)) return 'This browser has no WebGPU, which Tract video segmentation needs. The compositor can draw on WebGL2 only when WebGPU is also present.';
   if (!win.Worker || !win.HTMLCanvasElement?.prototype.transferControlToOffscreen) return 'This browser lacks OffscreenCanvas in workers.';
   if (!win.HTMLVideoElement?.prototype.requestVideoFrameCallback) return 'This browser lacks requestVideoFrameCallback.';
   return '';

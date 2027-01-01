@@ -315,9 +315,10 @@ function makeTarget(gl, width, height, opts) {
 
 function uploadSource(gl, tex, source, width, height) {
   gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  // Same row order as the mask and flow uploads: canvas row 0 stays texture row 0.
+  // The vertex shader already maps the top of the screen to uv.y = 0.
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
   tex.width = width;
   tex.height = height;
 }

@@ -1,5 +1,5 @@
 // Compositor backend choice. Inference stays on Tract WebGPU. The compositor can
-// draw with WebGPU or WebGL2. `auto` prefers WebGPU and falls back to WebGL2.
+// draw with WebGPU or WebGL2. `auto` prefers WebGPU. Live video still needs WebGPU for Tract, so `auto` does not start a session on WebGL2 alone.
 
 export const COMPOSITOR_BACKENDS = Object.freeze(['auto', 'webgpu', 'webgl2']);
 

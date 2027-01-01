@@ -434,7 +434,7 @@ async function recoverDevice(gpu, info) {
       watchTractLoss(segmenter, tractDevice);
       await compileSegmenter(segmenter, modelCanvas);
     }
-    if (sharedDevice) device = tractDevice;
+    if (sharedDevice || compositorBackend === 'webgl2') device = tractDevice;
     else if (compositeLost) {
       const adapter = await navigator.gpu.requestAdapter({powerPreference: 'high-performance'});
       if (!adapter) throw new Error('no WebGPU adapter after device loss');
@@ -462,7 +462,7 @@ async function recoverDevice(gpu, info) {
       mask = new MaskRelay(segmenter.mask_texture(), mask.target, segWidth, segHeight);
     }
     watchDevice(tractDevice);
-    watchDevice(device);
+    if (compositorBackend === 'webgpu') watchDevice(device);
     inferredFrame = -1;
     post({device: 'rebound', message: info.message});
   } catch (error) {
@@ -555,7 +555,7 @@ async function command(type, payload) {
     }
     post({prepare: 0.8, status: `Preparing ${m.name} on ${compositorBackend === 'webgl2' ? 'WebGL2' : 'WebGPU'}…`});
     composer = await compositorMod.createLiveCompositor({backend: compositorBackend, device, maskTexture: target, canvas: payload.canvas});
-    post({prepare: 1, status: `Preparing ${m.name} on WebGPU…`});
+    post({prepare: 1, status: `Preparing ${m.name} on ${compositorBackend === 'webgl2' ? 'WebGL2' : 'WebGPU'}…`});
     canHold = holdsUncertainMask(m);
     composer.setHold(canHold);
     frameCanvas = new OffscreenCanvas(payload.canvas.width, payload.canvas.height);
