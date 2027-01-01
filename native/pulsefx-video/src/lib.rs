@@ -977,7 +977,9 @@ impl PulseFxVideo {
 
         let (width, height, is_nv12) = unsafe { apple_metal::cv_pixel_buffer_info(in_pb) }?;
         if !is_nv12 {
-            anyhow::bail!("CVPixelBuffer is not NV12 (420v/420f)");
+            anyhow::bail!(
+                "CVPixelBuffer must use video-range NV12 (420v); full-range 420f is unsupported"
+            );
         }
 
         // Check/kick off Tract model loading before wrapping textures or allocating `out_pb`
@@ -1116,7 +1118,7 @@ impl PulseFxVideo {
                     let t_infer = Instant::now();
                     let vision = self.vision.as_mut().unwrap();
                     let (mask_pb, mw, mh) =
-                        vision.infer_cvpb_to_mask_cvpb(in_pb, settings.orientation)?;
+                        unsafe { vision.infer_cvpb_to_mask_cvpb(in_pb, settings.orientation) }?;
                     let interop = self.metal_interop.as_ref().unwrap();
                     let wrapped = interop.wrap_plane(
                         &dev,
