@@ -460,11 +460,16 @@ export async function create(stream, options = {}) {
       };
     },
     async destroy() {
+      const processedVideo = videoTrack && videoTrack !== inputVideo ? videoTrack : null;
+      const processedAudio = audioTrack && audioTrack !== inputAudio ? audioTrack : null;
+      if (inputVideo) videoTrack = replaceTrack(out, videoTrack, inputVideo);
+      if (inputAudio) audioTrack = replaceTrack(out, audioTrack, inputAudio);
       videoFx?.stop?.();
       await audioFx?.dispose?.();
       videoFx = null;
       audioFx = null;
-      for (const track of out.getTracks()) { if (track !== inputVideo && track !== inputAudio) track.stop?.(); }
+      processedVideo?.stop?.();
+      processedAudio?.stop?.();
     },
   };
   return api;

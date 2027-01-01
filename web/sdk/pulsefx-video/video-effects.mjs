@@ -376,10 +376,10 @@ export async function createVideoEffects({
       if (message.fatal) {
         if (p === active) {
           if (status !== 'ready') {
-            const message = message.fatal;
-            emitStatus('error', {message});
-            onEvent({type: 'error', phase: 'init', message});
-            rejectReady(new Error(message));
+            const fatal = message.fatal;
+            emitStatus('error', {message: fatal});
+            onEvent({type: 'error', phase: 'init', message: fatal});
+            rejectReady(new Error(fatal));
             return;
           }
           onEvent({type: 'fatal', message: message.fatal}); stop();

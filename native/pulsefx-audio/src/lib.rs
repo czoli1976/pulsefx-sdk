@@ -97,18 +97,32 @@ impl PulseFxAudio {
         // The engine below is the CPU one, the only backend `candidates` lets through for audio.
         let backend = pulsefx_tract::candidates(Effect::Audio, backend.into())?[0];
         let def = find_audio_model(model_id)?;
+        if def.id != "dfn3-48k" || def.files.len() != 3 || def.dfn3.is_none() {
+            anyhow::bail!(
+                "Native audio currently runs DeepFilterNet3 only (dfn3-48k); {model_id} is listed in the shared catalogue for the web SDK"
+            );
+        }
         let cfg: Dfn3Config = def.dfn3.unwrap_or_default();
         let default_params: Dfn3Params = def.params.unwrap_or_default();
 
-        if def.files.len() != 3 {
-            anyhow::bail!("audio model {model_id} expected 3 DFN3 files, got {}", def.files.len());
-        }
         if verify_sha256 && def.sha256.len() != def.files.len() {
             anyhow::bail!("audio model {model_id} missing sha256 entries for verification");
         }
-        let enc_sha = if verify_sha256 { def.sha256.first().map(String::as_str) } else { None };
-        let erb_sha = if verify_sha256 { def.sha256.get(1).map(String::as_str) } else { None };
-        let df_sha = if verify_sha256 { def.sha256.get(2).map(String::as_str) } else { None };
+        let enc_sha = if verify_sha256 {
+            def.sha256.first().map(String::as_str)
+        } else {
+            None
+        };
+        let erb_sha = if verify_sha256 {
+            def.sha256.get(1).map(String::as_str)
+        } else {
+            None
+        };
+        let df_sha = if verify_sha256 {
+            def.sha256.get(2).map(String::as_str)
+        } else {
+            None
+        };
 
         let enc = load_verified_bytes(&weights_dir.join(&def.files[0]), enc_sha)
             .context("loading DFN3 encoder")?;
@@ -224,6 +238,14 @@ mod tests {
     }
 
     #[test]
+    fn native_audio_rejects_web_only_models() {
+        let error = PulseFxAudio::from_weights_dir(Path::new(""), "gtcrn-16k", false)
+            .err()
+            .expect("native audio is dfn3-48k only");
+        assert!(error.to_string().contains("DeepFilterNet3 only"), "{error}");
+    }
+
+    #[test]
     fn dfn3_processes_noisy_speech_wav() {
         let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
         let weights = repo.join("web/samples/playground/weights/audio");
@@ -252,8 +274,8 @@ mod tests {
             samples
         };
 
-        let mut fx = PulseFxAudio::from_weights_dir(&weights, "dfn3-48k", false)
-            .expect("load DFN3");
+        let mut fx =
+            PulseFxAudio::from_weights_dir(&weights, "dfn3-48k", false).expect("load DFN3");
         let mut hop_times = Vec::new();
         let mut out_energy = 0.0f64;
         let mut in_energy = 0.0f64;
@@ -265,7 +287,10 @@ mod tests {
             let t0 = std::time::Instant::now();
             fx.process_frame_in_place(&mut buf).expect("process hop");
             hop_times.push(t0.elapsed().as_secs_f32() * 1000.0);
-            assert!(buf.iter().all(|s| s.is_finite()), "non-finite sample produced");
+            assert!(
+                buf.iter().all(|s| s.is_finite()),
+                "non-finite sample produced"
+            );
             out_energy += buf.iter().map(|&s| (s as f64) * (s as f64)).sum::<f64>();
         }
 
@@ -274,9 +299,16 @@ mod tests {
         let stats = fx.stats();
         println!(
             "DFN3 200 hops: in_e={in_energy:.2}, out_e={out_energy:.2}, p95={p95:.2}ms, max={:.2}ms, stages(erbdf={}, erb={}, zero={}, silent={})",
-            stats.max_hop_ms, stats.stage_erbdf, stats.stage_erb, stats.stage_zero, stats.stage_silent
+            stats.max_hop_ms,
+            stats.stage_erbdf,
+            stats.stage_erb,
+            stats.stage_zero,
+            stats.stage_silent
         );
         assert!(out_energy > 0.0, "output should not be completely silent");
-        assert!(p95 < 10.0, "p95 hop time {p95:.2}ms exceeded 10ms real-time budget");
+        assert!(
+            p95 < 10.0,
+            "p95 hop time {p95:.2}ms exceeded 10ms real-time budget"
+        );
     }
 }

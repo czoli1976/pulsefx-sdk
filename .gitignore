@@ -12,44 +12,45 @@
 *.onnx.local
 *.nnef.tgz.shapes
 
-# Large fetched or local-only media. The playground lives in samples/playground.
-samples/playground/backgrounds/video/*.mp4
-!samples/playground/backgrounds/video/14380224_1280_720_24fps.mp4
-samples/playground/audio-samples/*.wav
-!samples/playground/audio-samples/noisy-speech-48k.wav
-!samples/playground/audio-samples/noisy-vctk-fullband-48k.wav
-!samples/playground/audio-samples/noisy-vctk-16k-48k.wav
-samples/playground/audio-samples/*.flac
-samples/playground/audio-samples/*.mp3
-samples/playground/audio-samples/src/*.wav
-samples/playground/audio-samples/src/*.mp3
-sdk/public/samples/*.mp4
-!sdk/public/samples/sample-call-720p.mp4
-!sdk/public/samples/sample-call-720p-hard.mp4
-reference/**/*.mp4
-reference/**/*.gif
+# Large fetched or local-only media. The playground lives in web/samples/playground.
+web/samples/playground/backgrounds/video/*.mp4
+!web/samples/playground/backgrounds/video/14380224_1280_720_24fps.mp4
+web/samples/playground/audio-samples/*.wav
+!web/samples/playground/audio-samples/noisy-speech-48k.wav
+!web/samples/playground/audio-samples/noisy-vctk-fullband-48k.wav
+!web/samples/playground/audio-samples/noisy-vctk-16k-48k.wav
+web/samples/playground/audio-samples/*.flac
+web/samples/playground/audio-samples/*.mp3
+web/samples/playground/audio-samples/src/*.wav
+web/samples/playground/audio-samples/src/*.mp3
+web/sdk/public/samples/*.mp4
+!web/sdk/public/samples/sample-call-720p.mp4
+!web/sdk/public/samples/sample-call-720p-hard.mp4
+web/reference/**/*.mp4
+web/reference/**/*.gif
 
-# Large wasm is produced by scripts/build-wasm.sh or scripts/fetch-release-wasm.sh.
-sdk/pulsefx-audio/pulsefx_audio.wasm
-sdk/pulsefx-video/pulsefx_video_face.wasm
-sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm
-sdk/pulsefx-video/pkg/pixel_lab_web_bg.wasm
-sdk/pulsefx-video/pkg/*.wasm.part.*
-sdk/pulsefx-video/pkg/*.wasm.d.ts
+# Large wasm is produced by web/scripts/build-wasm.sh or web/scripts/fetch-release-wasm.sh.
+web/sdk/pulsefx-audio/pulsefx_audio.wasm
+web/sdk/pulsefx-video/pulsefx_video_face.wasm
+web/sdk/pulsefx-video/pkg/pulsefx_video_bg.wasm
+web/sdk/pulsefx-video/pkg/pixel_lab_web_bg.wasm
+web/sdk/pulsefx-video/pkg/*.wasm.part.*
+web/sdk/pulsefx-video/pkg/*.wasm.d.ts
 *.wasm.o3
 *.wasm.oz
 
-# Local Tract checkout used by scripts/build-wasm.sh (never commit upstream)
+# Local Tract checkout used by web/scripts/build-wasm.sh (never commit upstream)
 third_party/
+web/third_party/
 
-# Combined module output (scripts/build-wasm.sh). Not a release asset until the owner says so.
-build/pulsefx-full/
-build/relaxed/
-build/wasm-sizes.txt
-build/WASM-RECORDS.json
-build/*.wasm
-build/*.o3
-build/*.oz
+# Combined module output (web/scripts/build-wasm.sh). Not a release asset until the owner says so.
+web/build/pulsefx-full/
+web/build/relaxed/
+web/build/wasm-sizes.txt
+web/build/WASM-RECORDS.json
+web/build/*.wasm
+web/build/*.o3
+web/build/*.oz
 
 # Build caches and junk
 **/target/

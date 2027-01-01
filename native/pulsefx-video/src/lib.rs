@@ -84,7 +84,7 @@ impl Default for VideoFxSettings {
             enabled: false,
             engine: SegmentationEngine::TractWgpu,
             backend: BackendChoice::Auto,
-            model_id: "mediapipe-landscape".to_string(),
+            model_id: "rvm".to_string(),
             background: BackgroundMode::Blur { strength: 32.0 },
             refine: false,
             harmonize: 0.0,
@@ -1303,7 +1303,7 @@ mod tests {
         };
         let mut fx =
             PulseFxVideo::new(repo.join("web/samples/playground/weights"), settings, false);
-        let (_, target) = TractTarget::from_request("rvm", 256, 144, None).unwrap();
+        let (_, target) = TractTarget::from_request("mediapipe-landscape", 256, 144, None).unwrap();
         let (tx, rx) = mpsc::channel();
         fx.pending_load = Some(PendingLoad {
             generation: 0,
@@ -1318,7 +1318,7 @@ mod tests {
         worker.join().unwrap();
         assert_eq!(
             fx.loaded_target.as_ref().unwrap().model_id,
-            "mediapipe-landscape"
+            "rvm"
         );
         assert_eq!(fx.segmenter.as_ref().unwrap().backend(), Backend::Wgpu);
         assert!(fx.failed_target.is_none());
@@ -1928,6 +1928,11 @@ mod tests {
         }
 
         unsafe { apple_metal::cv_release(in_pb) };
+    }
+
+    #[test]
+    fn default_video_model_matches_the_catalogue() {
+        assert_eq!(VideoFxSettings::default().model_id, "rvm");
     }
 
     #[test]

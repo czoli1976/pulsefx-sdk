@@ -5,6 +5,8 @@
 @@ -4 +7 @@ export class GpuClient {
 -    this.worker = new Worker(new URL(`./worker.js?stamp=${stamp}`, import.meta.url), {type: 'module'});
 +    this.worker = new Worker(new URL(`./worker.js?stamp=${WORKER_BUST}-${stamp}`, import.meta.url), {type: 'module'});
-@@ -9 +12 @@ export class GpuClient {
+@@ -8,2 +11,2 @@ export class GpuClient {
+-      if(data.fatal) {this.close(new Error(data.fatal));progress(data.fatal);return;}
 -      if(data.status!==undefined||data.download!==undefined||data.completed||data.compositeMs!==undefined||data.mask!==undefined) {progress(data);return;}
++      if(data.fatal) {this.close(new Error(data.fatal));progress(data);return;}
 +      if(data.status!==undefined||data.download!==undefined||data.completed||data.compositeMs!==undefined||data.mask!==undefined||data.log!==undefined||data.device!==undefined) {progress(data);return;}  // fx-sdk: + log, device loss

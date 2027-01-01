@@ -67,9 +67,11 @@ test('a prop does not imply a background, and none clears one', () => {
 });
 
 test('passthrough does not require WebGPU; a video effect does', async () => {
+  const video = {kind: 'video', stop() { video.stopped = true; }};
+  const audio = {kind: 'audio', stop() { audio.stopped = true; }};
   const stream = {
-    getVideoTracks: () => [{kind: 'video', stop() {}}],
-    getAudioTracks: () => [{kind: 'audio', stop() {}}],
+    getVideoTracks: () => [video],
+    getAudioTracks: () => [audio],
   };
   const fx = await create(stream, {});
   assert.equal(fx.getStats().cooperative.requested, false);
@@ -81,6 +83,10 @@ test('passthrough does not require WebGPU; a video effect does', async () => {
   fx.setEnabled(false);
   assert.equal(fx.getStats().enabled, false);
   await fx.destroy();
+  assert.equal(fx.stream.getVideoTracks()[0], video);
+  assert.equal(fx.stream.getAudioTracks()[0], audio);
+  assert.equal(video.stopped, undefined);
+  assert.equal(audio.stopped, undefined);
   await assert.rejects(create(stream, {background: 'blur'}), /WebGPU/);
   assert.ok(support());
   const idle = await create(stream, {});

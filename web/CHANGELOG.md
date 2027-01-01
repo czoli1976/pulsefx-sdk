@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+The browser SDK stays at `1.0.0-rc.1`. Native crates are `0.1.0` and landed after that release candidate.
+
+- Repository docs now describe both the browser SDK and the Native Rust SDK.
+- Native video default model is `rvm`, matching the shared catalogue.
+- Native audio rejects every model except `dfn3-48k`.
+- Browser `PulseFX.destroy()` puts the caller's camera and microphone tracks back on `fx.stream` and does not stop those caller tracks.
+- GPU worker `{fatal}` messages are forwarded as the original object so the video session can report init and runtime failures.
+
 ## 1.0.0-rc.1
 
 Release candidate. Not a stable 1.0.0 tag. The public repository is `github.com/czoli1976/pulsefx-sdk`, tag `v1.0.0-rc.1`. The wasm release assets are published on that tag.

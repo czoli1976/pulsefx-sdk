@@ -2,7 +2,7 @@
 
 Read this before writing a call site. Then open only the file for the task.
 
-PulseFX 1.0.0-rc.1 is a browser SDK. One `MediaStream` goes in. One processed `MediaStream` comes out. The page keeps `getUserMedia`, WebRTC, and the call SDK. Tract is the only inference runtime. Video segmentation runs on Tract WebGPU. Face tracking runs on Tract wasm. Noise suppression runs on WASM. The wasm build is official Tract v0.23.12, commit `0a2327ccc9747ff19729e57322647a4ad85d3044`.
+PulseFX 1.0.0-rc.1 is the browser SDK. One `MediaStream` goes in. One processed `MediaStream` comes out. The page keeps `getUserMedia`, WebRTC, and the call SDK. Tract is the only inference runtime. Video segmentation runs on Tract WebGPU. Face tracking runs on Tract wasm. Noise suppression runs on WASM. The wasm build is official Tract v0.23.12, commit `0a2327ccc9747ff19729e57322647a4ad85d3044`. The repository also contains a Native Rust SDK in `native/`; this file does not describe that API.
 
 There is no npm install. There is no voice gate in this release. Passing `vad` throws. There is no `addModel`.
 

@@ -8,7 +8,7 @@ export class GpuClient {
     this.nextId = 1;
     this.pending = new Map();
     this.worker.onmessage = ({data}) => {
-      if(data.fatal) {this.close(new Error(data.fatal));progress(data.fatal);return;}
+      if(data.fatal) {this.close(new Error(data.fatal));progress(data);return;}
       if(data.status!==undefined||data.download!==undefined||data.completed||data.compositeMs!==undefined||data.mask!==undefined||data.log!==undefined||data.device!==undefined) {progress(data);return;}  // fx-sdk: + log, device loss
       const pending=this.pending.get(data.id);
       if(!pending) return;

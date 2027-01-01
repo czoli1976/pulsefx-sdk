@@ -13,12 +13,10 @@ use sha2::{Digest, Sha256};
 pub use backend::{Backend, BackendChoice, BackendInfo, Effect};
 
 /// Canonical video model manifest embedded from `shared/manifests/video-models.json`.
-pub const VIDEO_MANIFEST_JSON: &str =
-    include_str!("../../../shared/manifests/video-models.json");
+pub const VIDEO_MANIFEST_JSON: &str = include_str!("../../../shared/manifests/video-models.json");
 
 /// Canonical audio model manifest embedded from `shared/manifests/audio-models.json`.
-pub const AUDIO_MANIFEST_JSON: &str =
-    include_str!("../../../shared/manifests/audio-models.json");
+pub const AUDIO_MANIFEST_JSON: &str = include_str!("../../../shared/manifests/audio-models.json");
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct VideoManifest {
@@ -194,7 +192,8 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 
 /// Read a weight archive from disk and optionally verify its SHA-256 digest.
 pub fn load_verified_bytes(path: &Path, expected_sha256: Option<&str>) -> Result<Vec<u8>> {
-    let bytes = fs::read(path).with_context(|| format!("reading weight file {}", path.display()))?;
+    let bytes =
+        fs::read(path).with_context(|| format!("reading weight file {}", path.display()))?;
     if let Some(expected) = expected_sha256 {
         let actual = sha256_hex(&bytes);
         if !actual.eq_ignore_ascii_case(expected) {
@@ -278,11 +277,17 @@ mod tests {
         let vm = load_video_manifest().expect("video manifest");
         assert!(vm.models.iter().any(|m| m.id == "mediapipe-landscape"));
         assert!(vm.models.iter().any(|m| m.id == "rvm"));
+        assert!(vm.models.iter().any(|m| m.default && m.id == "rvm"));
 
         let am = load_audio_manifest().expect("audio manifest");
-        let dfn3 = am.models.iter().find(|m| m.id == "dfn3-48k").expect("dfn3-48k");
+        let dfn3 = am
+            .models
+            .iter()
+            .find(|m| m.id == "dfn3-48k")
+            .expect("dfn3-48k");
         assert_eq!(dfn3.rate, 48_000);
         assert_eq!(dfn3.files.len(), 3);
+        assert!(am.models.iter().any(|m| m.id == "gtcrn-16k"));
     }
 
     #[test]
