@@ -16,9 +16,9 @@ use std::time::Instant;
 
 use anyhow::{Context, Result};
 use parking_lot::Mutex;
+use pulsefx_core::Effect;
 use pulsefx_core::{VideoFxStats, VideoModelDef, find_video_model, load_verified_bytes};
 use pulsefx_tract::VideoSegmenter;
-use pulsefx_core::Effect;
 
 pub use apple_vision::{AppleVisionQuality, SegmentationEngine, apple_vision_supported};
 pub use compositor::{GpuCompositor, blur_plan};
@@ -102,7 +102,9 @@ pub struct PulseFxVideoHandle {
 }
 
 impl PulseFxVideoHandle {
-    pub fn set_backend(&self, backend: BackendChoice) { self.settings.lock().backend = backend; }
+    pub fn set_backend(&self, backend: BackendChoice) {
+        self.settings.lock().backend = backend;
+    }
     pub fn update(&self, settings: VideoFxSettings) {
         *self.settings.lock() = settings;
     }
@@ -187,7 +189,10 @@ impl TractTarget {
     }
 
     fn matches(&self, other: &Self) -> bool {
-        if self.backend != other.backend || self.model_id != other.model_id || self.rvm_dims != other.rvm_dims {
+        if self.backend != other.backend
+            || self.model_id != other.model_id
+            || self.rvm_dims != other.rvm_dims
+        {
             return false;
         }
         match (self.rvm_ratio, other.rvm_ratio) {
@@ -336,7 +341,8 @@ impl PulseFxVideo {
     #[cfg(any(target_os = "ios", target_os = "macos"))]
     fn ensure_compositor(&mut self) -> Result<()> {
         if self.compositor.is_none() {
-            let ctx = pulsefx_tract::shared_wgpu_context().context("initializing tract-wgpu context")?;
+            let ctx =
+                pulsefx_tract::shared_wgpu_context().context("initializing tract-wgpu context")?;
             self.compositor = Some(GpuCompositor::new(
                 ctx.device().clone(),
                 ctx.queue().clone(),
@@ -347,7 +353,7 @@ impl PulseFxVideo {
 
     fn cancel_pending_load(&mut self) {
         if self.pending_load.is_some() {
-            // Keep the receiver until the worker finishes; only one loader may run.
+            // Retain the receiver until its worker finishes, bounding concurrency to one.
             self.load_generation = self.load_generation.wrapping_add(1);
         }
     }
@@ -394,8 +400,14 @@ impl PulseFxVideo {
                     };
                     let bytes = load_verified_bytes(&path, expected)
                         .with_context(|| format!("loading video model {}", def.id))?;
-                    let (segmenter, fallback) =
-                        load_on_first_working(target_for_thread.backend, &def, &bytes, width, height, rvm_ratio)?;
+                    let (segmenter, fallback) = load_on_first_working(
+                        target_for_thread.backend,
+                        &def,
+                        &bytes,
+                        width,
+                        height,
+                        rvm_ratio,
+                    )?;
                     Ok(LoadedTract {
                         target: target_for_thread,
                         segmenter,
@@ -493,10 +505,9 @@ impl PulseFxVideo {
             .is_some_and(|t| t.matches(&target))
         {
             if self.segmenter.is_some()
-                && self
-                    .loaded_target
-                    .as_ref()
-                    .is_some_and(|t| t.backend == target.backend && t.compatible_with_frame(width, height))
+                && self.loaded_target.as_ref().is_some_and(|t| {
+                    t.backend == target.backend && t.compatible_with_frame(width, height)
+                })
             {
                 return Ok(TractReadiness::Ready {
                     loading_label: None,
@@ -517,10 +528,9 @@ impl PulseFxVideo {
         // 5. While loading, keep the previous segmenter running if compatible with `(width, height)`,
         //    otherwise pass raw camera frames through.
         if self.segmenter.is_some()
-            && self
-                .loaded_target
-                .as_ref()
-                .is_some_and(|t| t.backend == target.backend && t.compatible_with_frame(width, height))
+            && self.loaded_target.as_ref().is_some_and(|t| {
+                t.backend == target.backend && t.compatible_with_frame(width, height)
+            })
         {
             Ok(TractReadiness::Ready {
                 loading_label: Some(target.label),
@@ -632,7 +642,8 @@ impl PulseFxVideo {
     fn ensure_vision(&mut self, quality: AppleVisionQuality) -> Result<()> {
         let need_vision = self.vision.as_ref().is_none_or(|v| v.quality() != quality);
         if need_vision {
-            let ctx = pulsefx_tract::shared_wgpu_context().context("initializing tract-wgpu context")?;
+            let ctx =
+                pulsefx_tract::shared_wgpu_context().context("initializing tract-wgpu context")?;
             self.vision = Some(apple_vision::AppleVisionSegmenter::new(
                 quality,
                 ctx.device().clone(),
@@ -1241,6 +1252,42 @@ mod tests {
         (y, u, v)
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn explicit_metal_and_wgpu_switch_on_real_device() {
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let settings = VideoFxSettings {
+            enabled: true,
+            backend: BackendChoice::Explicit(Backend::Metal),
+            background: BackgroundMode::Color([0.2, 0.3, 0.4]),
+            ..Default::default()
+        };
+        let mut fx =
+            PulseFxVideo::new(repo.join("web/samples/playground/weights"), settings, false);
+        let y = vec![128; 256 * 144];
+        let uv = vec![128; 256 * 144 / 2];
+        let mut out_y = vec![0; y.len()];
+        let mut out_uv = vec![0; uv.len()];
+        for wanted in [Backend::Metal, Backend::Wgpu, Backend::Metal] {
+            fx.handle().set_backend(BackendChoice::Explicit(wanted));
+            let deadline = Instant::now() + std::time::Duration::from_secs(60);
+            loop {
+                let processed = fx
+                    .process_nv12(&y, 256, &uv, 256, 256, 144, &mut out_y, &mut out_uv)
+                    .unwrap();
+                if processed && fx.stats().inference_backend == Some(wanted) {
+                    break;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "backend switch timed out: {wanted}"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert!(fx.stats().backend_fallback.is_none());
+        }
+    }
+
     #[test]
     fn mediapipe_landscape_blur_and_color_on_still_fixture() {
         let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -1809,6 +1856,26 @@ mod tests {
         }
 
         unsafe { apple_metal::cv_release(in_pb) };
+    }
+
+    #[test]
+    fn changing_target_waits_for_worker_and_discards_stale_errors() {
+        let mut fx = PulseFxVideo::new(PathBuf::new(), VideoFxSettings::default(), false);
+        let (_, target) = TractTarget::from_request("mediapipe-landscape", 640, 480, None).unwrap();
+        let (tx, rx) = mpsc::channel();
+        fx.pending_load = Some(PendingLoad {
+            generation: 0,
+            target,
+            rx,
+        });
+        fx.poll_tract_ready("rvm", 640, 480, None).unwrap();
+        assert_eq!(
+            fx.pending_load.as_ref().unwrap().target.model_id,
+            "mediapipe-landscape"
+        );
+        tx.send(Err("obsolete load failure".into())).unwrap();
+        fx.poll_tract_ready("rvm", 640, 480, None).unwrap();
+        assert_eq!(fx.pending_load.as_ref().unwrap().target.model_id, "rvm");
     }
 
     #[test]

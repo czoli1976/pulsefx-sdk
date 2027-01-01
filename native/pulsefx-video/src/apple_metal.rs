@@ -289,3 +289,36 @@ impl MetalCvInterop {
         unsafe { pfx_metal_cache_flush(self.cache) };
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    unsafe extern "C" {
+        fn CVPixelBufferCreate(
+            allocator: *const c_void,
+            width: usize,
+            height: usize,
+            format: u32,
+            attributes: *const c_void,
+            output: *mut *mut c_void,
+        ) -> i32;
+    }
+    #[test]
+    fn nv12_range_is_preserved_at_the_ffi_boundary() {
+        for (format, supported) in [
+            (u32::from_be_bytes(*b"420v"), true),
+            (u32::from_be_bytes(*b"420f"), false),
+        ] {
+            let mut pb = std::ptr::null_mut();
+            unsafe {
+                assert_eq!(
+                    CVPixelBufferCreate(std::ptr::null(), 4, 4, format, std::ptr::null(), &mut pb),
+                    0
+                );
+                let info = cv_pixel_buffer_info(pb);
+                cv_release(pb);
+                assert_eq!(info.unwrap(), (4, 4, supported));
+            }
+        }
+    }
+}
