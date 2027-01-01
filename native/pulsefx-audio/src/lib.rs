@@ -74,6 +74,9 @@ impl PulseFxAudio {
         if def.files.len() != 3 {
             anyhow::bail!("audio model {model_id} expected 3 DFN3 files, got {}", def.files.len());
         }
+        if verify_sha256 && def.sha256.len() != def.files.len() {
+            anyhow::bail!("audio model {model_id} missing sha256 entries for verification");
+        }
         let enc_sha = if verify_sha256 { def.sha256.first().map(String::as_str) } else { None };
         let erb_sha = if verify_sha256 { def.sha256.get(1).map(String::as_str) } else { None };
         let df_sha = if verify_sha256 { def.sha256.get(2).map(String::as_str) } else { None };
@@ -122,7 +125,7 @@ impl PulseFxAudio {
             return Ok(());
         }
         if !self.was_enabled {
-            let _ = self.engine.reset();
+            self.engine.reset()?;
             self.was_enabled = true;
         }
         if let Some(p) = self.params.try_lock()
