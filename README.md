@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/media/hero.jpg" alt="PulseFX: browser video and audio effects running on Tract" width="100%">
+  <img src="web/docs/media/hero.jpg" alt="PulseFX: browser video and audio effects running on Tract" width="100%">
 </p>
 
 <h1 align="center">PulseFX SDK</h1>
@@ -22,10 +22,10 @@
   <a href="#props">Props</a> ·
   <a href="#logo-overlay">Logo overlay</a> ·
   <a href="#built-on-tract">Built on Tract</a> ·
-  <a href="docs/getting-started.md">Getting started</a> ·
-  <a href="docs/api-reference.md">API</a> ·
+  <a href="web/docs/getting-started.md">Getting started</a> ·
+  <a href="web/docs/api-reference.md">API</a> ·
   <a href="MODEL-LICENCES.md">Models</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="web/CHANGELOG.md">Changelog</a>
 </p>
 
 ---
@@ -35,8 +35,14 @@
 PulseFX is a bench for what Tract can run in the browser today: person matting, virtual backgrounds, colour correction, head-locked props, and microphone denoise. Video frames go through an advanced WebGPU compositor.
 
 <p align="center">
-  <img src="docs/media/effects.jpg" alt="PulseFX background blur, virtual library background, and a head-locked party hat" width="100%">
+  <img src="web/docs/media/effects.jpg" alt="PulseFX background blur, virtual library background, and a head-locked party hat" width="100%">
 </p>
+
+## Repository layout
+
+- [`web/`](web/) contains the browser SDK, playground, documentation and WASM build scripts.
+- [`native/`](native/) contains the Rust video/audio crates and LiveKit adapters. See [native backends](native/BACKENDS.md) for Metal, wgpu and CPU selection.
+- [`shared/`](shared/) contains the model manifests and native compositor shaders.
 
 ## What it does
 
@@ -67,10 +73,10 @@ await fx.ready;
 
 ## Props
 
-Head-locked props follow the face. Built-ins include stickers, 3D meshes, the clown look, and the Angine looks. The neon-abstract pack adds more stickers and meshes. A new prop is a folder with `props.json` (`fx-props/1`) loaded by `loadPropPack`. Details: [prop packs](site/docs/prop-packs.html) and [getting started](docs/getting-started.md).
+Head-locked props follow the face. Built-ins include stickers, 3D meshes, the clown look, and the Angine looks. The neon-abstract pack adds more stickers and meshes. A new prop is a folder with `props.json` (`fx-props/1`) loaded by `loadPropPack`. Details: [prop packs](web/site/docs/prop-packs.html) and [getting started](web/docs/getting-started.md).
 
 <p align="center">
-  <img src="docs/media/props.jpg" alt="PulseFX props gallery: party hat, star glasses, moustache, crown, glasses, neon visor, particle aura, wire icosphere, clown, and Angine white" width="100%">
+  <img src="web/docs/media/props.jpg" alt="PulseFX props gallery: party hat, star glasses, moustache, crown, glasses, neon visor, particle aura, wire icosphere, clown, and Angine white" width="100%">
 </p>
 
 ```js
@@ -88,7 +94,7 @@ await fx.setProp(pack.spec('neon-grid-visor'));
 The logo is a GPU pass after the background composite and the props, on every output frame. It stays on the same handle across `setModel`. `setOverlay` starts video when it is not already running.
 
 <p align="center">
-  <img src="docs/media/overlay.jpg" alt="PulseFX logo overlay on the bottom-left of a composited frame" width="100%">
+  <img src="web/docs/media/overlay.jpg" alt="PulseFX logo overlay on the bottom-left of a composited frame" width="100%">
 </p>
 
 ```js
@@ -124,7 +130,7 @@ PulseFX is built on [Sonos Tract](https://github.com/sonos/tract), the Rust neur
 - **Tract is the only runtime.** There is no ONNX Runtime, TFLite, or second inference backend in this SDK.
 - **Video** uses Tract’s WebGPU segmenter (`tract-wgpu`) for the person mask, then the advanced PulseFX WebGPU compositor, including colour correction.
 - **Face and audio** use Tract wasm on the CPU.
-- **Weights** ship as Tract NNEF archives in `samples/playground/weights/`.
+- **Weights** ship as Tract NNEF archives in `web/samples/playground/weights/`.
 - **Pin:** official Tract **v0.23.12**, commit `0a2327ccc9747ff19729e57322647a4ad85d3044`.
 
 [Ckristian Zoli](https://www.linkedin.com/in/ckristianzoli) holds the copyright on this SDK and is a contributor to Tract. This page does not attribute particular Tract pull requests.
@@ -132,6 +138,7 @@ PulseFX is built on [Sonos Tract](https://github.com/sonos/tract), the Rust neur
 ## Run the playground
 
 ```sh
+cd web
 ./scripts/build-wasm.sh
 ./run.sh
 ```
@@ -139,27 +146,32 @@ PulseFX is built on [Sonos Tract](https://github.com/sonos/tract), the Rust neur
 Open [http://localhost:8735/samples/playground/](http://localhost:8735/samples/playground/) in a browser with WebGPU. On this Mac, Chrome, Firefox, and Safari ran that page.
 
 <p align="center">
-  <img src="docs/media/playground.jpg" alt="PulseFX playground running RVM on Tract, with a party hat on the sample clip" width="100%">
+  <img src="web/docs/media/playground.jpg" alt="PulseFX playground running RVM on Tract, with a party hat on the sample clip" width="100%">
 </p>
 
-The playground calls `PulseFX.create`. Converted Tract NNEF models are already in the tree. Wasm files are not stored in git. `scripts/build-wasm.sh` checks out Tract v0.23.12 and writes the release records.
+The playground calls `PulseFX.create`. Converted Tract NNEF models are already in the tree. Wasm files are not stored in git. `web/scripts/build-wasm.sh` checks out Tract v0.23.12 and writes the release records.
 
-The public repository is [github.com/czoli1976/pulsefx-sdk](https://github.com/czoli1976/pulsefx-sdk). The `v1.0.0-rc.1` wasm assets are on that release. `./scripts/fetch-release-wasm.sh` downloads them and checks `SHA256SUMS`. You can also build the wasm locally.
+The public repository is [github.com/czoli1976/pulsefx-sdk](https://github.com/czoli1976/pulsefx-sdk). The `v1.0.0-rc.1` wasm assets are on that release. `./web/scripts/fetch-release-wasm.sh` downloads them and checks `SHA256SUMS`. You can also build the wasm locally.
 
 ## Models and licences
 
-Video models: [`sdk/fx-inference/models.json`](sdk/fx-inference/models.json). Audio models: [`sdk/pulsefx-audio/models.json`](sdk/pulsefx-audio/models.json).
+Video models: [`sdk/fx-inference/models.json`](web/sdk/fx-inference/models.json). Audio models: [`sdk/pulsefx-audio/models.json`](web/sdk/pulsefx-audio/models.json).
 
-Those catalogues list every model in this release. The set is a showcase of the SDK, and of Tract inference on WebGPU and wasm. An application can edit either `models.json` and keep only the models it uses. Keep the wasm hashes, leave one video default, and pass `model` when the remaining video id is not `rvm`. Details: [model catalogue](site/docs/models.html#trim).
+Those catalogues list every model in this release. The set is a showcase of the SDK, and of Tract inference on WebGPU and wasm. An application can edit either `models.json` and keep only the models it uses. Keep the wasm hashes, leave one video default, and pass `model` when the remaining video id is not `rvm`. Details: [model catalogue](web/site/docs/models.html#trim).
 
 SDK code is Apache-2.0 ([`LICENSE`](LICENSE)). Third-party notices: [`NOTICE`](NOTICE). Model licences: [`MODEL-LICENCES.md`](MODEL-LICENCES.md). **RVM weights are GPL-3.0.**
 
 ## Tests
 
+From the repository root:
+
 ```sh
-./test.sh
+./web/test.sh
+cargo test --manifest-path native/Cargo.toml --workspace --all-features --lib -- --test-threads=1
 ```
+
+Native integration fixtures require a supported GPU; Apple Vision and CVPixelBuffer coverage require macOS.
 
 ## Browsers
 
-Video needs WebGPU, including in workers. On this Mac, Chrome, Firefox, and Safari ran the playground. The recorded results are in [`sdk/COMPATIBILITY.md`](sdk/COMPATIBILITY.md). Edge was not re-run in the 22 Dec 2026 walk. WebGL 2 is not a live video path.
+Video needs WebGPU, including in workers. On this Mac, Chrome, Firefox, and Safari ran the playground. The recorded results are in [`sdk/COMPATIBILITY.md`](web/sdk/COMPATIBILITY.md). Edge was not re-run in the 22 Dec 2026 walk. WebGL 2 is not a live video path.
