@@ -84,7 +84,7 @@ impl Default for VideoFxSettings {
             enabled: false,
             engine: SegmentationEngine::TractWgpu,
             backend: BackendChoice::Auto,
-            model_id: "mediapipe-landscape".to_string(),
+            model_id: "rvm".to_string(),
             background: BackgroundMode::Blur { strength: 32.0 },
             refine: false,
             harmonize: 0.0,
@@ -1928,6 +1928,11 @@ mod tests {
         }
 
         unsafe { apple_metal::cv_release(in_pb) };
+    }
+
+    #[test]
+    fn default_video_model_matches_the_catalogue() {
+        assert_eq!(VideoFxSettings::default().model_id, "rvm");
     }
 
     #[test]

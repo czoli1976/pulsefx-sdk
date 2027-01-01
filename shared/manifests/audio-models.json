@@ -4,6 +4,7 @@
   "wasmSha256": {"pulsefx_audio.wasm": "9361f87b8a9b121056fce612a588ece9c273d350834a448a2d28acb443f0e068"},
   "_wasmNote": "wasmSha256 = sha256 of the main Tract wasm by file name (the pulse wasm's is dfn3-48k wasmSha256). pulsefx-core/load-wasm.mjs keys the fx-wasm Cache Storage entry by it and refuses a mismatch; a rebuilt wasm needs its new hash here.",
   "_note2": "One list; `type` is 'ns' (noise suppression) or 'vad'. enabled:false + reason = listed but not selectable until its parity check passes. lazy = fetched on first use. lag = the model's own content delay in model-rate samples. gate = per-VAD-engine gate defaults (design choices, not measurements).",
+  "_nativeNote": "Native pulsefx-audio currently loads only dfn3-48k. The other ids in this file are the web catalogue.",
   "models": [
     {
       "id": "fastenhancer-t-48k",

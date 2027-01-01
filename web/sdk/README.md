@@ -1,6 +1,6 @@
 # PulseFX SDK modules
 
-The public entry is `PulseFX.create` in `pulsefx/index.mjs`. One `MediaStream` in, one `MediaStream` out.
+The browser public entry is `PulseFX.create` in `pulsefx/index.mjs`. One `MediaStream` in, one `MediaStream` out. Native crates are documented in [`native/README.md`](../../../native/README.md).
 
 - `pulsefx-video/` — `createVideoEffects`, exposed as `fx.video`
 - `pulsefx-audio/` — `createAudioEffects`, exposed as `fx.audio`

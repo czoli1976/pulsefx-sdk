@@ -160,6 +160,7 @@ Taken from sonos/tract `examples/pixel-lab` on main (`0abea252`, `f196a39`) and 
 | `pulsefx-video/worker.js` | `harmonize` writes `background.harmonize` so `restoreComposer` keeps it |
 | `pulsefx-video/gpu-client.js` | progress also forwards `{device}` messages |
 | `pulsefx-video/gpu-client.js` | `WORKER_BUST` = `20261213-rebind` |
+| `pulsefx-video/gpu-client.js` | `{fatal}` is forwarded as the original worker object, not the fatal string |
 
 ## Weather: mood cloud and seasonal particles (3 Dec 2026)
 

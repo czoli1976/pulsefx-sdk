@@ -1,13 +1,13 @@
 <p align="center">
-  <img src="web/docs/media/hero.jpg" alt="PulseFX: browser video and audio effects running on Tract" width="100%">
+  <img src="web/docs/media/hero.jpg" alt="PulseFX: video and audio effects running on Tract" width="100%">
 </p>
 
 <h1 align="center">PulseFX SDK</h1>
 
 <p align="center">
-  <strong>Browser video and audio effects, running on <a href="https://github.com/sonos/tract">Tract</a>.</strong><br>
-  One <code>MediaStream</code> in. One <code>MediaStream</code> out.<br>
-  Camera capture, WebRTC, and the call SDK stay on your page.
+  <strong>Video and audio effects, running on <a href="https://github.com/sonos/tract">Tract</a>.</strong><br>
+  Browser SDK: one <code>MediaStream</code> in, one <code>MediaStream</code> out.<br>
+  Native SDK: Rust crates for frames, Metal/wgpu, and LiveKit.
 </p>
 
 <p align="center">
@@ -18,21 +18,24 @@
 </p>
 
 <p align="center">
+  <a href="#browser-sdk">Browser</a> ·
+  <a href="#native-sdk">Native</a> ·
   <a href="#run-the-playground">Playground</a> ·
   <a href="#props">Props</a> ·
   <a href="#logo-overlay">Logo overlay</a> ·
   <a href="#built-on-tract">Built on Tract</a> ·
-  <a href="web/docs/getting-started.md">Getting started</a> ·
-  <a href="web/docs/api-reference.md">API</a> ·
+  <a href="web/docs/getting-started.md">Web getting started</a> ·
+  <a href="native/README.md">Native getting started</a> ·
+  <a href="web/docs/api-reference.md">Web API</a> ·
   <a href="MODEL-LICENCES.md">Models</a> ·
   <a href="web/CHANGELOG.md">Changelog</a>
 </p>
 
 ---
 
-**Tract is the inference runtime.** PulseFX does not ship a second engine. Video segmentation runs on Tract’s WebGPU path. Face tracking runs on Tract wasm. Noise suppression runs on WASM. The wasm build is pinned to official [Tract v0.23.12](https://github.com/sonos/tract/releases/tag/v0.23.12).
+**Tract is the inference runtime.** PulseFX does not ship a second engine. The repository started as a browser SDK. Native Rust crates were added after `v1.0.0-rc.1`. The two surfaces share Tract and the NNEF weights. They do not share one public API, and Native does not yet run every web effect.
 
-PulseFX is a bench for what Tract can run in the browser today: person matting, virtual backgrounds, colour correction, head-locked props, and microphone denoise. Video frames go through an advanced WebGPU compositor.
+The wasm build is pinned to official [Tract v0.23.12](https://github.com/sonos/tract/releases/tag/v0.23.12). Native currently builds against a Tract git revision recorded in [`native/Cargo.toml`](native/Cargo.toml).
 
 <p align="center">
   <img src="web/docs/media/effects.jpg" alt="PulseFX background blur, virtual library background, and a head-locked party hat" width="100%">
@@ -41,8 +44,12 @@ PulseFX is a bench for what Tract can run in the browser today: person matting, 
 ## Repository layout
 
 - [`web/`](web/) contains the browser SDK, playground, documentation and WASM build scripts.
-- [`native/`](native/) contains the Rust video/audio crates and LiveKit adapters. See [native backends](native/BACKENDS.md) for Metal, wgpu and CPU selection.
-- [`shared/`](shared/) contains the model manifests and native compositor shaders.
+- [`native/`](native/) contains the Rust video/audio crates and LiveKit adapters. Start at [`native/README.md`](native/README.md). Backends: [`native/BACKENDS.md`](native/BACKENDS.md).
+- [`shared/`](shared/) contains the Native model manifests and compositor shaders.
+
+## Browser SDK
+
+The published `v1.0.0-rc.1` surface is the browser SDK. One `MediaStream` goes in. One processed `MediaStream` comes out. Camera capture, WebRTC, and the call SDK stay on the page.
 
 ## What it does
 
@@ -70,6 +77,14 @@ await fx.ready;
 ```
 
 `fx.setEnabled(false)` puts the original camera and microphone tracks back on `fx.stream`. `fx.setBackground('none')` clears the background.
+
+## Native SDK
+
+Native is a Rust workspace, version `0.1.0`. It processes I420, NV12, and Apple `CVPixelBuffer` frames. Video inference uses Tract Metal on Apple and Tract wgpu elsewhere. Audio is DeepFilterNet3 on the CPU. `pulsefx-livekit` wraps those processors for LiveKit tracks.
+
+Native video can load the same 12 segmentation ids as the web catalogue, including RVM. The default model is `rvm`. Backgrounds are blur, a flat colour, or a still image. Refine and colour correction are available. Props, face tracking, logo overlay, weather, looping video backgrounds, hold, and motion warp stay on the web SDK for now.
+
+Details: [`native/README.md`](native/README.md). Current Native scope and deferred work: [`ROADMAP.md`](ROADMAP.md).
 
 ## Props
 
@@ -128,10 +143,13 @@ The longer side of the decoded logo is capped at 2048 px. A failed load emits `o
 PulseFX is built on [Sonos Tract](https://github.com/sonos/tract), the Rust neural-network runtime.
 
 - **Tract is the only runtime.** There is no ONNX Runtime, TFLite, or second inference backend in this SDK.
-- **Video** uses Tract’s WebGPU segmenter (`tract-wgpu`) for the person mask, then the advanced PulseFX WebGPU compositor, including colour correction.
-- **Face and audio** use Tract wasm on the CPU.
+- **Browser video** uses Tract’s WebGPU segmenter (`tract-wgpu`) for the person mask, then the PulseFX WebGPU compositor, including colour correction.
+- **Browser face and audio** use Tract wasm on the CPU.
+- **Native video** uses Tract Metal or Tract wgpu, then a wgpu compositor. Optional Apple Vision can supply the person mask on macOS and iOS.
+- **Native audio** uses Tract on the CPU and currently runs DeepFilterNet3 only.
 - **Weights** ship as Tract NNEF archives in `web/samples/playground/weights/`.
-- **Pin:** official Tract **v0.23.12**, commit `0a2327ccc9747ff19729e57322647a4ad85d3044`.
+- **Browser pin:** official Tract **v0.23.12**, commit `0a2327ccc9747ff19729e57322647a4ad85d3044`.
+- **Native pin:** the git revision in [`native/Cargo.toml`](native/Cargo.toml).
 
 [Ckristian Zoli](https://www.linkedin.com/in/ckristianzoli) holds the copyright on this SDK and is a contributor to Tract. This page does not attribute particular Tract pull requests.
 
@@ -157,7 +175,7 @@ The public repository is [github.com/czoli1976/pulsefx-sdk](https://github.com/c
 
 Video models: [`sdk/fx-inference/models.json`](web/sdk/fx-inference/models.json). Audio models: [`sdk/pulsefx-audio/models.json`](web/sdk/pulsefx-audio/models.json).
 
-Those catalogues list every model in this release. The set is a showcase of the SDK, and of Tract inference on WebGPU and wasm. An application can edit either `models.json` and keep only the models it uses. Keep the wasm hashes, leave one video default, and pass `model` when the remaining video id is not `rvm`. Details: [model catalogue](web/site/docs/models.html#trim).
+Those catalogues list every model the browser SDK ships. Native video reads the same ids from [`shared/manifests/video-models.json`](shared/manifests/video-models.json). Native audio currently loads only `dfn3-48k`, even though [`shared/manifests/audio-models.json`](shared/manifests/audio-models.json) still lists the web audio catalogue. An application can edit either web `models.json` and keep only the models it uses. Keep the wasm hashes, leave one video default, and pass `model` when the remaining video id is not `rvm`. Details: [model catalogue](web/site/docs/models.html#trim).
 
 SDK code is Apache-2.0 ([`LICENSE`](LICENSE)). Third-party notices: [`NOTICE`](NOTICE). Model licences: [`MODEL-LICENCES.md`](MODEL-LICENCES.md). **RVM weights are GPL-3.0.**
 

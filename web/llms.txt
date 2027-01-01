@@ -1,13 +1,15 @@
-# PulseFX SDK 1.0.0-rc.1
+# PulseFX SDK
 
-Browser video and audio effects. Tract is the only inference runtime.
-One MediaStream in, one processed MediaStream out.
+Browser video and audio effects, plus a Native Rust SDK. Tract is the only inference runtime.
+
+Browser: one MediaStream in, one processed MediaStream out.
+Native: see `native/README.md`. The LLM files below describe the browser handle only.
 
 This file is the index. Open the guide for the task. Do not invent models, detectors, prop ids, or APIs.
 
 ## LLM files
 
-- [Start here](sdk/pulsefx/LLM.md): what the SDK is, how to run it, the first calls, and the hard rules.
+- [Start here](sdk/pulsefx/LLM.md): what the browser SDK is, how to run it, the first calls, and the hard rules.
 - [API](sdk/pulsefx/LLM-api.md): handle, video, audio, overlay, colour correction, stats, and teardown.
 - [Models](sdk/pulsefx/LLM-models.md): video ids, noise-suppression ids, face landmarkers, and catalogue rules.
 - [Props](sdk/pulsefx/LLM-props.md): built-in props, `fx-props/1` packs, and weather.
