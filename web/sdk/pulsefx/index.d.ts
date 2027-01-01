@@ -5,6 +5,27 @@ export const PACK_SCHEMA: 'fx-props/1';
 /** Empty string when video can start. Otherwise the reason it cannot. */
 export function support(win?: typeof globalThis): string;
 
+/** Video inference runs on WebGPU. WebGL is not a backend. */
+export type VideoBackend = 'webgpu';
+/** Audio inference runs in WebAssembly, on the CPU. */
+export type AudioBackend = 'wasm';
+export interface BackendInfo<Id extends string> {
+  backend: Id;
+  /** Whether it works in this browser, on this device. */
+  available: boolean;
+  /** The one 'auto' picks. */
+  isDefault: boolean;
+  /** GPU name, when the browser tells it. */
+  device: string | null;
+  unavailableReason: string | null;
+}
+/** Backends each effect can use in a browser, best first. */
+export function videoBackends(win?: typeof globalThis): Promise<BackendInfo<VideoBackend>[]>;
+export function audioBackends(win?: typeof globalThis): Promise<BackendInfo<AudioBackend>[]>;
+/** What 'auto' picks here. Rejects with the reason when nothing works. */
+export function defaultVideoBackend(win?: typeof globalThis): Promise<VideoBackend>;
+export function defaultAudioBackend(win?: typeof globalThis): Promise<AudioBackend>;
+
 export function defaultNsModel(): string;
 
 export interface PulseFXPlan {
@@ -15,6 +36,7 @@ export interface PulseFXPlan {
   prop: {id: string; [key: string]: unknown} | null;
   /** Workgroup cooperative matrices. Off unless requested. */
   cooperative: boolean;
+  backends: {video: VideoBackend; audio: AudioBackend};
   video: boolean;
 }
 
@@ -30,6 +52,8 @@ export interface PulseFXOptions {
    * Off by default. When the adapter cannot do it, the normal kernels run and nothing is thrown.
    */
   cooperative?: boolean;
+  /** Inference backend of each effect, chosen apart. Omitted is 'auto'. An unknown one throws. */
+  backends?: {video?: 'auto' | VideoBackend; audio?: 'auto' | AudioBackend};
   /** Same flag as cooperative. */
   subgroupMatrices?: boolean;
   /** Camera ingest. auto sends a VideoFrame when both devices can import one, otherwise an ImageBitmap. */
@@ -114,6 +138,8 @@ export interface PulseFXHandle {
     model: string | null;
     audioModel: string | null;
     cooperative: {requested: boolean; supported: boolean; active: boolean};
+    /** Backend each running effect is on. Null while that effect is not running. */
+    backends: {video: VideoBackend | null; audio: AudioBackend | null};
     info: object | null;
     video: {
       fps: number; modelFps: number; modelMs: number | null; compositeMs: number | null; compositeMsMean: number | null;
@@ -131,6 +157,10 @@ export function create(stream: MediaStream, options?: PulseFXOptions): Promise<P
 export const PulseFX: {
   create: typeof create;
   support: typeof support;
+  videoBackends: typeof videoBackends;
+  audioBackends: typeof audioBackends;
+  defaultVideoBackend: typeof defaultVideoBackend;
+  defaultAudioBackend: typeof defaultAudioBackend;
   resolvePlan: typeof resolvePlan;
   defaultNsModel: typeof defaultNsModel;
   PACK_SCHEMA: typeof PACK_SCHEMA;

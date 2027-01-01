@@ -164,6 +164,7 @@ Built-in ids are the keys of `BUILTIN_PROPS` in `sdk/pulsefx-compositor/props.mj
 | denoise, no audio track | `Error: audio denoise needs an audio track` |
 | video effect and `support()` is non-empty | `Error` with that string |
 | bad `logLevel` | `RangeError` |
+| unknown `backends.video` or `backends.audio` | `RangeError` naming the accepted ones |
 | bad `ingest` | `RangeError` naming `auto, videoframe, canvas` |
 | bad `tractKnobs` | `TypeError` |
 | audio context not 48000 Hz, or the audio worker fails before ready | `create` rejects |

@@ -1,12 +1,16 @@
 //! Shared model manifest types, SHA-256 verification, and telemetry structs
 //! for PulseFX Native SDK.
 
+mod backend;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+pub use backend::{Backend, BackendChoice, BackendInfo, Effect};
 
 /// Canonical video model manifest embedded from `shared/manifests/video-models.json`.
 pub const VIDEO_MANIFEST_JSON: &str =
@@ -211,7 +215,12 @@ pub struct VideoFxStats {
     #[serde(default)]
     pub loading_model_id: String,
     pub model_id: String,
+    /// Label of what ran the last frame, for display.
     pub backend: String,
+    /// Inference backend in use, or `None` before the first frame and with Apple Vision.
+    pub inference_backend: Option<Backend>,
+    /// Why `Auto` is not on the platform's first choice.
+    pub backend_fallback: Option<String>,
     pub width: u32,
     pub height: u32,
     pub infer_ms: f32,
@@ -247,6 +256,7 @@ impl Dfn3Stage {
 pub struct AudioFxStats {
     pub enabled: bool,
     pub model_id: String,
+    pub inference_backend: Option<Backend>,
     pub hop_ms: f32,
     pub max_hop_ms: f32,
     pub last_lsnr_db: Option<f32>,

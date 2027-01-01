@@ -236,7 +236,10 @@ mod native {
 
         /// Zero-copy Vision run on an `IOSurface` `CVPixelBufferRef`.
         /// Returns a retained (`+1`) `OneComponent8` mask `CVPixelBufferRef` and `(mw, mh)`.
-        pub fn infer_cvpb_to_mask_cvpb(
+        /// # Safety
+        /// `in_cvpb` must remain a live CVPixelBuffer throughout this call.
+        /// The returned buffer transfers one owned retain to the caller.
+        pub unsafe fn infer_cvpb_to_mask_cvpb(
             &mut self,
             in_cvpb: *mut c_void,
             cg_orientation: u32,
@@ -316,3 +319,8 @@ mod native {
 
 #[cfg(all(any(target_os = "ios", target_os = "macos"), feature = "apple-vision"))]
 pub(crate) use native::AppleVisionSegmenter;
+
+impl SegmentationEngine {
+    #[allow(non_upper_case_globals)]
+    pub const Tract: Self = Self::TractWgpu;
+}

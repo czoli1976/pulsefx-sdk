@@ -13,6 +13,10 @@ on:
       - 'shared/**'
       - '.github/workflows/native.yml'
 
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   native-tests:
     runs-on: macos-latest

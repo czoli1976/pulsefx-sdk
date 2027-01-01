@@ -19,3 +19,10 @@ tract-onnx-opl.workspace = true
 tract-gpu.workspace = true
 tract-wgpu.workspace = true
 wgpu.workspace = true
+
+[target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
+metal.workspace = true
+tract-metal.workspace = true
+
+[dev-dependencies]
+image.workspace = true

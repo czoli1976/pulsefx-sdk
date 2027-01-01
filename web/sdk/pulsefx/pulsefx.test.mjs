@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {create, resolvePlan, support, defaultNsModel, PulseFX, formatR, rvmNetworkSize, cooperativeSupport, inspectorView, FrameRate, createLogger, setLogLevel, getLogLevel, addLogSink, listModels, CAPTURES, listAudioModels, minLatencySamples, AV_WINDOW} from './index.mjs';
+import {videoBackends, audioBackends, defaultVideoBackend, defaultAudioBackend} from './index.mjs';
 import {parsePropPack, PACK_SCHEMA} from '../pulsefx-compositor/prop-pack.mjs';
 
 test('cooperative matrices are the only opt-in, and they start off', () => {
@@ -106,4 +107,44 @@ test('PulseFX exports the SDK logger', () => {
   off();
   assert.equal(seen.at(-1)?.message, 'logger export');
   assert.equal(seen.at(-1)?.scope, 'pulsefx-test');
+});
+
+function browser(gpu) {
+  return {
+    navigator: {gpu}, Worker: class {}, WebAssembly,
+    HTMLCanvasElement: {prototype: {transferControlToOffscreen() {}}},
+    HTMLVideoElement: {prototype: {requestVideoFrameCallback() {}}},
+  };
+}
+
+test('each effect lists its own backends and default', async () => {
+  const win = browser({requestAdapter: async () => ({info: {vendor: 'apple', architecture: 'metal-3'}})});
+  assert.deepEqual(await videoBackends(win), [{backend: 'webgpu', available: true, isDefault: true, device: 'apple metal-3', unavailableReason: null}]);
+  assert.deepEqual((await audioBackends(win)).map(info => info.backend), ['wasm']);
+  assert.equal(await defaultVideoBackend(win), 'webgpu');
+  assert.equal(await defaultAudioBackend(win), 'wasm');
+});
+
+test('a backend that cannot run is listed with the reason and is not the default', async () => {
+  for (const [gpu, reason] of [
+    [undefined, /no WebGPU/],
+    [{requestAdapter: async () => null}, /found no GPU/],
+    [{requestAdapter: async () => { throw new Error('lost'); }}, /failed to start: lost/],
+  ]) {
+    const [info] = await videoBackends(browser(gpu));
+    assert.equal(info.available, false);
+    assert.equal(info.isDefault, false);
+    assert.match(info.unavailableReason, reason);
+    await assert.rejects(defaultVideoBackend(browser(gpu)), reason);
+    assert.equal(await defaultAudioBackend(browser(gpu)), 'wasm');
+  }
+});
+
+test('backends are chosen apart, and an unknown one throws', () => {
+  assert.deepEqual(resolvePlan({}).backends, {video: 'webgpu', audio: 'wasm'});
+  assert.deepEqual(resolvePlan({backends: {video: 'webgpu', audio: 'auto'}}).backends, {video: 'webgpu', audio: 'wasm'});
+  assert.throws(() => resolvePlan({backends: {video: 'webgl'}}), /Unknown video backend "webgl"/);
+  assert.throws(() => resolvePlan({backends: {audio: 'webgpu'}}), /Unknown audio backend/);
+  assert.throws(() => resolvePlan({backends: {vidoe: 'webgpu'}}), /has no "vidoe"/);
+  assert.throws(() => resolvePlan({backends: 'webgpu'}), TypeError);
 });

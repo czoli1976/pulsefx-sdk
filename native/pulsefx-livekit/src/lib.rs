@@ -8,14 +8,16 @@ use livekit::webrtc::video_frame::{I420Buffer, NV12Buffer, VideoBuffer, VideoFra
 use livekit::{AudioTrackProcessor, VideoTrackProcessor};
 use pulsefx_audio::PulseFxAudio;
 
-pub use pulsefx_audio::PulseFxAudioHandle;
+pub use pulsefx_audio::{PulseFxAudioHandle, audio_backends, default_audio_backend};
 pub use pulsefx_core::{AudioFxStats, Dfn3Params, Dfn3Stage, VideoFxStats};
+pub use pulsefx_core::{Backend, BackendChoice, BackendInfo};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 pub use pulsefx_video::apple_metal;
 pub use pulsefx_video::{
     AppleVisionQuality, BackgroundMode, PulseFxVideo, PulseFxVideoHandle, SegmentationEngine,
     VideoFxSettings, apple_vision_supported, auto_rvm_ratio, format_r, rvm_scale,
 };
+pub use pulsefx_video::{default_video_backend, video_backends};
 
 /// Borrowed processed video frame handed to [`PreviewCallback`] without copying.
 pub enum PreviewFrame<'a> {
@@ -65,9 +67,13 @@ impl VideoTrackProcessor for PulseFxVideoProcessor {
     fn process_cv_pixel_buffer(
         &mut self,
         frame: VideoFrame<&livekit::webrtc::video_frame::native::NativeBuffer>,
-    ) -> Result<Option<VideoFrame<livekit::webrtc::video_frame::native::NativeBuffer>>, String> {
+    ) -> Result<Option<VideoFrame<livekit::webrtc::video_frame::native::NativeBuffer>>, String>
+    {
         let in_pb = frame.buffer.get_cv_pixel_buffer();
-        let fx = self.fx.get_mut().map_err(|_| "video processor mutex poisoned".to_string())?;
+        let fx = self
+            .fx
+            .get_mut()
+            .map_err(|_| "video processor mutex poisoned".to_string())?;
         // LiveKit retains the input buffer for the duration of the callback.
         match unsafe { fx.process_cv_pixel_buffer(in_pb) } {
             Ok(Some(out_pb)) => {
@@ -112,7 +118,10 @@ impl VideoTrackProcessor for PulseFxVideoProcessor {
         let h = frame.buffer.height();
         let (sy, suv) = frame.buffer.strides();
         let (y, uv) = frame.buffer.data();
-        let fx = self.fx.get_mut().map_err(|_| "video processor mutex poisoned".to_string())?;
+        let fx = self
+            .fx
+            .get_mut()
+            .map_err(|_| "video processor mutex poisoned".to_string())?;
         let settings = self.handle.settings();
         if !settings.enabled || matches!(settings.background, BackgroundMode::None) {
             let _ = fx.process_nv12(&[], 0, &[], 0, w, h, &mut [], &mut []);
@@ -156,7 +165,10 @@ impl VideoTrackProcessor for PulseFxVideoProcessor {
         let h = frame.buffer.height();
         let (sy, su, sv) = frame.buffer.strides();
         let (y, u, v) = frame.buffer.data();
-        let fx = self.fx.get_mut().map_err(|_| "video processor mutex poisoned".to_string())?;
+        let fx = self
+            .fx
+            .get_mut()
+            .map_err(|_| "video processor mutex poisoned".to_string())?;
         let settings = self.handle.settings();
         if !settings.enabled || matches!(settings.background, BackgroundMode::None) {
             let _ = fx.process_i420(&[], 0, &[], 0, &[], 0, w, h, &mut [], &mut [], &mut []);
@@ -222,7 +234,10 @@ impl PulseFxAudioProcessor {
 
 impl AudioTrackProcessor for PulseFxAudioProcessor {
     fn process_f32(&mut self, samples: &mut [f32]) -> Result<(), String> {
-        let fx = self.fx.get_mut().map_err(|_| "audio processor mutex poisoned".to_string())?;
+        let fx = self
+            .fx
+            .get_mut()
+            .map_err(|_| "audio processor mutex poisoned".to_string())?;
         fx.process_frame_in_place(samples)
             .map_err(|e| format!("{e:#}"))
     }
