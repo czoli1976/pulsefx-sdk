@@ -1,3 +1,4 @@
+import {nonNegativeInteger} from '../pulsefx-core/numbers.mjs';
 // The audio thread does not call the logger. Per-quantum process() posts audio to the worker and does not log.
 // Rare status (inline fallback) is a message to the worker; createAudioEffects logs that through pulsefx-core/logger.mjs.
 // pulsefx-audio AudioWorklet processor. Default (execution 'worker'): I/O only, no inference. Each 128-sample quantum is posted to the audio
@@ -31,13 +32,13 @@ class FxAudioProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
     const o = options.processorOptions || {};
-    this.A = o.latencySamples | 0;
+    this.A = nonNegativeInteger(o.latencySamples);
     const jo = {...(o.jitter || {})};
-    if (o.bufferSamples != null) jo.initial = o.bufferSamples | 0;
+    if (o.bufferSamples != null) jo.initial = nonNegativeInteger(o.bufferSamples);
     if (jo.initial != null) { jo.min = Math.min(jo.min ?? 192, jo.initial); jo.max = Math.max(jo.max ?? 2400, jo.initial); }
     if (o.adaptive === false) jo.adaptive = false;
     this.buf = new AdaptiveBuffer(jo);
-    this.extra = (o.extraSamples | 0) || 0;
+    this.extra = nonNegativeInteger(o.extraSamples);
     this.Db = this.buf.B; this.De = this.extra;      // current (possibly sliding) buffer and extra delay in samples; D = Db + De
     this.inRing = new Float32Array(RING); this.outRing = new Float32Array(RING);
     this.n = 0; this.recvEnd = 0; this.worker = null; this.alive = true;
@@ -49,9 +50,9 @@ class FxAudioProcessor extends AudioWorkletProcessor {
       const m = e.data;
       if (m.type === 'port') { this.worker = m.port; this.worker.onmessage = ev => { const d = ev.data; if (d.type) this.onControl(d); else this.onWorker(d); }; }
       else if (m.type === 'inline-options') Object.assign(this.inl.o, m.options || {});
-      else if (m.type === 'buffer') { this.buf.o.adaptive = false; this.buf.B = Math.max(0, m.bufferSamples | 0); }   // manual: fixed B
+      else if (m.type === 'buffer') { this.buf.o.adaptive = false; this.buf.B = nonNegativeInteger(m.bufferSamples); }   // manual: fixed B
       else if (m.type === 'hold') { this.holdUntil = m.on ? this.n + 3 * 48000 : 0; }      // a model is being loaded in the worker: its one-off stall must not grow the buffer (safety release after 3 s)
-      else if (m.type === 'extra') this.extra = Math.max(0, m.samples | 0);
+      else if (m.type === 'extra') this.extra = nonNegativeInteger(m.samples);
       else if (m.type === 'jitter') Object.assign(this.buf.o, m.options || {});
       else if (m.type === 'stop') this.alive = false;
     };
@@ -144,10 +145,10 @@ class FxAudioProcessor extends AudioWorkletProcessor {
     for (let s = 0; s < d.length; s++) this.outRing[(i0 + s) & MASK] = d[s];
     if (i0 + d.length > this.recvEnd) this.recvEnd = i0 + d.length;
   }
-  tap(j) {       // processed sample j, or (fail open) the input delayed by A. Returns NaN when it had to fail open.
+  tap(j) {       // processed sample j, or (fail open) the input delayed by A. Returns Number.NaN when it had to fail open.
     if (j < 0) return 0;
     if (j < this.recvEnd && j >= this.recvEnd - RING) return this.outRing[j & MASK];
-    return NaN;
+    return Number.NaN;
   }
   dryTap(j) { const k = j - this.A; return k >= 0 ? this.inRing[k & MASK] : 0; }
   process(inputs, outputs) {

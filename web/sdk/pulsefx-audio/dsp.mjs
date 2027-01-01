@@ -105,7 +105,7 @@ export class Decimator3 {
   push(x) {
     const T = RS_TAPS, b = this.buf; b[this.pos] = x; b[this.pos + T] = x; this.pos = (this.pos + 1) % T;
     const emit = this.phase === 0; this.phase = (this.phase + 1) % 3;
-    if (!emit) return NaN;
+    if (!emit) return Number.NaN;
     // newest sample at pos-1; y = sum h[k] * x[n-k]
     let y = 0; const start = this.pos + T - 1, h = this.h;
     for (let k = 0; k < T; k++) y += h[k] * b[start - k];
@@ -136,7 +136,7 @@ export class Decimator2 {
   push(x) {
     const T = RS2_TAPS, b = this.buf; b[this.pos] = x; b[this.pos + T] = x; this.pos = (this.pos + 1) % T;
     const emit = this.phase === 0; this.phase = (this.phase + 1) % 2;
-    if (!emit) return NaN;
+    if (!emit) return Number.NaN;
     let y = 0; const start = this.pos + T - 1, h = this.h;
     for (let k = 0; k < T; k++) y += h[k] * b[start - k];
     return y;

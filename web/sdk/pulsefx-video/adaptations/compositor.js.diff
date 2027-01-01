@@ -61,6 +61,9 @@
 +    this.mode = 'none';
 +  }
 +
+@@ -350 +371 @@ export class Compositor {
+-    const value=parseInt(hex.slice(1),16);
++    const value=Number.parseInt(hex.slice(1),16);
 @@ -355 +376,2 @@ export class Compositor {
 -  setImage(bitmap) {
 +  // fx-sdk adaptation (listed): `video: true` (a video background frame) reads the ambient colour back only every 15th frame.

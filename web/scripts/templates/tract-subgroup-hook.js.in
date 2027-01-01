@@ -1,0 +1,58 @@
+// Static equivalent of the requestDevice hook in pinned Tract's wgpu/src/kernels/subgroup.rs.
+// harden-wasm-glue.mjs embeds this implementation in wasm-bindgen output.
+function subgroupInfo(adapter) {
+  const info = adapter.info || {};
+  const has = name => !!adapter.features?.has?.(name);
+  const raw = info.subgroupMatrixConfigs || info.subgroup_matrix_configs || [];
+  const configs = Array.from(raw, config => {
+    const c = config || {};
+    return {
+      componentType: String(c.componentType || c.component_type || ''),
+      resultComponentType: String(c.resultComponentType || c.result_component_type || ''),
+      M: Math.trunc(c.M) || 0, N: Math.trunc(c.N) || 0, K: Math.trunc(c.K) || 0,
+    };
+  });
+  return {
+    min: Math.trunc(info.subgroupMinSize) || 0,
+    max: Math.trunc(info.subgroupMaxSize) || 0,
+    hasSubgroups: has('subgroups'), hasSize: has('subgroup-size-control'),
+    hasMatrix: has('chromium-experimental-subgroup-matrix'), configs,
+  };
+}
+
+function requestedSubgroupFeatures(info, listed, want) {
+  const features = Array.from(listed);
+  if (!want) return features;
+  const optional = [
+    ['subgroups', info.hasSubgroups],
+    ['subgroup-size-control', info.hasSize && info.min > 0 && info.max > info.min],
+    ['chromium-experimental-subgroup-matrix', info.hasMatrix],
+  ];
+  for (const [name, supported] of optional) {
+    if (supported && !features.includes(name)) features.push(name);
+  }
+  return features;
+}
+
+function installTractSubgroupHook() {
+  const g = globalThis;
+  const prototype = g.GPUAdapter?.prototype;
+  if (!prototype || prototype.__tractSubgroupsHook) return;
+  const original = prototype.requestDevice;
+  prototype.__tractSubgroupsHook = true;
+  prototype.requestDevice = function (descriptor) {
+    const want = g.__tractWantSubgroups === true;
+    const listed = descriptor?.requiredFeatures || [];
+    const info = subgroupInfo(this);
+    const features = requestedSubgroupFeatures(info, listed, want);
+    g.__tractSubgroupInfo = info;
+    const next = Object.assign({}, descriptor || {}, {requiredFeatures: features});
+    const pending = original.call(this, next);
+    if (!want || features.length === listed.length) return pending;
+    return Promise.resolve(pending).catch(error => {
+      console.warn('tract-wgpu: subgroup requestDevice failed; retrying without those features', error);
+      g.__tractSubgroupInfo = {...info, hasSubgroups: false, hasSize: false, hasMatrix: false, configs: []};
+      return original.call(this, descriptor);
+    });
+  };
+}

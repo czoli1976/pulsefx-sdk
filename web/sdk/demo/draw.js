@@ -73,9 +73,9 @@ function sampleImage(image, w, h) {
   const sh = image.height;
   const data = image.data;
   for (let y = 0; y < h; y++) {
-    const sy = Math.min(sh - 1, (y * sh / h) | 0);
+    const sy = Math.min(sh - 1, Math.trunc(y * sh / h));
     for (let x = 0; x < w; x++) {
-      const sx = Math.min(sw - 1, (x * sw / w) | 0);
+      const sx = Math.min(sw - 1, Math.trunc(x * sw / w));
       const s = (sy * sw + sx) * 4;
       const d = (y * w + x) * 4;
       out[d] = data[s];

@@ -368,7 +368,7 @@ export class Compositor {
   }
 
   setColour(hex) {
-    const value=parseInt(hex.slice(1),16);
+    const value=Number.parseInt(hex.slice(1),16);
     this.colour=[(value>>16&255)/255,(value>>8&255)/255,(value&255)/255];
     this.mode='colour';
   }

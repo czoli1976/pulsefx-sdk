@@ -1,3 +1,4 @@
+import {readTar} from '../pulsefx-core/tar.mjs';
 // pulsefx-audio worker: owns Tract (wasm), the models and the pipeline. Talks to the AudioWorklet over a dedicated
 // MessagePort (audio blocks) and to the page over self (control, stats, events). Module worker.
 import {loadTractHost} from './tract-host.mjs';
@@ -93,22 +94,7 @@ async function gunzipBytes(buf) {
   const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
-function readTar(bytes) {
-  const files = new Map();
-  const text = (a, b) => new TextDecoder().decode(bytes.subarray(a, b)).replace(/\0.*$/, '').trim();
-  let o = 0;
-  while (o + 512 <= bytes.length) {
-    if (bytes.subarray(o, o + 512).every(b => b === 0)) break;
-    const name = text(o, o + 100);
-    const size = parseInt(text(o + 124, o + 136), 8) || 0;
-    o += 512;
-    const data = bytes.slice(o, o + size);
-    files.set(name, data);
-    files.set(name.split('/').pop(), data);
-    o += Math.ceil(size / 512) * 512;
-  }
-  return files;
-}
+
 /** DeepFilterNet3 publishes one tar.gz whose members are the onnx graphs. */
 async function fetchArchive(def) {
   const cached = await Promise.all(def.files.map((file, i) => cachedWeight(def.sha256?.[i], file)));

@@ -109,8 +109,8 @@ export function parseObj(text) {
     if (line.startsWith('v ')) { const [, x, y, z] = line.trim().split(/\s+/); v.push(+x, +y, +z); }
     else if (line.startsWith('vt ')) { const [, a, b] = line.trim().split(/\s+/); vt.push(+a, +b); }
     else if (line.startsWith('f ')) for (const t of line.trim().split(/\s+/).slice(1)) {
-      const [vi, ti] = t.split('/'); f.push(parseInt(vi, 10) - 1);
-      if (ti) pairs.push(parseInt(vi, 10) - 1, parseInt(ti, 10) - 1);
+      const [vi, ti] = t.split('/'); f.push(Number.parseInt(vi, 10) - 1);
+      if (ti) pairs.push(Number.parseInt(vi, 10) - 1, Number.parseInt(ti, 10) - 1);
     }
   }
   const uvs = new Float32Array(vt.length && pairs.length ? (v.length / 3) * 2 : 0);

@@ -164,7 +164,10 @@ export function formatR(ratio) {
   if (!(ratio > 0) || ratio > 1) throw new Error('RVM scale must be between 0 and 1');
   const one = Number(ratio.toFixed(1));
   if (Math.abs(ratio - one) < 1e-6) return one.toFixed(1);
-  return ratio.toFixed(3).replace(/0+$/, '');
+  const fixed = ratio.toFixed(3);
+  let end = fixed.length;
+  while (fixed[end - 1] === '0') end--;
+  return fixed.slice(0, end);
 }
 
 // The size RVM's main network sees. `ratio` defaults to Auto for this camera size.

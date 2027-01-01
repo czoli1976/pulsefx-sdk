@@ -164,3 +164,11 @@ Taken from sonos/tract `examples/pixel-lab` on main (`0abea252`, `f196a39`) and 
 ## Weather: mood cloud and seasonal particles (3 Dec 2026)
 
 No PixelLab-origin file changed. The cloud and the particles are fx-sdk code only (`pulsefx-compositor/weather.mjs`, `weather-pass.mjs`, `shaders/mood-cloud.wgsl`, `shaders/season.wgsl`, drawn from `prop-pass.mjs` `encode`, which the compositor already calls with the person mask). The configuration rides the existing `props` `set` message (`{weather}` and no id). Expression uses the face landmarker the props already run. They are not props and do not take a `MAX_PROPS` slot.
+
+## Maintainability cleanup
+
+| file | change |
+|---|---|
+| `pulsefx-video/compositor.js` | Use `Number.parseInt` for hexadecimal colour components; conversion behavior is unchanged. |
+
+`pkg/pulsefx_video.js` keeps its WASM import name but replaces Tract's known `requestDevice` script with static JavaScript. The exact upstream script is retained in `vendor/tract/subgroup-request-device.txt`; unknown scripts are rejected. `scripts/harden-wasm-glue.mjs` embeds the reviewed template after wasm-bindgen, before checksums are recorded, for both segmenter and full builds. The existing WASM binary is unchanged.

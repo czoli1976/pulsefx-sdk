@@ -1,3 +1,4 @@
+import {parseLoadNotes} from './load-notes.mjs';
 // Headless Chromium: switch through every enabled NS model, assert the active model id (and worklet id) and that
 // output keeps flowing and changes when the model (or its latency) changes.  node headless-models.mjs [port] [outDir]
 import {createRequire} from 'node:module';
@@ -61,11 +62,8 @@ for (const id of revisitIds) {
 const loadNoteOk = s => {
   const info = s.info || '', id = s.id;
   if (!info || !id) return false;
-  const loaded = [...info.matchAll(/([A-Za-z0-9._-]+) loaded in [0-9.]+ ms/g)].map(m => m[1]);
-  const cached = [...info.matchAll(/([A-Za-z0-9._-]+) cached\/already loaded/g)].map(m => m[1]);
-  const loading = [...info.matchAll(/loading ([A-Za-z0-9._-]+)/g)].map(m => m[1]);
-  if (loaded.some(x => x !== id) || cached.some(x => x !== id) || loading.length) return false;
-  return loaded.includes(id) || cached.includes(id);
+  const notes = parseLoadNotes(info);
+  return notes.length > 0 && notes.every(note => note.kind !== 'loading' && note.id === id);
 };
 const wantLat = {
   'fastenhancer-t-48k': 21.3125, 'fastenhancer-b-48k': 21.3125,
@@ -107,8 +105,8 @@ result.checks = {
 result.logs = logs;
 fs.writeFileSync(`${out}/result.json`, JSON.stringify(result, null, 1));
 await browser.close();
-for (const s of result.steps) console.log(s.name.padEnd(28), JSON.stringify({id: s.id, run: s.run, skip: s.skip, lat: s.lat && +(+s.lat).toFixed(3), rms: s.rms && +s.rms.toFixed(1), effective: s.effective, phase: s.phase, workletId: s.workletId, error: s.error, note: (s.info||'').match(/((?:loading [^·]+)|(?:[A-Za-z0-9._-]+ loaded in [0-9.]+ ms)|(?:[A-Za-z0-9._-]+ cached\/already loaded))/)?.[0]}));
-for (const s of result.revisit) console.log('revisit', s.name.padEnd(20), JSON.stringify({id: s.id, note: (s.info||'').match(/((?:loading [^·]+)|(?:[A-Za-z0-9._-]+ loaded in [0-9.]+ ms)|(?:[A-Za-z0-9._-]+ cached\/already loaded))/)?.[0], infoTail: (s.info||'').slice(-160)}));
+for (const s of result.steps) console.log(s.name.padEnd(28), JSON.stringify({id: s.id, run: s.run, skip: s.skip, lat: s.lat && +(+s.lat).toFixed(3), rms: s.rms && +s.rms.toFixed(1), effective: s.effective, phase: s.phase, workletId: s.workletId, error: s.error, note: parseLoadNotes(s.info || '')[0]?.text}));
+for (const s of result.revisit) console.log('revisit', s.name.padEnd(20), JSON.stringify({id: s.id, note: parseLoadNotes(s.info || '')[0]?.text, infoTail: (s.info||'').slice(-160)}));
 console.log('checks', JSON.stringify(result.checks));
 console.log(logs.filter(l => /error|warn|failed/i.test(l)).slice(0, 30).join('\n'));
 const failed = Object.entries(result.checks).filter(([, v]) => v !== true);
