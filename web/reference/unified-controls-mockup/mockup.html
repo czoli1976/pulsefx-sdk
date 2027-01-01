@@ -210,18 +210,7 @@ label.row {
   </div>
   <div id="board">
     <div class="frame" id="frame-a"><div class="frame-label"><h3>Frame A — Everything on, live</h3><p>Camera and audio running. Blur, FastEnhancer Tiny, voice gate and a prop are all live.</p></div><aside class="panel"><div class="panel-mark">Mockup — not the live page</div>
-    <section>
-      <div class="eh"><h2>Camera <span class="tag page">page-side</span></h2><span class="sp" data-state="live">live</span></div>
-      <div class="fake-select"><span>Sample video, pre-recorded call, 720p</span><span class="caret">▾</span></div>
-      <div class="chips"><span class="">320×180</span><span class="">640×360</span><span class="">960×540</span><span class="on">1280×720</span><span class="">1920×1080</span></div>
-      <p class="note">Capture size applies on the next Start.</p>
-      <div class="block-btn">Stop camera</div>
-      <p class="note mono">Negotiated size (example) 1280 × 720</p>
-      <h2 class="sub">Audio source</h2>
-      <div class="field"><div class="fl">Input</div><div class="fake-select"><span>Sample clip (noisy speech)</span><span class="caret">▾</span></div></div>
-      <div class="field"><div class="fl">Sample</div><div class="fake-select"><span>VCTK fullband</span><span class="caret">▾</span></div></div>
-      <div class="fxa-btns"><span class="fxa">Stop audio</span><span class="fxa ab-b">B · processed</span></div>
-    </section>
+    <template data-template="camera-section"></template>
     
     <section>
       <div class="eh"><h2>Background</h2><span class="sp" data-state="live">live</span></div>
@@ -229,76 +218,21 @@ label.row {
       <div class="settings">
         <div class="mrow"><span class="mlab">Model</span><div class="lb"><div class="lb-btn"><span class="lb-name">MODNet 512 × 288</span><span class="lb-caret">▾</span></div></div><span class="sp" data-state="live">live</span></div>
         
-        <div class="chips"><span class="">Low</span><span class="on">High</span><span class="">Custom</span></div>
-        <p class="note">Background is blurred on the GPU. Low and High are fixed presets; Custom sets the strength.</p>
-        <div class="row">fp16 body <span class="switch"><i></i></span></div>
-        <div class="row">Shared GPU device <span class="switch"><i></i></span></div>
-        <div class="row">Cooperative matrices <span class="switch"><i></i></span></div>
-        <div class="row">Harmonise colours <span class="switch"><i></i></span></div>
-        <div class="row">Smooth mask edges <span class="switch"><i></i></span></div>
-        <div class="row">Hold uncertain mask <span class="switch on"><i></i></span></div>
-        <div class="row">Move mask with camera <span class="switch"><i></i></span></div>
-        <p class="note">All options apply live.</p>
+        <template data-template="background-options"></template>
       </div>
     </section>
     
-    <section>
-      <div class="eh"><h2>Noise suppression</h2><span class="sp" data-state="live">live</span></div>
-      <div class="chips"><span class="">Off</span><span class="on">FastEnhancer</span><span class="">DPDFNet</span><span class="">DFN3</span><span class="">GTCRN</span><span class="">Other</span></div>
-      <div class="settings">
-        <div class="mrow"><span class="mlab">Model</span><div class="lb"><div class="lb-btn"><span class="lb-name">FastEnhancer Tiny 48 kHz</span><span class="lb-caret">▾</span></div></div><span class="sp" data-state="live">live</span></div>
-        <div class="row">Runs in <div class="fake-select mini"><span>auto (models.json)</span><span class="caret">▾</span></div></div>
-        <div class="row">Attenuation limit <span class="note mono" style="margin:0">none (example)</span></div>
-        <p class="note">The model list is grouped by family. A Light / Balanced / Strong preset row is the alternative (see notes).</p>
-      </div>
-    </section>
+    <template data-template="noise-suppression-section"></template>
     
-    <section>
-      <div class="eh"><h2>Voice gate</h2><span class="sp" data-state="live">live</span></div>
-      <div class="chips"><span class="">Off</span><span class="">Silero fixed</span><span class="on">Silero adaptive</span><span class="">Energy</span></div>
-      <div class="settings">
-        <div class="row">Gate mode <div class="fake-select mini"><span>Adaptive</span><span class="caret">▾</span></div></div>
-        <div class="row">Compare with a second VAD <span class="switch"><i></i></span></div>
-        <p class="note">The gate only lowers the already-cleaned output; it never passes the raw input through.</p>
-      </div>
-    </section>
+    <template data-template="voice-gate-section"></template>
     
-    <section>
-      <div class="eh"><h2>Props <span class="tag">test page</span></h2><span class="sp" data-state="live">live</span></div>
-      <div class="chips"><span class="">Off</span><span class="on">Party hat</span><span class="">Star glasses</span><span class="">Moustache</span><span class="">Crown</span><span class="">Glasses</span></div>
-      <div class="settings">
-        <div class="range-row"><span class="rk">Scale</span><span class="range"><i style="width:50%"></i></span><span class="rv">example 100%</span></div>
-        <div class="range-row"><span class="rk">Offset down/up</span><span class="range"><i style="width:50%"></i></span><span class="rv">example 0</span></div>
-        <div class="mrow"><span class="mlab">Landmarker</span><div class="lb"><div class="lb-btn"><span class="lb-name">Fast (192 px)</span><span class="lb-caret">▾</span></div></div><span class="sp" data-state="running">running</span></div>
-        <div class="row">Show face landmarks <span class="tag">debug</span> <span class="switch"><i></i></span></div>
-        <p class="note">Face-tracking model for props, with the same status pills as the segmentation list.</p>
-      </div>
-    </section>
+    <template data-template="props-section"></template>
     
-    <section>
-      <div class="eh"><h2>Logo overlay</h2><span class="sp" data-state="off">off</span></div>
-      <div class="chips"><span class="on">Off</span><span class="">On</span></div>
-      
-    </section>
+    <template data-template="logo-overlay-section"></template>
     
-    <section>
-      <h2>Provider <span class="tag nom">fx-adapters: backlog</span></h2>
-      <div class="fake-select"><span>Local loopback (this page)</span><span class="caret">▾</span></div>
-      <p class="note">No connection is made to any provider.</p>
-    </section>
+    <template data-template="provider-section"></template>
     </aside></div><div class="frame" id="frame-b"><div class="frame-label"><h3>Frame B — Background Off, noise suppression on</h3><p>Segmentation and compositing are off. The source picture is unchanged. NS and the voice gate stay live.</p></div><aside class="panel"><div class="panel-mark">Mockup — not the live page</div>
-    <section>
-      <div class="eh"><h2>Camera <span class="tag page">page-side</span></h2><span class="sp" data-state="live">live</span></div>
-      <div class="fake-select"><span>Sample video, pre-recorded call, 720p</span><span class="caret">▾</span></div>
-      <div class="chips"><span class="">320×180</span><span class="">640×360</span><span class="">960×540</span><span class="on">1280×720</span><span class="">1920×1080</span></div>
-      <p class="note">Capture size applies on the next Start.</p>
-      <div class="block-btn">Stop camera</div>
-      <p class="note mono">Negotiated size (example) 1280 × 720</p>
-      <h2 class="sub">Audio source</h2>
-      <div class="field"><div class="fl">Input</div><div class="fake-select"><span>Sample clip (noisy speech)</span><span class="caret">▾</span></div></div>
-      <div class="field"><div class="fl">Sample</div><div class="fake-select"><span>VCTK fullband</span><span class="caret">▾</span></div></div>
-      <div class="fxa-btns"><span class="fxa">Stop audio</span><span class="fxa ab-b">B · processed</span></div>
-    </section>
+    <template data-template="camera-section"></template>
     
     <section>
       <div class="eh"><h2>Background</h2><span class="sp" data-state="off">off</span></div>
@@ -306,26 +240,9 @@ label.row {
       <p class="note">Segmentation and compositing are not applied. The source picture is shown as-is.</p>
     </section>
         
-    <section>
-      <div class="eh"><h2>Noise suppression</h2><span class="sp" data-state="live">live</span></div>
-      <div class="chips"><span class="">Off</span><span class="on">FastEnhancer</span><span class="">DPDFNet</span><span class="">DFN3</span><span class="">GTCRN</span><span class="">Other</span></div>
-      <div class="settings">
-        <div class="mrow"><span class="mlab">Model</span><div class="lb"><div class="lb-btn"><span class="lb-name">FastEnhancer Tiny 48 kHz</span><span class="lb-caret">▾</span></div></div><span class="sp" data-state="live">live</span></div>
-        <div class="row">Runs in <div class="fake-select mini"><span>auto (models.json)</span><span class="caret">▾</span></div></div>
-        <div class="row">Attenuation limit <span class="note mono" style="margin:0">none (example)</span></div>
-        <p class="note">The model list is grouped by family. A Light / Balanced / Strong preset row is the alternative (see notes).</p>
-      </div>
-    </section>
+    <template data-template="noise-suppression-section"></template>
     
-    <section>
-      <div class="eh"><h2>Voice gate</h2><span class="sp" data-state="live">live</span></div>
-      <div class="chips"><span class="">Off</span><span class="">Silero fixed</span><span class="on">Silero adaptive</span><span class="">Energy</span></div>
-      <div class="settings">
-        <div class="row">Gate mode <div class="fake-select mini"><span>Adaptive</span><span class="caret">▾</span></div></div>
-        <div class="row">Compare with a second VAD <span class="switch"><i></i></span></div>
-        <p class="note">The gate only lowers the already-cleaned output; it never passes the raw input through.</p>
-      </div>
-    </section>
+    <template data-template="voice-gate-section"></template>
     
     <section>
       <div class="eh"><h2>Props <span class="tag">test page</span></h2><span class="sp" data-state="off">off</span></div>
@@ -333,30 +250,11 @@ label.row {
       <p class="note">Face tracking and prop drawing are off. The landmarker stays listed in the model list, unused.</p>
     </section>
         
-    <section>
-      <div class="eh"><h2>Logo overlay</h2><span class="sp" data-state="off">off</span></div>
-      <div class="chips"><span class="on">Off</span><span class="">On</span></div>
-      
-    </section>
+    <template data-template="logo-overlay-section"></template>
     
-    <section>
-      <h2>Provider <span class="tag nom">fx-adapters: backlog</span></h2>
-      <div class="fake-select"><span>Local loopback (this page)</span><span class="caret">▾</span></div>
-      <p class="note">No connection is made to any provider.</p>
-    </section>
+    <template data-template="provider-section"></template>
     </aside></div><div class="frame" id="frame-c"><div class="frame-label"><h3>Frame C — Mid-switch, list closed</h3><p>PP-HumanSegV2 is loading. MODNet stays live on the output until the first new mask lands.</p></div><aside class="panel"><div class="panel-mark">Mockup — not the live page</div>
-    <section>
-      <div class="eh"><h2>Camera <span class="tag page">page-side</span></h2><span class="sp" data-state="live">live</span></div>
-      <div class="fake-select"><span>Sample video, pre-recorded call, 720p</span><span class="caret">▾</span></div>
-      <div class="chips"><span class="">320×180</span><span class="">640×360</span><span class="">960×540</span><span class="on">1280×720</span><span class="">1920×1080</span></div>
-      <p class="note">Capture size applies on the next Start.</p>
-      <div class="block-btn">Stop camera</div>
-      <p class="note mono">Negotiated size (example) 1280 × 720</p>
-      <h2 class="sub">Audio source</h2>
-      <div class="field"><div class="fl">Input</div><div class="fake-select"><span>Sample clip (noisy speech)</span><span class="caret">▾</span></div></div>
-      <div class="field"><div class="fl">Sample</div><div class="fake-select"><span>VCTK fullband</span><span class="caret">▾</span></div></div>
-      <div class="fxa-btns"><span class="fxa">Stop audio</span><span class="fxa ab-b">B · processed</span></div>
-    </section>
+    <template data-template="camera-section"></template>
     
     <section>
       <div class="eh"><h2>Background</h2><span class="sp" data-state="switching">switching</span></div>
@@ -366,65 +264,51 @@ label.row {
         
       <p class="hint">MODNet is still live on the output until the first mask from the new model lands.</p>
         
-        <div class="chips"><span class="">Low</span><span class="on">High</span><span class="">Custom</span></div>
-        <p class="note">Background is blurred on the GPU. Low and High are fixed presets; Custom sets the strength.</p>
-        <div class="row">fp16 body <span class="switch"><i></i></span></div>
-        <div class="row">Shared GPU device <span class="switch"><i></i></span></div>
-        <div class="row">Cooperative matrices <span class="switch"><i></i></span></div>
-        <div class="row">Harmonise colours <span class="switch"><i></i></span></div>
-        <div class="row">Smooth mask edges <span class="switch"><i></i></span></div>
-        <div class="row">Hold uncertain mask <span class="switch on"><i></i></span></div>
-        <div class="row">Move mask with camera <span class="switch"><i></i></span></div>
-        <p class="note">All options apply live.</p>
+        <template data-template="background-options"></template>
       </div>
     </section>
     
-    <section>
-      <div class="eh"><h2>Noise suppression</h2><span class="sp" data-state="live">live</span></div>
-      <div class="chips"><span class="">Off</span><span class="on">FastEnhancer</span><span class="">DPDFNet</span><span class="">DFN3</span><span class="">GTCRN</span><span class="">Other</span></div>
-      <div class="settings">
-        <div class="mrow"><span class="mlab">Model</span><div class="lb"><div class="lb-btn"><span class="lb-name">FastEnhancer Tiny 48 kHz</span><span class="lb-caret">▾</span></div></div><span class="sp" data-state="live">live</span></div>
-        <div class="row">Runs in <div class="fake-select mini"><span>auto (models.json)</span><span class="caret">▾</span></div></div>
-        <div class="row">Attenuation limit <span class="note mono" style="margin:0">none (example)</span></div>
-        <p class="note">The model list is grouped by family. A Light / Balanced / Strong preset row is the alternative (see notes).</p>
-      </div>
-    </section>
+    <template data-template="noise-suppression-section"></template>
     
-    <section>
-      <div class="eh"><h2>Voice gate</h2><span class="sp" data-state="live">live</span></div>
-      <div class="chips"><span class="">Off</span><span class="">Silero fixed</span><span class="on">Silero adaptive</span><span class="">Energy</span></div>
-      <div class="settings">
-        <div class="row">Gate mode <div class="fake-select mini"><span>Adaptive</span><span class="caret">▾</span></div></div>
-        <div class="row">Compare with a second VAD <span class="switch"><i></i></span></div>
-        <p class="note">The gate only lowers the already-cleaned output; it never passes the raw input through.</p>
-      </div>
-    </section>
+    <template data-template="voice-gate-section"></template>
     
-    <section>
-      <div class="eh"><h2>Props <span class="tag">test page</span></h2><span class="sp" data-state="live">live</span></div>
-      <div class="chips"><span class="">Off</span><span class="on">Party hat</span><span class="">Star glasses</span><span class="">Moustache</span><span class="">Crown</span><span class="">Glasses</span></div>
-      <div class="settings">
-        <div class="range-row"><span class="rk">Scale</span><span class="range"><i style="width:50%"></i></span><span class="rv">example 100%</span></div>
-        <div class="range-row"><span class="rk">Offset down/up</span><span class="range"><i style="width:50%"></i></span><span class="rv">example 0</span></div>
-        <div class="mrow"><span class="mlab">Landmarker</span><div class="lb"><div class="lb-btn"><span class="lb-name">Fast (192 px)</span><span class="lb-caret">▾</span></div></div><span class="sp" data-state="running">running</span></div>
-        <div class="row">Show face landmarks <span class="tag">debug</span> <span class="switch"><i></i></span></div>
-        <p class="note">Face-tracking model for props, with the same status pills as the segmentation list.</p>
-      </div>
-    </section>
+    <template data-template="props-section"></template>
     
-    <section>
-      <div class="eh"><h2>Logo overlay</h2><span class="sp" data-state="off">off</span></div>
-      <div class="chips"><span class="on">Off</span><span class="">On</span></div>
-      
-    </section>
+    <template data-template="logo-overlay-section"></template>
     
-    <section>
-      <h2>Provider <span class="tag nom">fx-adapters: backlog</span></h2>
-      <div class="fake-select"><span>Local loopback (this page)</span><span class="caret">▾</span></div>
-      <p class="note">No connection is made to any provider.</p>
-    </section>
+    <template data-template="provider-section"></template>
     </aside></div><div class="frame" id="frame-d"><div class="frame-label"><h3>Frame D — Model list open, all pill states</h3><p>Same mid-switch as C, with the custom listbox open. Landmarker is running for the prop.</p></div><aside class="panel"><div class="panel-mark">Mockup — not the live page</div>
+    <template data-template="camera-section"></template>
+    
     <section>
+      <div class="eh"><h2>Background</h2><span class="sp" data-state="switching">switching</span></div>
+      <div class="chips"><span class="">Off</span><span class="on">Blur</span><span class="">Solid colour</span><span class="">Media</span></div>
+      <div class="settings">
+        <div class="lb-wrap switching"><div class="mrow"><span class="mlab">Model</span><div class="lb open switching"><div class="lb-btn"><span class="lb-name">PP-HumanSegV2 256 × 144</span><span class="lb-caret">▾</span></div><div class="bar" title="example download progress"><i></i></div></div><span class="sp" data-state="loading">loading</span></div><div class="lb-menu"><div class="lb-group">Segmentation</div><div class="lb-item"><span class="n">MediaPipe 256 × 256</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">MediaPipe 256 × 144</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item sel"><span class="n">PP-HumanSegV2 256 × 144</span><span class="sp" data-state="loading">loading</span></div><div class="lb-item live-row"><span class="n">MODNet 512 × 288</span><span class="sp" data-state="live">live</span></div><div class="lb-item"><span class="n">Longpipe xs 384 × 240</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">Longpipe small 384 × 224</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">Longpipe medium 512 × 320</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">Longpipe large 640 × 400</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">Longpipe xl 1280 × 768</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">RVM MobileNetV3 fp16</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">RVM MobileNetV3 fp32</span><span class="sp" data-state="ready">ready</span></div><div class="lb-group">Face landmarker · used for props</div><div class="lb-item"><span class="n">Fast (192 px)</span><span class="sp" data-state="running">running</span></div><div class="lb-item"><span class="n">Accurate (256 px)</span><span class="sp" data-state="ready">ready</span></div><div class="lb-foot">Custom listbox — a native &lt;select&gt; cannot host status pills.</div></div></div>
+        
+      <p class="hint">MODNet is still live on the output until the first mask from the new model lands.</p>
+        
+        <template data-template="background-options"></template>
+      </div>
+    </section>
+    
+    <template data-template="noise-suppression-section"></template>
+    
+    <template data-template="voice-gate-section"></template>
+    
+    <template data-template="props-section"></template>
+    
+    <template data-template="logo-overlay-section"></template>
+    
+    <template data-template="provider-section"></template>
+    </aside></div>
+  </div>
+</div>
+
+<!-- Shared, inert markup keeps the four comparison frames consistent. -->
+
+<template id="camera-section">
+<section>
       <div class="eh"><h2>Camera <span class="tag page">page-side</span></h2><span class="sp" data-state="live">live</span></div>
       <div class="fake-select"><span>Sample video, pre-recorded call, 720p</span><span class="caret">▾</span></div>
       <div class="chips"><span class="">320×180</span><span class="">640×360</span><span class="">960×540</span><span class="on">1280×720</span><span class="">1920×1080</span></div>
@@ -436,29 +320,10 @@ label.row {
       <div class="field"><div class="fl">Sample</div><div class="fake-select"><span>VCTK fullband</span><span class="caret">▾</span></div></div>
       <div class="fxa-btns"><span class="fxa">Stop audio</span><span class="fxa ab-b">B · processed</span></div>
     </section>
-    
-    <section>
-      <div class="eh"><h2>Background</h2><span class="sp" data-state="switching">switching</span></div>
-      <div class="chips"><span class="">Off</span><span class="on">Blur</span><span class="">Solid colour</span><span class="">Media</span></div>
-      <div class="settings">
-        <div class="lb-wrap switching"><div class="mrow"><span class="mlab">Model</span><div class="lb open switching"><div class="lb-btn"><span class="lb-name">PP-HumanSegV2 256 × 144</span><span class="lb-caret">▾</span></div><div class="bar" title="example download progress"><i></i></div></div><span class="sp" data-state="loading">loading</span></div><div class="lb-menu"><div class="lb-group">Segmentation</div><div class="lb-item"><span class="n">MediaPipe 256 × 256</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">MediaPipe 256 × 144</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item sel"><span class="n">PP-HumanSegV2 256 × 144</span><span class="sp" data-state="loading">loading</span></div><div class="lb-item live-row"><span class="n">MODNet 512 × 288</span><span class="sp" data-state="live">live</span></div><div class="lb-item"><span class="n">Longpipe xs 384 × 240</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">Longpipe small 384 × 224</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">Longpipe medium 512 × 320</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">Longpipe large 640 × 400</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">Longpipe xl 1280 × 768</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">RVM MobileNetV3 fp16</span><span class="sp" data-state="ready">ready</span></div><div class="lb-item"><span class="n">RVM MobileNetV3 fp32</span><span class="sp" data-state="ready">ready</span></div><div class="lb-group">Face landmarker · used for props</div><div class="lb-item"><span class="n">Fast (192 px)</span><span class="sp" data-state="running">running</span></div><div class="lb-item"><span class="n">Accurate (256 px)</span><span class="sp" data-state="ready">ready</span></div><div class="lb-foot">Custom listbox — a native &lt;select&gt; cannot host status pills.</div></div></div>
-        
-      <p class="hint">MODNet is still live on the output until the first mask from the new model lands.</p>
-        
-        <div class="chips"><span class="">Low</span><span class="on">High</span><span class="">Custom</span></div>
-        <p class="note">Background is blurred on the GPU. Low and High are fixed presets; Custom sets the strength.</p>
-        <div class="row">fp16 body <span class="switch"><i></i></span></div>
-        <div class="row">Shared GPU device <span class="switch"><i></i></span></div>
-        <div class="row">Cooperative matrices <span class="switch"><i></i></span></div>
-        <div class="row">Harmonise colours <span class="switch"><i></i></span></div>
-        <div class="row">Smooth mask edges <span class="switch"><i></i></span></div>
-        <div class="row">Hold uncertain mask <span class="switch on"><i></i></span></div>
-        <div class="row">Move mask with camera <span class="switch"><i></i></span></div>
-        <p class="note">All options apply live.</p>
-      </div>
-    </section>
-    
-    <section>
+</template>
+
+<template id="noise-suppression-section">
+<section>
       <div class="eh"><h2>Noise suppression</h2><span class="sp" data-state="live">live</span></div>
       <div class="chips"><span class="">Off</span><span class="on">FastEnhancer</span><span class="">DPDFNet</span><span class="">DFN3</span><span class="">GTCRN</span><span class="">Other</span></div>
       <div class="settings">
@@ -468,8 +333,10 @@ label.row {
         <p class="note">The model list is grouped by family. A Light / Balanced / Strong preset row is the alternative (see notes).</p>
       </div>
     </section>
-    
-    <section>
+</template>
+
+<template id="voice-gate-section">
+<section>
       <div class="eh"><h2>Voice gate</h2><span class="sp" data-state="live">live</span></div>
       <div class="chips"><span class="">Off</span><span class="">Silero fixed</span><span class="on">Silero adaptive</span><span class="">Energy</span></div>
       <div class="settings">
@@ -478,8 +345,10 @@ label.row {
         <p class="note">The gate only lowers the already-cleaned output; it never passes the raw input through.</p>
       </div>
     </section>
-    
-    <section>
+</template>
+
+<template id="props-section">
+<section>
       <div class="eh"><h2>Props <span class="tag">test page</span></h2><span class="sp" data-state="live">live</span></div>
       <div class="chips"><span class="">Off</span><span class="on">Party hat</span><span class="">Star glasses</span><span class="">Moustache</span><span class="">Crown</span><span class="">Glasses</span></div>
       <div class="settings">
@@ -490,20 +359,43 @@ label.row {
         <p class="note">Face-tracking model for props, with the same status pills as the segmentation list.</p>
       </div>
     </section>
-    
-    <section>
+</template>
+
+<template id="logo-overlay-section">
+<section>
       <div class="eh"><h2>Logo overlay</h2><span class="sp" data-state="off">off</span></div>
       <div class="chips"><span class="on">Off</span><span class="">On</span></div>
       
     </section>
-    
-    <section>
+</template>
+
+<template id="provider-section">
+<section>
       <h2>Provider <span class="tag nom">fx-adapters: backlog</span></h2>
       <div class="fake-select"><span>Local loopback (this page)</span><span class="caret">▾</span></div>
       <p class="note">No connection is made to any provider.</p>
     </section>
-    </aside></div>
-  </div>
-</div>
+</template>
+
+<template id="background-options">
+<div class="chips"><span class="">Low</span><span class="on">High</span><span class="">Custom</span></div>
+        <p class="note">Background is blurred on the GPU. Low and High are fixed presets; Custom sets the strength.</p>
+        <div class="row">fp16 body <span class="switch"><i></i></span></div>
+        <div class="row">Shared GPU device <span class="switch"><i></i></span></div>
+        <div class="row">Cooperative matrices <span class="switch"><i></i></span></div>
+        <div class="row">Harmonise colours <span class="switch"><i></i></span></div>
+        <div class="row">Smooth mask edges <span class="switch"><i></i></span></div>
+        <div class="row">Hold uncertain mask <span class="switch on"><i></i></span></div>
+        <div class="row">Move mask with camera <span class="switch"><i></i></span></div>
+        <p class="note">All options apply live.</p>
+</template>
+
+<script>
+  // Clone static reference content; these examples do not start camera, audio, or model loading.
+  for (const slot of document.querySelectorAll('template[data-template]')) {
+    const content = document.getElementById(slot.dataset.template).content;
+    slot.replaceWith(content.cloneNode(true));
+  }
+</script>
 </body>
 </html>
