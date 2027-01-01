@@ -109,6 +109,37 @@ fn create_rgba_tex(
     (tex, view)
 }
 
+fn upload_rgba_texture(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    label: &str,
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+) -> (wgpu::Texture, wgpu::TextureView) {
+    let (tex, view) = create_rgba_tex(device, label, width, height, wgpu::TextureUsages::empty());
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: &tex,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        rgba,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(width * 4),
+            rows_per_image: Some(height),
+        },
+        wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+    );
+    (tex, view)
+}
+
 fn create_r8_tex(
     device: &wgpu::Device,
     label: &str,
@@ -628,31 +659,13 @@ impl GpuCompositor {
             "background requires {expected} bytes, got {}",
             rgba.len()
         );
-        let (tex, view) = create_rgba_tex(
+        let (tex, view) = upload_rgba_texture(
             &self.device,
+            &self.queue,
             "pulsefx-bg-image",
+            rgba,
             width,
             height,
-            wgpu::TextureUsages::empty(),
-        );
-        self.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &tex,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            rgba,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(width * 4),
-                rows_per_image: Some(height),
-            },
-            wgpu::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
         );
         // Compute average ambient RGB for optional foreground color harmonization.
         let mut sum = [0f64; 3];
@@ -701,31 +714,13 @@ impl GpuCompositor {
         options: crate::overlay::OverlayOptions,
     ) -> Result<()> {
         if let Some(rgba) = rgba {
-            let (tex, view) = create_rgba_tex(
+            let (tex, view) = upload_rgba_texture(
                 &self.device,
+                &self.queue,
                 "pulsefx-overlay-logo",
+                rgba,
                 width,
                 height,
-                wgpu::TextureUsages::empty(),
-            );
-            self.queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &tex,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::All,
-                },
-                rgba,
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(width * 4),
-                    rows_per_image: Some(height),
-                },
-                wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
             );
             self.overlay_logo = Some((tex, view, width, height));
             self.overlay_under = None;
